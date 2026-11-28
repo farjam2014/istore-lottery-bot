@@ -2,7 +2,7 @@
 
 ## Release status
 
-This document is an operational checklist, not an authorization to deploy. A release is blocked until the production inventory, historical draw/key inventory, independent key backup, and restore rehearsal are verified. Do not merge, deploy, restart the service, or run production migrations without separate approval.
+This document is an operational checklist, not an authorization to deploy. The business owner has explicitly authorized permanent loss of all existing application database contents, including draw records and historical draw keys. A historical backup restore and key-recovery rehearsal are therefore waived. Release still requires an exact-target database reset, least-privilege account verification, clean versioned migrations, post-migration integrity checks, future backup readiness, and separate deployment approval. Never drop any database except the exact verified application database.
 
 Target runtime: Ubuntu 24.04, Node.js 22+, MySQL 8+, systemd service `ustore-telegram-bot.service`. The application directory and service configuration must be confirmed on the target host before use.
 
@@ -12,36 +12,36 @@ For the existing release-directory deployment, follow [`PRODUCTION_STAGED_DEPLOY
 
 - [ ] Confirm the exact GitHub PR head SHA and base SHA; confirm the latest CI run is successful on that exact head.
 - [ ] Review the full PR diff and migration files; do not rely on `mergeable=true` alone.
+- [ ] Confirm the full-history Gitleaks scan across all fetched Git refs passed on the exact PR head; the incremental Push/PR scan alone is not a historical secret audit.
 - [ ] Confirm the target host, application directory, systemd unit, Node version, MySQL version, and database name.
-- [ ] Confirm `MYSQL_DATABASE` and `MYSQL_USER` match the installer's accepted generated-name pattern. If the existing production database/user uses a legacy name, stop and design an explicit compatibility path; never rename or recreate it automatically.
+- [ ] Read `MYSQL_DATABASE` and runtime `MYSQL_USER` from the protected active release environment without printing secrets. Verify the exact database name and account identities against the expected production application target; a clean reset is authorized only for that exact database.
+- [ ] Confirm the runtime database account has only `SELECT`, `INSERT`, `UPDATE`, and `DELETE` on the application database; DDL must use a separate migration account.
 - [ ] Confirm a clean, known code version is deployed and record its commit SHA.
 - [ ] Confirm `.env` is a regular file owned by the service account with mode `600`. Never print or upload it.
-- [ ] Set `PRIVACY_NOTICE_URL` to the published HTTPS notice and `PRIVACY_NOTICE_VERSION` to its reviewed version; verify the URL is reachable and the bot records acceptance before collecting participant data.
+- [ ] Set `PRIVACY_NOTICE_URL` to the published HTTPS notice and `PRIVACY_NOTICE_VERSION` to its reviewed version; verify the URL is reachable and the bot records acceptance before collecting participant data. The read-only host preflight must confirm both values and HTTPS reachability before the maintenance window.
+- [ ] Obtain qualified legal review of the published privacy notice, lawful basis, purposes, and the business-owner decision to retain core participant, campaign, entry/code/draw, payment/receipt, support, and important admin/security records indefinitely by default. Existing operational TTLs for temporary sessions/searches, inbox rows, processed-update cursors, and rate-limit buckets remain unchanged. Before the current notice version is accepted, `updateGuard` persists only the Telegram `update_id` (not the raw Update, message text, contact, user/chat IDs, or callback payload); the current request is still processed in memory, and a crash requires the user to resend after accepting. Treat this engineering minimization as a control, not as legal approval.
 - [ ] Confirm `BOT_TOKEN`, MySQL credentials, admin IDs, and keyring settings are valid without displaying their values.
-- [ ] Confirm the active key ID and every historical key ID referenced by prepared draws are present.
-- [ ] Confirm there are no prepared draws with missing ciphertext, nonce, tag, unknown key IDs, or unsupported algorithms.
+- [ ] Confirm the active draw encryption key is valid for new draws after the reset. Historical draw keys are not required because the business owner has explicitly accepted permanent loss of historical draw data.
+- [ ] Keep the new active draw key in protected runtime configuration; no historical key recovery is required under the approved data-loss decision.
 - [ ] Confirm no legacy campaign-code ownership mismatch and no campaign exceeds the 999999 sequence limit.
-- [ ] Confirm no old prepared draw requires manual recovery before applying the draw migrations.
-- [ ] Run `scripts/production-migration-preflight.sql` against the exact target database using a read-only MySQL account; retain its output with the release evidence.
+- [ ] No historical prepared draw needs recovery; the database reset removes old draw records before the versioned migration runner executes.
+- [ ] Record the current database name and migration history for audit context only. The old database contents will be discarded; do not attempt to reconcile legacy draw or payment data.
+- [ ] Run `bash scripts/production-host-preflight.sh` as root from the staged release; retain its sanitized host/grant/runner/backup output privately and close every reported blocker.
+- The baseline SQL preflight reports all six replay-cleanup tables and both retained-but-cursorless search-session tables; after the approved empty-database reset, confirm the schema is clean and execute only the versioned migration runner.
+- [ ] The business owner has approved permanent loss of all existing application rows; per-table legacy data-impact counts are not a release gate. Confirm the exact target database identity before resetting it.
+- [ ] After stopping the service, verify the exact target database was recreated empty and that no unrelated database was touched. Then run the versioned migration runner against that empty target.
 
-## 2. Backup requirements
+## 2. Approved clean-database reset and future backup requirements
 
-Before any production schema change:
+The business owner has explicitly approved permanent loss of all existing application database contents, including participants, campaigns, entries, codes, orders, receipts, support history, admin/audit rows, prepared draws, and historical draw keys. Do not perform a historical restore or spend time recovering old draw keys.
 
-1. Record the deployed code SHA and current migration history.
-2. Create a consistent MySQL backup using the approved backup procedure and a protected destination.
-3. Encrypt the backup at rest and restrict access to the minimum required operators.
-4. Record backup timestamp, database name, file size, checksum, and retention location.
-5. Restore the backup into a separate disposable database and verify key application tables and row counts.
-6. Back up all draw seed key material independently of the database backup. Preserve the exact key IDs and their mapping to key material in an access-controlled encrypted vault.
-7. Perform a recovery rehearsal proving that the restored database and independently restored keyring can decrypt a prepared draw.
-8. Do not proceed if any backup, restore, key custody, or decryption check fails.
+During the approved maintenance window, stop the service, verify the exact application database name and account identities from protected configuration, recreate only that database as an empty utf8mb4 schema, and reapply/verify the exact least-privilege runtime, migration, and backup grants. Do not delete other databases, MySQL system schemas, host files, or unrelated services. Keep the migration runner and its fail-closed checks unchanged; the empty schema is the approved way to satisfy migration 006.
 
-A database dump alone is not a complete backup for prepared draws. Losing the historical key referenced by a prepared draw makes its encrypted seed unrecoverable.
+After all migrations and integrity checks pass, configure and verify encrypted scheduled backups for the new live data before enabling registration or payment traffic. The historical restore rehearsal is waived; future backups are not. Verify a backup of the newly initialized schema can be restored into an isolated test schema before opening the bot to participants.
 
 ## 3. Migration order and behavior
 
-The migration runner sorts SQL files lexicographically by filename. The current source contains 23 migrations, applied in this order:
+The migration runner sorts SQL files lexicographically by filename. The current source contains 28 migrations, applied in this order:
 
 1. `20261114_001_payment_expiry_reference.sql` — removes the one-order-per-entry restriction, adds unique payment references, expiry metadata, and outbox delivery metadata.
 2. `20261114_002_campaign_details.sql` — adds campaign poster, prize, draw, terms, and payment-method fields and expands the campaign wizard.
@@ -65,9 +65,18 @@ The migration runner sorts SQL files lexicographically by filename. The current 
 20. `20261119_002_telegram_update_inbox.sql` — creates the durable Telegram update inbox with status, attempt, availability, lease, and error metadata.
 21. `20261124_001_admin_action_idempotency.sql` — adds durable idempotency records for replay-safe admin campaign-copy callbacks.
 22. `20261124_002_privacy_consent.sql` — adds participant privacy notice version and acceptance timestamp; existing profiles remain unconsented until they accept the published notice.
-23. `20261124_003_registration_session_replay.sql` — records the Telegram update ID that advanced a registration text/contact session, preventing duplicate step advancement on replay.
+23. `20261124_003_registration_session_replay.sql` — records the Telegram update ID that advanced a registration text/contact or payment-receipt session, prevents out-of-order cursor regression, and clears pre-cursor registration and pending receipt-upload sessions during the schema transition.
+24. `20261124_004_admin_wizard_replay.sql` — records Telegram update IDs for admin campaign, payment-card, and admin-role wizards, preventing stale message replays from being interpreted as input for a later step; clears all pre-cursor admin campaign, payment-card, and admin-role sessions during the schema transition.
+25. `20261125_001_support_reply_replay.sql` — clears pending admin support-reply text sessions and adds a Telegram update cursor to support sessions, preventing delayed messages from being consumed by a later reply flow.
+26. `20261125_002_admin_search_replay.sql` — adds Telegram update cursors to participant/campaign-code search and payment-order search sessions, rejecting delayed or duplicate search messages.
+27. `20261125_003_participant_session_replay.sql` — adds the profile-change session cursor and clears pre-cursor participant support/profile sessions so delayed inbox messages cannot be mistaken for input to a newly started flow.
+28. `20261125_004_admin_audit_append_only.sql` — installs database-level BEFORE UPDATE and BEFORE DELETE triggers so the runtime database account cannot alter or erase admin audit evidence.
 
 Important migration properties:
+
+- The application service uses `MYSQL_USER`/`MYSQL_PASSWORD`, restricted to DML on the application database. It must not have `CREATE`, `ALTER`, `INDEX`, or `REFERENCES` privileges. The admin audit table is protected by database triggers that reject UPDATE and DELETE, including attempts made by the runtime DML account.
+- Production migrations use `MYSQL_MIGRATION_USER`/`MYSQL_MIGRATION_PASSWORD` with the explicit `TRIGGER` privilege required by the append-only audit migration from `/etc/ustore-telegram-bot/ustore-telegram-bot-migration.env`, owned by root with directory mode `700` and file mode `600`. These credentials must never be copied into the release `.env` or the systemd service environment.
+- The migration runner refuses to use the runtime account in production. CI/test environments may reuse their disposable test database account.
 
 - MySQL DDL auto-commits; the migration batch is not transactionally reversible.
 - The runner has replay guards for selected partial-DDL states. A guard does not make every possible schema state safe to replay.
@@ -79,7 +88,7 @@ Important migration properties:
 - Assigning `legacy-env` does not create missing ciphertext. A legacy prepared draw without ciphertext/nonce/tag cannot be recovered from its seed hash.
 - Never automatically cancel, re-prepare, or replace a prepared draw to work around a missing key or unsupported algorithm.
 
-Run production migrations only after explicit approval, a verified backup, and a read-only inventory. The migration guard requires both `ALLOW_DATABASE_MIGRATIONS=1` and `ALLOW_PRODUCTION_MIGRATIONS=1`, with `MIGRATION_TARGET_DATABASE` exactly matching `MYSQL_DATABASE`.
+Run production migrations only after explicit approval, a verified backup, and a read-only inventory. The migration guard requires both `ALLOW_DATABASE_MIGRATIONS=1` and `ALLOW_PRODUCTION_MIGRATIONS=1`, with `MIGRATION_TARGET_DATABASE` exactly matching `MYSQL_DATABASE`. Run the migration process as root (or a dedicated deployment identity with read access to the protected migration file); never grant the migration credentials to `ustorebot`.
 
 ## 4. Deployment sequence
 
@@ -88,11 +97,13 @@ Run production migrations only after explicit approval, a verified backup, and a
 3. Verify the backup and independent key backup before proceeding.
 4. Update to the approved release commit using the reviewed deployment method. Do not use an unreviewed installer branch or a floating branch name as the release identity.
 5. Install production dependencies with the repository's supported Node.js version.
-6. Run the approved migration command once against the exact target database.
+6. Run the approved migration command once against the exact target database using the protected migration-only credential file; do not inject migration credentials into the service environment.
 7. If a migration fails, stop. Capture the error and inspect `schema_migrations` plus `information_schema`; do not blindly rerun or manually drop objects.
-8. Verify migration checksums and the expected schema before enabling application traffic.
-9. Start or restart the systemd service only after separate deployment approval.
-10. Observe logs and service health before re-enabling registration and payment workflows.
+8. Run `scripts/post-migration-integrity-check.sql` with a dedicated SELECT-only account after migrations. Confirm no missing/invalid prepared-draw metadata, unsupported algorithms, counter drift, or duplicate code sequences; compare reported key IDs with the protected keyring and restore rehearsal.
+9. Verify the runtime database account has only `SELECT`, `INSERT`, `UPDATE`, and `DELETE` on the target schema, with no global or other-schema grants; keep DDL privileges on the separate protected migration account.
+10. Verify migration checksums and the expected schema before enabling application traffic.
+11. Start or restart the systemd service only after separate deployment approval.
+12. Observe logs and service health before re-enabling registration and payment workflows.
 
 The Ubuntu installer does not create a database backup. Its approval flags authorize schema/database changes; they do not replace backup verification or production approval.
 Before using the installer on an existing host, verify that its systemd unit already points to the installer's exact application directory. The installer must refuse mismatched service paths before stopping any service. This installer is not the production release deployment mechanism for the current host, whose active source is under `/opt/ustore-releases/`; use the reviewed staged-release procedure instead.
@@ -107,6 +118,7 @@ Perform these checks first in staging. Production write tests require separate a
 - [ ] `/start` and the participant profile flow work.
 - [ ] Duplicate registration is idempotent and does not return revoked/disqualified codes.
 - [ ] New code format, sequence boundaries, per-campaign counter isolation, and database uniqueness are correct.
+- [ ] Post-migration integrity SQL returns no missing/invalid draw encryption metadata, unsupported algorithms, code-counter drift, or duplicate sequence values.
 - [ ] Paid-order creation, receipt submission, approval/rejection, and code issuance work end-to-end.
 - [ ] Admin role and permission checks are enforced server-side.
 - [ ] Campaign editing opens the input prompt for every editable field (title, description, prize title/description, terms, start/end/draw dates, capacity, price, and codes per participant); invalid inputs are rejected without changing campaign data, and valid inputs persist and appear in campaign details.
@@ -176,6 +188,24 @@ Do not label the release READY until the latest-head CI, production read-only in
 ## Privacy and retention
 
 - Participant profiles and payment receipts contain personal data. The application does not currently enforce automatic deletion of participant profiles, payment receipt metadata/file IDs, payment events, or audit logs.
-- Before launch, publish a privacy notice and approve retention periods for participant contact data, receipts, payment/order records, support transcripts, and audit logs.
+- Before launch, publish the reviewed privacy notice and obtain legal validation of the business-owner decision to retain core participant, campaign, entry/code/draw, payment/receipt, support, and important admin/security records indefinitely by default. Keep the existing operational TTLs unchanged.
 - Verify least-privilege export permissions: participant export requires `participant.export`; campaign code export requires `campaign.read` and `participant.export`; payment export requires `payment.export`. Operational roles must not receive global participant-directory access unless explicitly approved.
 - Review Telegram update inbox retention: completed payloads are purged after three days; pending/failed and stale-processing payloads are purged after thirty days.
+
+
+## 10. External Production gates — not proven by CI
+
+The following items require independent host, account, business, or legal verification. A green GitHub Actions run does not close them.
+
+- [ ] Confirm Public repository visibility is intentional; complete a full-history secret scan and rotate any credential ever committed.
+- [ ] Enable branch protection on `main` and `release/ustore-unified`: required PR review, exact CI checks, up-to-date branches, resolved conversations, and no force-push/deletion.
+- [ ] Verify no Production self-hosted runner remains registered or online in GitHub repository Settings → Actions → Runners; remove the host-side runner service and any privileged service-management path it could invoke. Host-side checks cannot prove the remote registration list is empty.
+- [ ] Verify the Production runtime MySQL account has only DML privileges on the application schema and no global or other-schema grants; provision and protect a separate migration-only account.
+- [ ] Verify automated database backups are scheduled, encrypted at rest, access-controlled, retained under an approved schedule, and monitored. Do not treat `.sql.gz` compression as encryption; the host preflight must report `plaintext_database_backup_artifacts=0` and at least one encrypted backup artifact.
+- [ ] Verify draw-seed key backups are encrypted, mapped by key ID, independently recoverable, and have no unnecessary plaintext copies.
+- [ ] Confirm whether the live inventory contains any prepared draws or encrypted seeds. If none exist and the business owner confirms no data preservation is required, the isolated Production restore/keyring rehearsal is waived; if any exist, preserve and verify them before migration.
+- [ ] Publish the reviewed HTTPS privacy notice and set its version; obtain legal validation of indefinite retention for core business records and confirm the existing operational TTLs. Review Outbox payload access and retention separately.
+- [ ] Complete live Telegram private-chat and Telegram Business acceptance tests. If paid campaigns are enabled, test the manual bank-card/receipt review and code-issuance flow end to end; there is no payment gateway in this release.
+- [ ] Rehearse the migration against a disposable schema/fixture. A restored Production-data clone is optional under the approved no-data-preservation decision, provided the live read-only inventory confirms no protected data or prepared draw/key material needs preservation.
+- [ ] Do not claim operator-independent randomness: the server operator controls the draw-seed key. The verifier checks the committed candidate set and deterministic selection, not completeness of eligibility or an external randomness beacon.
+- [ ] Treat proof artifacts as pseudonymous, not anonymous: they contain internal participant IDs. The verifier does not fetch or authenticate the publication URL. Do not publish raw proof artifacts broadly until privacy/legal approval or a pseudonymization design is in place.
