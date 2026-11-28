@@ -26,6 +26,6 @@ test('privacy inventory explicitly covers event and audit tables without inventi
     assert.ok(policy.includes('`'+table+'`'),`missing retention inventory for ${table}`);
   }
   assert.match(policy,/There is no retention\/archival worker or approved retention period/);
-  assert.match(policy,/There is no cleanup or archival path and no approved retention period/);
-  assert.match(policy,/append-only triggers mean a future retention process needs an explicitly reviewed archive-and-purge design/);
+  assert.match(policy,/No cleanup or archival path is implemented/);
+  assert.match(policy,/Any legally required exception needs an explicitly reviewed archive-and-purge design/);
 });
