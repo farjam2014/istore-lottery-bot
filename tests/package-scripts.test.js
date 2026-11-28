@@ -44,7 +44,7 @@ test('integration runner refuses application database and remote MySQL before re
       MYSQL_TEST_READONLY_PASSWORD:'',
       DRAW_SEED_ENCRYPTION_KEY:''
     };
-    const equalDb=spawnSync('bash',[runner],{encoding:'utf8',cwd:tempDir,env:{...base,MYSQL_TEST_DATABASE:'production_fixture',MYSQL_HOST:'127.0.0.1'}});
+    const equalDb=spawnSync('bash',[runner],{encoding:'utf8',cwd:tempDir,env:{...base,MYSQL_TEST_DATABASE:'production_fixture_ci',MYSQL_HOST:'127.0.0.1'}});
     assert.notEqual(equalDb.status,0);
     assert.match(equalDb.stderr,/Refusing to run tests against (?:a|the) production database/);
     const remote=spawnSync('bash',[runner],{encoding:'utf8',cwd:tempDir,env:{...base,MYSQL_HOST:'203.0.113.10'}});
