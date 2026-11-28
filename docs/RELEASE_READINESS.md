@@ -2,7 +2,7 @@
 
 ## Release status
 
-This document is an operational checklist, not an authorization to deploy. A release is blocked until the production inventory, live draw/key counts, independent active-key backup, and isolated database restore are verified. Historical keyring recovery and draw-proof restoration are required when prepared draws or encrypted seeds exist. Do not merge, deploy, restart the service, or run production migrations without separate approval.
+This document is an operational checklist, not an authorization to deploy. A release is blocked until the live production inventory, schema/migration state, and draw/key counts are verified. The business owner has stated that no existing bot data needs preservation; therefore, an isolated restore of historical application data is waived if the live read-only inventory confirms there are no prepared draws or encrypted seeds that must be preserved. If any prepared draw or encrypted seed exists, stop and reassess key custody and recovery before proceeding. Do not drop or recreate the live database without separate, explicit approval. Do not merge, deploy, restart the service, or run production migrations without separate approval.
 
 Target runtime: Ubuntu 24.04, Node.js 22+, MySQL 8+, systemd service `ustore-telegram-bot.service`. The application directory and service configuration must be confirmed on the target host before use.
 
@@ -19,7 +19,7 @@ For the existing release-directory deployment, follow [`PRODUCTION_STAGED_DEPLOY
 - [ ] Confirm a clean, known code version is deployed and record its commit SHA.
 - [ ] Confirm `.env` is a regular file owned by the service account with mode `600`. Never print or upload it.
 - [ ] Set `PRIVACY_NOTICE_URL` to the published HTTPS notice and `PRIVACY_NOTICE_VERSION` to its reviewed version; verify the URL is reachable and the bot records acceptance before collecting participant data. The read-only host preflight must confirm both values and HTTPS reachability before the maintenance window.
-- [ ] Obtain explicit business-owner/legal approval for the published privacy notice, lawful basis, purposes, retention/deletion schedule, and the limited pre-consent processing. Before the current notice version is accepted, `updateGuard` persists only the Telegram `update_id` (not the raw Update, message text, contact, user/chat IDs, or callback payload); the current request is still processed in memory, and a crash requires the user to resend after accepting. Treat this engineering minimization as a control, not as legal approval.
+- [ ] Obtain qualified legal review of the published privacy notice, lawful basis, purposes, and the business-owner decision to retain core participant, campaign, entry/code/draw, payment/receipt, support, and important admin/security records indefinitely by default. Existing operational TTLs for temporary sessions/searches, inbox rows, processed-update cursors, and rate-limit buckets remain unchanged. Before the current notice version is accepted, `updateGuard` persists only the Telegram `update_id` (not the raw Update, message text, contact, user/chat IDs, or callback payload); the current request is still processed in memory, and a crash requires the user to resend after accepting. Treat this engineering minimization as a control, not as legal approval.
 - [ ] Confirm `BOT_TOKEN`, MySQL credentials, admin IDs, and keyring settings are valid without displaying their values.
 - [ ] Confirm the active key ID and every historical key ID referenced by prepared draws are present.
 - [ ] Confirm every historical draw key ID is accounted for in the protected keyring backup; do not infer ciphertext decryptability from the baseline preflight alone.
@@ -38,12 +38,12 @@ Before any production schema change:
 2. Create a consistent MySQL backup using the approved backup procedure and a protected destination.
 3. Encrypt the backup at rest and restrict access to the minimum required operators.
 4. Record backup timestamp, database name, file size, checksum, and retention location.
-5. Restore the backup into a separate disposable database and verify key application tables and row counts.
+5. A separate restore is waived when the business owner confirms that no existing application data needs preservation and the live read-only inventory confirms there are no prepared draws or encrypted seeds. Otherwise, restore into a disposable database and verify key application tables, row counts, and draw-key recovery before proceeding.
 6. Back up all draw seed key material independently of the database backup. Preserve the exact key IDs and their mapping to key material in an access-controlled encrypted vault.
 7. If any prepared draw or encrypted seed exists, perform a recovery rehearsal proving that the restored database and independently restored keyring can decrypt a prepared draw. If both draw-row and encrypted-seed counts are zero, verify those counts remain zero in the restored database and verify the active key backup decrypts to the active-key fingerprint; draw-proof verification is not applicable until a draw exists.
 8. Verify automated database backups are scheduled, the last successful run is recorded, retention and alerting are configured, and the backup is encrypted at rest; gzip compression alone is not encryption.
 9. Inventory plaintext draw-seed key copies. If both the live campaign_draws row count and encrypted-seed count are zero, root-only copies may be retained temporarily only in a root:root mode-700 directory as root:root mode-600 regular files; record them as deferred post-release cleanup, not as an automatic release blocker. If any draw record or encrypted seed exists, preserve all potentially referenced keys and complete the historical keyring restore/decryption rehearsal before changing or deleting any copy.
-10. Do not proceed if any backup, restore, key custody, or decryption check fails.
+10. Do not proceed if the live inventory reveals data or prepared-draw/key material that the approved preservation decision does not cover. If a backup is created, verify its integrity and access controls; do not claim it is restorable unless an actual restore test has passed.
 
 A database dump alone is not a complete backup for prepared draws. Losing the historical key referenced by a prepared draw makes its encrypted seed unrecoverable.
 
@@ -196,7 +196,7 @@ Do not label the release READY until the latest-head CI, production read-only in
 ## Privacy and retention
 
 - Participant profiles and payment receipts contain personal data. The application does not currently enforce automatic deletion of participant profiles, payment receipt metadata/file IDs, payment events, or audit logs.
-- Before launch, publish a privacy notice and approve retention periods for participant contact data, receipts, payment/order records, support transcripts, and audit logs.
+- Before launch, publish the reviewed privacy notice and obtain legal validation of the business-owner decision to retain core participant, campaign, entry/code/draw, payment/receipt, support, and important admin/security records indefinitely by default. Keep the existing operational TTLs unchanged.
 - Verify least-privilege export permissions: participant export requires `participant.export`; campaign code export requires `campaign.read` and `participant.export`; payment export requires `payment.export`. Operational roles must not receive global participant-directory access unless explicitly approved.
 - Review Telegram update inbox retention: completed payloads are purged after three days; pending/failed and stale-processing payloads are purged after thirty days.
 
@@ -211,9 +211,9 @@ The following items require independent host, account, business, or legal verifi
 - [ ] Verify the Production runtime MySQL account has only DML privileges on the application schema and no global or other-schema grants; provision and protect a separate migration-only account.
 - [ ] Verify automated database backups are scheduled, encrypted at rest, access-controlled, retained under an approved schedule, and monitored. Do not treat `.sql.gz` compression as encryption; the host preflight must report `plaintext_database_backup_artifacts=0` and at least one encrypted backup artifact.
 - [ ] Verify draw-seed key backups are encrypted, mapped by key ID, independently recoverable, and have no unnecessary plaintext copies.
-- [ ] Restore an actual Production backup and the corresponding keyring to an isolated host; decrypt a prepared draw and compare the recovered seed hash to its stored commitment.
-- [ ] Publish the reviewed HTTPS privacy notice and set its version; approve retention periods for participants, payment receipts/orders, support messages, Telegram inbox payloads, audit logs, outbox records, exports, and backups.
+- [ ] Confirm whether the live inventory contains any prepared draws or encrypted seeds. If none exist and the business owner confirms no data preservation is required, the isolated Production restore/keyring rehearsal is waived; if any exist, preserve and verify them before migration.
+- [ ] Publish the reviewed HTTPS privacy notice and set its version; obtain legal validation of indefinite retention for core business records and confirm the existing operational TTLs. Review Outbox payload access and retention separately.
 - [ ] Complete live Telegram private-chat and Telegram Business acceptance tests. If paid campaigns are enabled, test the manual bank-card/receipt review and code-issuance flow end to end; there is no payment gateway in this release.
-- [ ] Rehearse the full migration on a restored copy of Production data, including migration 006 legacy-draw guards, failure handling, and forward-fix/restore decision criteria.
+- [ ] Rehearse the migration against a disposable schema/fixture. A restored Production-data clone is optional under the approved no-data-preservation decision, provided the live read-only inventory confirms no protected data or prepared draw/key material needs preservation.
 - [ ] Do not claim operator-independent randomness: the server operator controls the draw-seed key. The verifier checks the committed candidate set and deterministic selection, not completeness of eligibility or an external randomness beacon.
 - [ ] Treat proof artifacts as pseudonymous, not anonymous: they contain internal participant IDs. The verifier does not fetch or authenticate the publication URL. Do not publish raw proof artifacts broadly until privacy/legal approval or a pseudonymization design is in place.
