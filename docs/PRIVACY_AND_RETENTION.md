@@ -2,7 +2,7 @@
 
 ## Release status
 
-**Release blocker:** this document is an engineering inventory and proposed operating policy, not legal advice or a substitute for a reviewed public privacy notice. The business owner must approve the purposes, retention periods, deletion exceptions, and contact channel, and the notice must be published before collecting live participant data.
+**Release blocker:** this document is an engineering inventory and recorded business-owner retention decision, not legal advice or a substitute for a reviewed public privacy notice. The business owner must approve the purposes, retention exceptions, and contact channel, and qualified local counsel must validate the indefinite core-record policy and applicable rights/obligations before live participant data is collected.
 
 
 ## Business-owner retention decision — 2026-11-29
@@ -66,7 +66,7 @@ Do not describe Instagram follow status or Instagram account ownership as verifi
 | Payment event history (`payment_events`) | Business-owner decision: retain indefinitely by default. No cleanup or archival path is implemented. |
 | Admin role history (`admin_role_events`) | Business-owner decision: retain indefinitely by default. No cleanup or archival path is implemented. |
 | Admin action idempotency records (`admin_action_idempotency`) | Business-owner decision: retain indefinitely by default to preserve replay protection and the administrative record. No cleanup path is implemented. |
-| Outbox payloads and delivery errors (`telegram_notification_outbox`) | The worker stores the full Telegram payload (text, photo file reference, caption, and options) for pending, sending, sent, failed, and uncertain rows. No automatic Outbox payload purge is implemented. New worker versions store only fixed error classifications (`invalid_payload`, `telegram_http_429`, `telegram_http_408_timeout`, `telegram_http_4xx`, `telegram_http_5xx`, `network_or_unknown`) in `last_error`; the retention worker replaces older non-allowlisted values with `legacy_error_redacted` in bounded batches while preserving the Outbox payload. Manual retry is super-admin-only, per-notification, state-checked, and audited. Retrying an `uncertain` row can deliver a duplicate message because Telegram send methods do not provide an end-to-end idempotency key. No automatic Outbox payload purge is implemented. The business-owner indefinite-retention decision applies to core financial/audit evidence; Outbox payload retention remains an operational implementation detail requiring separate access and privacy review. |
+| Outbox payloads and delivery errors (`telegram_notification_outbox`) | The worker stores the full Telegram payload (text, photo file reference, caption, and options) for pending, sending, sent, failed, and uncertain rows. No automatic Outbox payload purge is implemented. New worker versions store only fixed error classifications (`invalid_payload`, `telegram_http_429`, `telegram_http_408_timeout`, `telegram_http_4xx`, `telegram_http_5xx`, `network_or_unknown`) in `last_error`; the retention worker replaces older non-allowlisted values with `legacy_error_redacted` in bounded batches while preserving the Outbox payload. Manual retry is super-admin-only, per-notification, state-checked, and audited. Retrying an `uncertain` row can deliver a duplicate message because Telegram send methods do not provide an end-to-end idempotency key. No automatic Outbox payload purge is implemented. Outbox rows can contain personal/financial information, but are delivery-queue records rather than canonical business evidence; their access and retention need a separate documented review before launch. |
 
 The short operational retention windows above are not a substitute for a complete personal-data retention policy.
 
@@ -87,7 +87,7 @@ This inventory is based on current source producers; future producers must be re
 - HTTP 408 timeouts, network errors, server errors, and expired `sending` leases become `uncertain`; they are not automatically resent because Telegram may already have accepted the message.
 - Manual retry is restricted to a super-admin, one notification at a time, validates the expected prior state under a row lock, and writes an append-only admin audit event. The interface warns that retrying an `uncertain` notification may send a duplicate. This is an explicit operator override, not exactly-once delivery.
 - The outbox worker does not generate campaign codes. A manual retry resends the stored payload; if that payload contains an already-issued code, the same code may be delivered again, but the retry path itself does not issue a new code.
-- Outbox payloads remain stored after delivery/failure/uncertain status. No automated Outbox TTL is implemented or approved. There is no cleanup or archival path and no approved retention period. Treat these rows as personal/financial data and keep this as a launch blocker until the business owner and qualified local counsel approve retention, deletion/anonymization, and audit exceptions.
+- Outbox payloads remain stored after delivery/failure/uncertain status. No automated Outbox TTL is implemented. Treat these rows as personal/financial data; separately review whether queue payloads should be minimized or purged after delivery while preserving canonical payment/audit evidence. Do not treat queue payloads as the sole record of a payment, receipt, or support decision.
 
 ## Consent capture implementation
 
@@ -131,7 +131,7 @@ Do not delete payment, draw, or audit evidence automatically until the applicabl
 - [ ] Legal/business owner approves this policy and the retention schedule.
 - [ ] Public privacy notice is published and linked from the bot registration flow.
 - [ ] Access/correction/deletion request workflow is documented and tested.
-- [ ] Financial, support, audit, outbox, and backup retention periods are configured.
+- [ ] The business-owner indefinite-retention policy for core records is documented and legally validated; operational TTLs remain as documented; Outbox payload access/retention and backup handling are separately reviewed.
 - [ ] Log redaction tests cover nested Telegram IDs and other identifiers.
 - [ ] Export permissions and export audit tests pass.
 - [ ] Backup access and deletion behavior are documented.
