@@ -21,11 +21,12 @@ test('privacy policy matches the actual inbox TTL cleanup implementation',()=>{
 });
 
 
-test('privacy inventory explicitly covers event and audit tables without inventing retention periods',()=>{
+test('privacy inventory reflects the approved indefinite core-record policy and records the missing cleanup paths',()=>{
   for(const table of ['admin_audit_log','payment_events','admin_role_events','admin_action_idempotency','telegram_notification_outbox']){
     assert.ok(policy.includes('`'+table+'`'),`missing retention inventory for ${table}`);
   }
-  assert.match(policy,/There is no retention\/archival worker or approved retention period/);
+  assert.match(policy,/retain indefinitely by default/);
+  assert.match(policy,/there is no retention\/archival worker/);
   assert.match(policy,/No cleanup or archival path is implemented/);
   assert.match(policy,/Any legally required exception needs an explicitly reviewed archive-and-purge design/);
 });
