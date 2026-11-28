@@ -1130,23 +1130,30 @@ test('MySQL integration: retention worker redacts legacy inbox and outbox errors
   const {createRetentionCleanupWorker}=await import('../../src/modules/privacy/retention-cleanup.worker.js');
   const updateId=Number(Date.now())*1000+792;
   const chatId=Number(String(Date.now())+'792');
+  const uncertainChatId=chatId+1;
+  const leaseError='Delivery outcome unknown after worker lease expired';
   const secret='legacy error phone +989121234567 receipt SECRET-LEGACY';
   try{
     await migrate();
     await pool.execute("INSERT INTO telegram_update_inbox(update_id,payload,status,last_error) VALUES(?,JSON_OBJECT('update_id',?,'message','keep-this-payload'),'failed',?)",[updateId,updateId,secret]);
     await pool.execute("INSERT INTO telegram_notification_outbox(chat_id,payload,status,available_at,last_error) VALUES(?,JSON_OBJECT('text','keep-this-outbox-payload'),'failed',UTC_TIMESTAMP(),?)",[chatId,secret]);
+    await pool.execute("INSERT INTO telegram_notification_outbox(chat_id,payload,status,available_at,last_error) VALUES(?,JSON_OBJECT('text','keep-this-uncertain-payload'),'uncertain',UTC_TIMESTAMP(),?)",[uncertainChatId,leaseError]);
     const result=await createRetentionCleanupWorker({database:pool})();
     assert.ok(result.redacted>=2);
     const [[inbox]]=await pool.execute('SELECT last_error,payload FROM telegram_update_inbox WHERE update_id=?',[updateId]);
     const [[outbox]]=await pool.execute('SELECT last_error,payload FROM telegram_notification_outbox WHERE chat_id=?',[chatId]);
+    const [[uncertainOutbox]]=await pool.execute('SELECT last_error,payload FROM telegram_notification_outbox WHERE chat_id=?',[uncertainChatId]);
     assert.equal(inbox.last_error,'legacy_error_redacted');
     assert.equal(outbox.last_error,'legacy_error_redacted');
+    assert.equal(uncertainOutbox.last_error,leaseError,'safe expired-lease uncertainty label must survive retention redaction');
     assert.equal(inbox.payload.message,'keep-this-payload','inbox payload must remain available under its separate retention policy');
     const outboxPayload=typeof outbox.payload==='string'?JSON.parse(outbox.payload):outbox.payload;
+    const uncertainPayload=typeof uncertainOutbox.payload==='string'?JSON.parse(uncertainOutbox.payload):uncertainOutbox.payload;
     assert.equal(outboxPayload.text,'keep-this-outbox-payload','outbox payload must not be deleted by error redaction');
+    assert.equal(uncertainPayload.text,'keep-this-uncertain-payload','uncertain outbox payload must remain available');
   }finally{
     await pool.execute('DELETE FROM telegram_update_inbox WHERE update_id=?',[updateId]);
-    await pool.execute('DELETE FROM telegram_notification_outbox WHERE chat_id=?',[chatId]);
+    await pool.execute('DELETE FROM telegram_notification_outbox WHERE chat_id IN (?,?)',[chatId,uncertainChatId]);
   }
 });
 
