@@ -20,7 +20,7 @@ test('integration runner refuses application database and remote MySQL before re
   const runner=join(projectRoot,'scripts/run-integration-tests.sh');
   const tempDir=mkdtempSync(join(projectRoot,'.integration-runner-test-'));
   try{
-    writeFileSync(join(tempDir,'.env'),'MYSQL_DATABASE=production_fixture\nMYSQL_USER=ustore_app_fixture\nMYSQL_MIGRATION_USER=ustore_mig_fixture\n',{mode:0o600});
+    writeFileSync(join(tempDir,'.env'),'MYSQL_DATABASE=production_fixture_ci\nMYSQL_USER=ustore_app_fixture\nMYSQL_MIGRATION_USER=ustore_mig_fixture\n',{mode:0o600});
     symlinkSync(join(projectRoot,'node_modules'),join(tempDir,'node_modules'),'dir');
     const base={
       ...process.env,
