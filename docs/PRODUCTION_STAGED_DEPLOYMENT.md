@@ -9,7 +9,9 @@ It is a **manual, approval-gated deployment plan**. It has not been executed. Us
 - Do not run the installer against the current host.
 - Do not print, upload, or paste `.env`, Telegram bot token, MySQL password, or draw encryption keys.
 - Never run two long-polling processes with the same bot token.
-- Do not apply migrations before a verified database backup and independent draw-key backup.
+- The business owner has explicitly authorized permanent loss of all existing application database contents, including participants, campaigns, payments, receipts, issued codes, draw evidence, and historical draw keys. Do not spend release time restoring or preserving this legacy data.
+- Before migrations, stop the service and recreate only the exact verified application database as an empty schema; never use a wildcard, guessed database name, or an unverified host. Recreate/review the least-privilege runtime, migration, and backup grants before proceeding.
+- Keep the existing versioned migration runner and all fail-closed guards intact. A clean empty database is the approved path through migration 006; do not bypass its checks.
 - If a migration fails, stop and inspect; do not blindly rerun or manually drop objects.
 - Keep the old release directory intact until acceptance is complete.
 - A code rollback after migrations is not automatically safe. Verify schema compatibility first.
@@ -28,23 +30,29 @@ sudo stat -c '%U %a %n' "$ACTIVE/.env"
 
 Record the active path, unit file, service state, and exact database migration history. Do not display environment values.
 
-## 2. Create protected backups
+## 2. Approved clean-database reset and future backup readiness
 
-Choose a timestamped backup directory on a protected filesystem:
+**Explicit business-owner authorization:** all existing application data may be permanently discarded. This includes participant profiles, campaigns, entries, issued codes, payment/order/receipt history, support history, admin/audit records, prepared draws, encrypted draw seeds, and historical draw-key material. No historical restore or draw-key recovery rehearsal is required for this release.
 
-```bash
-STAMP="$(date -u +%Y%m%d-%H%M%S)"
-BACKUP_DIR="/root/ustore-release-backup-$STAMP"
-sudo install -d -m 700 "$BACKUP_DIR"
-```
+This authorization applies only to the existing application database and its application data. It does not authorize deleting other databases, MySQL system schemas, host files, the active code release, or unrelated services.
 
-Obtain `MYSQL_DATABASE` from the protected environment without printing the rest of `.env`. Run a full consistent encrypted database backup at least once every 24 hours; the latest successful backup must be no older than 26 hours. Stream the approved consistent dump through compression and encryption into the protected backup directory; do not leave a plaintext or compression-only SQL dump on disk. Verify the encrypted archive and record its SHA-256. Keep an independently encrypted off-host copy. The read-only host preflight requires at least one encrypted database-backup artifact and `plaintext_database_backup_artifacts=0`; remove or re-encrypt legacy plaintext dumps before proceeding.
+Before the maintenance window, identify and record (without printing secrets) the exact active release, systemd unit, database name, runtime account, migration account, and backup account from the protected configuration. Confirm that the database name matches the expected production application database and that all account identities are scoped to that exact schema. If any identity is ambiguous, stop.
 
-Back up the active draw-key configuration independently in an access-controlled encrypted vault. Preserve the current `.env` as a root-only recovery artifact, encrypted before off-host storage. If prepared draws or encrypted seeds exist, the database dump is not a complete draw recovery backup without every referenced historical key. If the verified inventory shows zero draw rows and zero encrypted seeds, historical-key recovery is not applicable to this release; verify the active key backup fingerprint and retain any root-only legacy copies for deferred cleanup.
+During the approved maintenance window:
 
-Restore the backup into a separate disposable database and verify table counts and the prepared-draw/key decryption check before proceeding. Run `npm run verify:prepared-draw-keys` from the staged release with the restored database selected by the protected runtime environment and the independently restored keyring loaded; every prepared draw must report `verified`. The command prints draw IDs and key IDs only, never decrypted seeds or key material. A result of `no_prepared_draws` is informational and must be reconciled with the restore inventory.
+1. Stop `ustore-telegram-bot.service` and verify it is inactive. Confirm no other process is connected as the bot runtime account.
+2. Re-read `MYSQL_DATABASE` from the active release's protected `.env`; validate it against `^[A-Za-z0-9_]{1,64}$` and compare it with the recorded expected production database name. Do not print the environment file.
+3. As the MySQL administrative identity, drop and recreate **only that exact application database** with `utf8mb4` and `utf8mb4_unicode_ci`. This is intentionally destructive and is authorized by the business owner. Never interpolate an unchecked identifier and never use `DROP DATABASE` against any other schema.
+4. Reapply and verify the exact least-privilege grants on the recreated schema: runtime account receives only `SELECT, INSERT, UPDATE, DELETE`; migration account receives only the nine schema-scoped privileges required by the runner (`SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES, TRIGGER`); backup account receives only `SELECT, SHOW VIEW, TRIGGER`. No application account receives global privileges or privileges on another schema. Use the protected account files and the actual account host identities discovered from the host; do not assume that grants survived database recreation.
+5. Verify the new schema is empty and that the three identities authenticate successfully. Confirm the migration credential file remains root-owned mode 600 inside a root-owned mode-700 directory and is not readable by the service account.
+6. Run the versioned migration runner from the exact staged release. It creates the base schema and applies the ordered migrations to the empty database. Migration 006's legacy-draw guard must remain enabled and should observe empty candidate/winner tables. If it does not, stop and inspect; do not bypass it.
+7. Run the post-migration integrity SQL and verify expected schema, constraints, trigger definitions, and zero unexpected draw rows. Only after these checks should the service be configured to use the staged release.
+8. Before enabling registrations or accepting payments, configure and verify automated encrypted backups for the **new live data**. The historical backup/restore is waived, but protecting newly collected participant, payment, and campaign records is not. Verify the scheduled job, successful run, encryption, access controls, and alerting.
+
+Do not attempt to restore the discarded historical data. Do not manually edit migration files or mark migrations applied without executing them. Preserve the migration checksums and normal migration history.
 
 ## 3. Stage the exact release
+
 
 Set `TARGET_SHA` to the exact merged release commit and `TARGET_RELEASE` to a new directory under `/opt/ustore-releases`. Do not reuse or overwrite the active release.
 
