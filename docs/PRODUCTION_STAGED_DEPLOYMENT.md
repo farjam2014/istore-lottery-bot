@@ -70,32 +70,23 @@ From the staged candidate release (or a clean checkout of the exact Candidate co
 
 Then run `scripts/production-migration-preflight.sql` from the staged release against the exact production database using a read-only account. Retain the output.
 
-Stop release preparation if it reports any of the following:
+The read-only SQL preflight is a diagnostic snapshot of the legacy database only. Because the business owner has explicitly authorized permanent loss of every existing application row, legacy campaign/code mismatches, sequence counts, prepared draws, historical draw keys, replay-session cleanup counts, and cursorless-session counts are **not release blockers** and do not need separate reconciliation or support plans. Do not spend time repairing or restoring legacy business data.
 
-- code/entry campaign ownership mismatches;
-- sequence overflow;
-- existing draw candidates or winners that block migration 006;
-- prepared draw rows requiring historical review. This baseline phase reports draw IDs/status/commitment only; ciphertext, nonce, tag, and keyring metadata are checked in the post-migration phase below;
-- unexpected migration history or missing required schema;
-- migration checksum disagreement;
-- any replay-session cleanup result marked `PENDING_OR_MISSING_TABLE`;
-- any non-zero cleanup or retained-but-cursorless session count unless the affected flows, customer impact, and support handling have been explicitly reviewed and approved by the business owner.
+The SQL preflight may still be retained as historical audit evidence. It reports aggregate row counts for replay-cleanup tables, inbox records, admin idempotency records, and consent state without selecting raw inbox payloads or participant identifiers. Its legacy data counts do not authorize touching any database other than the exact verified application database. The actual release gate is to verify the host, service, exact database identity, credentials, and least-privilege grants; then recreate only that application database as an empty schema and let the versioned migration runner build it from scratch.
 
-The preflight reports exact row counts for six session tables whose rows are intentionally cleared (registration, admin wizard, payment-card, admin-role, support, and profile-change), plus `admin_search_sessions` and `payment_admin_sessions`, whose legacy rows are retained but receive NULL cursors and are rejected by replay guards. It also reports a support-session step breakdown for the `admin_reply` subset. Preserve this output with the release evidence. These counts are an impact inventory, not automatic authorization to delete the rows. It additionally emits aggregate-only counts for raw Telegram inbox records and admin idempotency records, plus participant privacy-consent version/timestamp states; it never selects raw inbox payloads or participant identifiers.
+If the host, database identity, account scope, or migration credential target cannot be verified unambiguously, stop before any destructive command.
 
-Reconcile the exact target database and key inventory before any write.
-
-**Migration execution boundary:** Never execute any file under `src/database/migrations/` directly with the MySQL client, Workbench, or an ad-hoc SQL session. Those files are ordered inputs to `src/database/migrate.js`; direct execution bypasses the runner's migration-history, checksum, and data precondition guards. This is especially important for `20261117_006_draw_relational_integrity.sql`: the runner must verify that both legacy draw tables are empty before the first migration DDL. If the preflight finds any draw candidate or winner, stop. Do not delete those rows, hand-edit the migration, or run its backfill manually; preserve the evidence and prepare a separately reviewed reconciliation plan.
+**Migration execution boundary:** Never execute any file under `src/database/migrations/` directly with the MySQL client, Workbench, or an ad-hoc SQL session. Those files are ordered inputs to `src/database/migrate.js`; direct execution bypasses the runner's migration-history, checksum, and data precondition guards. The approved reset recreates the exact application database empty before migrations, so migration 006 must observe empty candidate/winner tables. If it does not, stop and inspect the target; never bypass the guard, hand-edit the migration, or run its backfill manually.
 
 ## 5. Approved maintenance window
 
-Before applying the replay-cursor migrations, announce a short maintenance window. Pre-cursor in-progress registration, pending receipt-upload, participant support/profile, and admin text-wizard sessions are intentionally cleared because they cannot be safely associated with a Telegram Update ID. Existing admin participant-search and payment-order-search sessions are not deleted, but their new replay cursors are NULL. Text-message continuations for those legacy searches are rejected as stale; existing participant-result pagination callbacks may continue to use the retained query state until the normal 24-hour cleanup. Existing participant profiles, submitted payment receipts, payment orders, and issued raffle codes are not deleted by these session-cleanup statements. Users with an interrupted receipt-upload flow may need to resend the receipt after service recovery.
+The approved full database reset removes all legacy registration, receipt-upload, participant support/profile, admin wizard/search, and other session state before the versioned migrations run. No old participant profiles, campaigns, payments, receipts, codes, support history, audit rows, prepared draws, or historical draw keys are carried forward. New users register against the newly initialized schema.
 
-Only after separate approval:
+Proceed only inside the approved maintenance window, with the exact-target reset authorization recorded:
 
 1. Announce maintenance and prevent new registration/payment writes.
 2. Stop the active service and confirm it is stopped. Do not start the staged release yet.
-3. **Re-run the complete read-only preflight after the service is stopped**, against the exact target database. Preserve this final output, compare migration history/schema/business row counts with the earlier preflight, and re-check all eight session-impact counts. Stop if anything changed unexpectedly, any table is reported as pending/missing, or a non-zero cleanup/cursorless-session count lacks explicit business-owner approval. This stopped-service inventory is the final data-impact baseline for the migration window.
+3. **Re-run the read-only host and target-identity checks after the service is stopped.** Confirm the exact database name and account identities again. Legacy business-row and session counts are informational only under the approved full-reset decision; do not block on non-zero counts. Stop if the service is not stopped, the target identity changed, or any unrelated schema could be affected.
 4. Verify the root-only migration credential file and its exact target database. Run the migration command as root from the staged release. The shell must export both the runtime database identity (read from the active release `.env`) and the separately protected migration credentials to the migration process, without printing either file or enabling shell tracing. Use this exact pattern:
 
    ```bash
