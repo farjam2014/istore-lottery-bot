@@ -19,6 +19,7 @@ on:
       - audit/installer-preflight-stacked
       - 'remediation/**'
       - ux/unified-navigation-six-phase
+      - ux/production-base-ed490
   pull_request:
     branches:
       - rebuild/telegram-native-v1
