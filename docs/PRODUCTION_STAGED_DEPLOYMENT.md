@@ -213,13 +213,13 @@ Run read-only/low-impact checks first:
 
 Do not create a real payment, issue production codes, close a campaign, prepare/complete a draw, or export personal data as a smoke test without explicit test-data and production-write approval.
 
-Complete the remaining fresh-server acceptance and backup/key recovery rehearsal on a disposable environment. Production launch is blocked until every P0/P1 finding is closed and the evidence is recorded.
+Complete fresh-server acceptance and verify that a backup of the newly initialized database can be restored into an isolated schema. Protect the active draw-encryption key for new draws in the encrypted key vault; no historical pre-reset draw-key recovery is required. Production launch is blocked until every P0/P1 finding is closed and the evidence is recorded.
 
 ## 8. Rollback
 
 - Before migrations: restore the previous unit path and start the old release.
-- After migrations but before traffic: do not assume old code is compatible. Prefer a forward fix. Restoring the database is allowed only after a verified backup/key restore and a decision that no post-backup writes will be lost.
-- After the new version accepts writes: never restore the pre-deployment database blindly. Preserve all new writes and prefer a forward fix. Code rollback requires a compatibility review of the migrated schema and code-issued sequence counters.
+- After migrations but before traffic: do not assume old code is compatible. Prefer a forward fix. The pre-reset database is intentionally discarded and must not be restored. If the new empty schema must be rebuilt, repeat the approved clean-reset and versioned-migration procedure.
+- After the new version accepts writes: never restore the discarded pre-release database. Preserve all post-launch writes and prefer a forward fix. A restore may use only a verified backup of the new live database plus the matching protected active draw-key material. Code rollback requires a compatibility review of the migrated schema and code-issued sequence counters.
 
 This runbook does not authorize deployment, migration, service restart, or production writes.
 
