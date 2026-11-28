@@ -2,7 +2,7 @@
 
 ## Release status
 
-This document is an operational checklist, not an authorization to deploy. A release is blocked until the live production inventory, schema/migration state, and draw/key counts are verified. The business owner has stated that no existing bot data needs preservation; therefore, an isolated restore of historical application data is waived if the live read-only inventory confirms there are no prepared draws or encrypted seeds that must be preserved. If any prepared draw or encrypted seed exists, stop and reassess key custody and recovery before proceeding. Do not drop or recreate the live database without separate, explicit approval. Do not merge, deploy, restart the service, or run production migrations without separate approval.
+This document is an operational checklist, not an authorization to deploy. The business owner has explicitly authorized permanent loss of all existing application database contents, including draw records and historical draw keys. A historical backup restore and key-recovery rehearsal are therefore waived. Release still requires an exact-target database reset, least-privilege account verification, clean versioned migrations, post-migration integrity checks, future backup readiness, and separate deployment approval. Never drop any database except the exact verified application database.
 
 Target runtime: Ubuntu 24.04, Node.js 22+, MySQL 8+, systemd service `ustore-telegram-bot.service`. The application directory and service configuration must be confirmed on the target host before use.
 
@@ -14,38 +14,29 @@ For the existing release-directory deployment, follow [`PRODUCTION_STAGED_DEPLOY
 - [ ] Review the full PR diff and migration files; do not rely on `mergeable=true` alone.
 - [ ] Confirm the full-history Gitleaks scan across all fetched Git refs passed on the exact PR head; the incremental Push/PR scan alone is not a historical secret audit.
 - [ ] Confirm the target host, application directory, systemd unit, Node version, MySQL version, and database name.
-- [ ] Confirm `MYSQL_DATABASE` and runtime `MYSQL_USER` match the installer's accepted generated-name pattern. If the existing production database/user uses a legacy name, stop and design an explicit compatibility path; never rename or recreate it automatically.
+- [ ] Read `MYSQL_DATABASE` and runtime `MYSQL_USER` from the protected active release environment without printing secrets. Verify the exact database name and account identities against the expected production application target; a clean reset is authorized only for that exact database.
 - [ ] Confirm the runtime database account has only `SELECT`, `INSERT`, `UPDATE`, and `DELETE` on the application database; DDL must use a separate migration account.
 - [ ] Confirm a clean, known code version is deployed and record its commit SHA.
 - [ ] Confirm `.env` is a regular file owned by the service account with mode `600`. Never print or upload it.
 - [ ] Set `PRIVACY_NOTICE_URL` to the published HTTPS notice and `PRIVACY_NOTICE_VERSION` to its reviewed version; verify the URL is reachable and the bot records acceptance before collecting participant data. The read-only host preflight must confirm both values and HTTPS reachability before the maintenance window.
 - [ ] Obtain qualified legal review of the published privacy notice, lawful basis, purposes, and the business-owner decision to retain core participant, campaign, entry/code/draw, payment/receipt, support, and important admin/security records indefinitely by default. Existing operational TTLs for temporary sessions/searches, inbox rows, processed-update cursors, and rate-limit buckets remain unchanged. Before the current notice version is accepted, `updateGuard` persists only the Telegram `update_id` (not the raw Update, message text, contact, user/chat IDs, or callback payload); the current request is still processed in memory, and a crash requires the user to resend after accepting. Treat this engineering minimization as a control, not as legal approval.
 - [ ] Confirm `BOT_TOKEN`, MySQL credentials, admin IDs, and keyring settings are valid without displaying their values.
-- [ ] Confirm the active key ID and every historical key ID referenced by prepared draws are present.
-- [ ] Confirm every historical draw key ID is accounted for in the protected keyring backup; do not infer ciphertext decryptability from the baseline preflight alone.
+- [ ] Confirm the active draw encryption key is valid for new draws after the reset. Historical draw keys are not required because the business owner has explicitly accepted permanent loss of historical draw data.
+- [ ] Keep the new active draw key in protected runtime configuration; no historical key recovery is required under the approved data-loss decision.
 - [ ] Confirm no legacy campaign-code ownership mismatch and no campaign exceeds the 999999 sequence limit.
-- [ ] Confirm no old prepared draw requires manual recovery before applying the draw migrations.
-- [ ] Run `scripts/production-migration-preflight.sql` against the exact target database using a read-only MySQL account; retain its output with the release evidence.
+- [ ] No historical prepared draw needs recovery; the database reset removes old draw records before the versioned migration runner executes.
+- [ ] Record the current database name and migration history for audit context only. The old database contents will be discarded; do not attempt to reconcile legacy draw or payment data.
 - [ ] Run `bash scripts/production-host-preflight.sh` as root from the staged release; retain its sanitized host/grant/runner/backup output privately and close every reported blocker.
-- [ ] Review exact row counts for all six replay-cleanup tables and both retained-but-cursorless search-session tables, plus the support-session step breakdown; approve any non-zero impact and the customer/support handling plan. Also review aggregate-only counts for raw Telegram inbox payloads, legacy unsanitized Inbox error rows, notification Outbox rows by status and total payload bytes, legacy Outbox error rows, and admin idempotency records, plus the participant privacy-consent version/timestamp breakdown; the preflight must never select raw payloads, notification text, chat IDs, file IDs, or participant identifiers.
-- [ ] Re-run the complete read-only SQL preflight after the service is stopped and immediately before the migration runner; compare it with the earlier baseline.
+- [ ] The business owner has approved permanent loss of all existing application rows; per-table legacy data-impact counts are not a release gate. Confirm the exact target database identity before resetting it.
+- [ ] After stopping the service, verify the exact target database was recreated empty and that no unrelated database was touched. Then run the versioned migration runner against that empty target.
 
-## 2. Backup requirements
+## 2. Approved clean-database reset and future backup requirements
 
-Before any production schema change:
+The business owner has explicitly approved permanent loss of all existing application database contents, including participants, campaigns, entries, codes, orders, receipts, support history, admin/audit rows, prepared draws, and historical draw keys. Do not perform a historical restore or spend time recovering old draw keys.
 
-1. Record the deployed code SHA and current migration history.
-2. Create a consistent MySQL backup using the approved backup procedure and a protected destination.
-3. Encrypt the backup at rest and restrict access to the minimum required operators.
-4. Record backup timestamp, database name, file size, checksum, and retention location.
-5. A separate restore is waived when the business owner confirms that no existing application data needs preservation and the live read-only inventory confirms there are no prepared draws or encrypted seeds. Otherwise, restore into a disposable database and verify key application tables, row counts, and draw-key recovery before proceeding.
-6. Back up all draw seed key material independently of the database backup. Preserve the exact key IDs and their mapping to key material in an access-controlled encrypted vault.
-7. If any prepared draw or encrypted seed exists, perform a recovery rehearsal proving that the restored database and independently restored keyring can decrypt a prepared draw. If both draw-row and encrypted-seed counts are zero, verify those counts remain zero in the restored database and verify the active key backup decrypts to the active-key fingerprint; draw-proof verification is not applicable until a draw exists.
-8. Verify automated database backups are scheduled, the last successful run is recorded, retention and alerting are configured, and the backup is encrypted at rest; gzip compression alone is not encryption.
-9. Inventory plaintext draw-seed key copies. If both the live campaign_draws row count and encrypted-seed count are zero, root-only copies may be retained temporarily only in a root:root mode-700 directory as root:root mode-600 regular files; record them as deferred post-release cleanup, not as an automatic release blocker. If any draw record or encrypted seed exists, preserve all potentially referenced keys and complete the historical keyring restore/decryption rehearsal before changing or deleting any copy.
-10. Do not proceed if the live inventory reveals data or prepared-draw/key material that the approved preservation decision does not cover. If a backup is created, verify its integrity and access controls; do not claim it is restorable unless an actual restore test has passed.
+During the approved maintenance window, stop the service, verify the exact application database name and account identities from protected configuration, recreate only that database as an empty utf8mb4 schema, and reapply/verify the exact least-privilege runtime, migration, and backup grants. Do not delete other databases, MySQL system schemas, host files, or unrelated services. Keep the migration runner and its fail-closed checks unchanged; the empty schema is the approved way to satisfy migration 006.
 
-A database dump alone is not a complete backup for prepared draws. Losing the historical key referenced by a prepared draw makes its encrypted seed unrecoverable.
+After all migrations and integrity checks pass, configure and verify encrypted scheduled backups for the new live data before enabling registration or payment traffic. The historical restore rehearsal is waived; future backups are not. Verify a backup of the newly initialized schema can be restored into an isolated test schema before opening the bot to participants.
 
 ## 3. Migration order and behavior
 
