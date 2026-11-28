@@ -151,11 +151,12 @@ test('production host preflight is read-only and included in the release runbook
   assert.ok(runbook.includes('A non-zero exit is a release blocker'));
 });
 
-test('release runbook requires approval of exact replay-session cleanup impact',()=>{
+test('release runbook applies the approved full-reset decision without treating legacy row counts as blockers',()=>{
   const runbook=readFileSync(new URL('../../docs/PRODUCTION_STAGED_DEPLOYMENT.md',import.meta.url),'utf8');
-  assert.match(runbook,/reports exact row counts for six session tables whose rows are intentionally cleared/);
-  assert.match(runbook,/explicitly reviewed and approved by the business owner/);
-  assert.match(runbook,/Re-run the complete read-only preflight after the service is stopped/);
+  assert.match(runbook,/diagnostic snapshot of the legacy database only/);
+  assert.match(runbook,/legacy data counts are \\*\\*not release blockers\\*\\*/);
+  assert.match(runbook,/recreate only that application database as an empty schema/);
+  assert.match(runbook,/Re-run the read-only host and target-identity checks after the service is stopped/);
   assert.match(runbook,/No active release path is assumed/);
   assert.doesNotMatch(runbook,/ed490912df9eacbd15e344f4ae00a785cda09646/);
 });
