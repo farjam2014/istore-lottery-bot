@@ -154,7 +154,7 @@ test('production host preflight is read-only and included in the release runbook
 test('release runbook applies the approved full-reset decision without treating legacy row counts as blockers',()=>{
   const runbook=readFileSync(new URL('../../docs/PRODUCTION_STAGED_DEPLOYMENT.md',import.meta.url),'utf8');
   assert.match(runbook,/diagnostic snapshot of the legacy database only/);
-  assert.match(runbook,/legacy data counts are \\*\\*not release blockers\\*\\*/);
+  assert.ok(runbook.includes('legacy data counts are **not release blockers**'));
   assert.match(runbook,/recreate only that application database as an empty schema/);
   assert.match(runbook,/Re-run the read-only host and target-identity checks after the service is stopped/);
   assert.match(runbook,/No active release path is assumed/);
