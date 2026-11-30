@@ -221,7 +221,8 @@ async function saveBotSettingFromAdmin(ctx,key,value){
 }
 async function showBotSettingsMenu(ctx){
   const s=await getBotSettings();
-  return respond(ctx,'⚙️ تنظیمات ربات',Markup.inlineKeyboard([
+  return respond(ctx,'⚙️ تنظیمات ربات\n\nمتن فعلی دکمه «کمپین‌ها»: '+s.campaignsMenuButtonText,Markup.inlineKeyboard([
+    [Markup.button.callback('✏️ ویرایش متن دکمه «کمپین‌ها»','admin:bot-settings:campaigns-button')],
     [Markup.button.callback('🖼 مدیریت پوسترها','admin:bot-settings:posters')],
     [Markup.button.callback('↩️ بازگشت به مدیریت','admin:home')]
   ]));
@@ -264,7 +265,8 @@ async function completeBotSettingsInput(ctx,inputType,value){
     if(isExpiredAdminWizardSession(session.updated_at)){await c.execute('DELETE FROM bot_settings_admin_sessions WHERE telegram_user_id=?',[id]);await c.commit();return respond(ctx,'نشست تنظیمات منقضی شد؛ دوباره شروع کنید.');}
     if(session.input_type!==inputType||isStaleAdminReplyUpdate(updateId,session.last_update_id)){await c.rollback();return respond(ctx,'این ورودی به مرحله فعلی تعلق ندارد یا قدیمی است.');}
     key=session.setting_key;
-    await setBotSetting({key,value,adminTelegramId:ctx.from.id,executor:c});
+    const normalizedValue=key===BOT_SETTING_KEYS.campaignsMenuButtonText&&value.trim()==='-'?null:value;
+    await setBotSetting({key,value:normalizedValue,adminTelegramId:ctx.from.id,executor:c});
     const [deleted]=await c.execute('DELETE FROM bot_settings_admin_sessions WHERE telegram_user_id=? AND setting_key=? AND last_update_id=?',[id,key,session.last_update_id]);
     if(!deleted.affectedRows)throw new Error('نشست تنظیمات تغییر کرده است؛ عملیات انجام نشد.');
     await c.commit();
@@ -283,6 +285,7 @@ export function registerAdminHandlers(bot){
   bot.command('admin',async ctx=>{if(!await isAdmin(ctx))return respond(ctx,'دسترسی غیرمجاز.');const admin=await getAdminRole(ctx.from.id);return respond(ctx,'پنل مدیریت ربات',menu(admin?.role));});
 
   bot.action('admin:bot-settings',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return showBotSettingsMenu(ctx);});
+  bot.action('admin:bot-settings:campaigns-button',async ctx=>beginBotSettingsInput(ctx,BOT_SETTING_KEYS.campaignsMenuButtonText,'text','متن جدید دکمه «کمپین‌ها» را ارسال کنید. حداکثر ۶۴ نویسه. برای بازگرداندن متن پیش‌فرض «🎁 کمپین‌ها»، علامت - را بفرستید.'));
   bot.action('admin:bot-settings:posters',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return showBotPosterSlots(ctx);});
   bot.action(/^admin:bot-settings:poster:(start|home|campaigns)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return showBotPosterSlot(ctx,ctx.match[1]);});
   bot.action(/^admin:bot-settings:poster:image:(start|home|campaigns)$/,async ctx=>{const s=botPosterSlots[ctx.match[1]];return beginBotSettingsInput(ctx,s.fileKey,'photo','عکس پوستر را ارسال کنید؛ تصویر قبلی جایگزین می‌شود.');});
