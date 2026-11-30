@@ -24,6 +24,7 @@ import {getCampaignDrawProof} from '../../modules/draw/draw-proof.service.js';
 import {isValidPublicationReference} from '../../modules/draw/draw-verifier.js';
 import {archiveCampaign,closeCampaign,setCampaignStatus,createCampaignFromWizard,copyCampaign} from '../../modules/campaigns/campaign-admin.service.js';
 import {isOlderAdminWizardReplay,isExpiredAdminWizardSession,isStaleAdminReplyUpdate,advanceAdminWizard} from '../../modules/admin/admin-wizard-replay.js';
+import {BOT_SETTING_KEYS,getBotSettings,setBotSetting} from '../../modules/bot-settings/bot-settings.service.js';
 
 function safeOutboxErrorLabel(value){
   const known=new Set(['invalid_payload','telegram_http_408_timeout','telegram_http_429','telegram_http_4xx','telegram_http_5xx','network_or_unknown','manually_requeued','Delivery outcome unknown after worker lease expired']);
@@ -95,6 +96,7 @@ const menu=role=>{
   if(allow('payment.settings'))buttons.push(Markup.button.callback('💳 مدیریت کارت‌های بانکی','admin:payment-cards'));
   if(role==='super_admin')buttons.push(Markup.button.callback('📝 اصلاح پروفایل','admin:profile-requests'));
   if(role==='super_admin')buttons.push(Markup.button.callback('🩺 سلامت سامانه','admin:system'));
+  if(role==='super_admin')buttons.push(Markup.button.callback('⚙️ تنظیمات ربات','admin:bot-settings'));
   const rows=[];
   for(let i=0;i<buttons.length;i+=2)rows.push(buttons.slice(i,i+2));
   return Markup.inlineKeyboard(rows);
@@ -205,8 +207,95 @@ async function showCampaignDetail(ctx,id){
     '\nقرعه‌کشی: '+(c.draw_at?formatTehranDateTime(c.draw_at):'تعیین نشده');
   return respond(ctx,message,Markup.inlineKeyboard(actions));
 }
+
+const botPosterSlots={
+  start:{title:'پوستر صفحه شروع',fileKey:BOT_SETTING_KEYS.startPosterFileId,fileProp:'startPosterFileId',captionKey:BOT_SETTING_KEYS.startPosterCaption,captionProp:'startPosterCaption'},
+  home:{title:'پوستر منوی اصلی',fileKey:BOT_SETTING_KEYS.homeMenuPosterFileId,fileProp:'homeMenuPosterFileId',captionKey:BOT_SETTING_KEYS.homeMenuPosterCaption,captionProp:'homeMenuPosterCaption'},
+  campaigns:{title:'پوستر فهرست کمپین‌ها',fileKey:BOT_SETTING_KEYS.campaignsListPosterFileId,fileProp:'campaignsListPosterFileId',captionKey:BOT_SETTING_KEYS.campaignsListPosterCaption,captionProp:'campaignsListPosterCaption'}
+};
+async function saveBotSettingFromAdmin(ctx,key,value){
+  const c=await pool.getConnection();
+  try{await c.beginTransaction();await setBotSetting({key,value,adminTelegramId:ctx.from.id,executor:c});await c.commit();}
+  catch(error){try{await c.rollback();}catch{}throw error;}
+  finally{c.release();}
+}
+async function showBotSettingsMenu(ctx){
+  const s=await getBotSettings();
+  return respond(ctx,'⚙️ تنظیمات ربات\n\nثبت‌نام: '+s.registrationButtonLabel+'\nکمپین‌ها: '+s.campaignsButtonLabel,Markup.inlineKeyboard([
+    [Markup.button.callback('🖼 مدیریت پوسترها','admin:bot-settings:posters')],
+    [Markup.button.callback('✏️ نام دکمه ثبت‌نام','admin:bot-settings:button:registration')],
+    [Markup.button.callback('✏️ نام دکمه کمپین‌ها','admin:bot-settings:button:campaigns')],
+    [Markup.button.callback('↩️ بازگشت به مدیریت','admin:home')]
+  ]));
+}
+async function showBotPosterSlots(ctx){
+  return respond(ctx,'🖼 مدیریت پوسترهای ربات\nجایگاه موردنظر را انتخاب کنید:',Markup.inlineKeyboard([
+    [Markup.button.callback('پوستر صفحه شروع','admin:bot-settings:poster:start')],
+    [Markup.button.callback('پوستر منوی اصلی','admin:bot-settings:poster:home')],
+    [Markup.button.callback('پوستر فهرست کمپین‌ها','admin:bot-settings:poster:campaigns')],
+    [Markup.button.callback('↩️ بازگشت به تنظیمات ربات','admin:bot-settings')]
+  ]));
+}
+async function showBotPosterSlot(ctx,slot){
+  const target=botPosterSlots[slot];if(!target)return showBotPosterSlots(ctx);
+  const s=await getBotSettings(),fileId=s[target.fileProp],caption=s[target.captionProp];
+  const rows=[
+    [Markup.button.callback(fileId?'🔄 جایگزینی تصویر':'➕ افزودن تصویر','admin:bot-settings:poster:image:'+slot)],
+    [Markup.button.callback('✏️ ویرایش کپشن','admin:bot-settings:poster:caption:'+slot)],
+    ...(fileId?[[Markup.button.callback('👁 پیش‌نمایش پوستر','admin:bot-settings:poster:preview:'+slot)],[Markup.button.callback('🗑 حذف تصویر','admin:bot-settings:poster:delete:'+slot)]]:[]),
+    ...(caption!==null&&caption!==''?[[Markup.button.callback('پاک‌کردن کپشن','admin:bot-settings:poster:caption-clear:'+slot)]]:[]),
+    [Markup.button.callback('↩️ بازگشت به پوسترها','admin:bot-settings:posters')]
+  ];
+  return respond(ctx,target.title+'\n\nتصویر: '+(fileId?'ثبت شده':'ثبت نشده')+'\nکپشن: '+(caption===null?'پیش‌فرض':caption===''?'خالی':caption),Markup.inlineKeyboard(rows));
+}
+async function beginBotSettingsInput(ctx,key,inputType,prompt){
+  if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);
+  const cursor=Number(ctx.update?.update_id);if(!Number.isSafeInteger(cursor))return ctx.answerCbQuery('شناسه درخواست معتبر نیست.',{show_alert:true});
+  await clearAdminTextSessions({telegramUserId:ctx.from.id,keep:'admin_wizards'});
+  await pool.execute('INSERT INTO bot_settings_admin_sessions(telegram_user_id,setting_key,input_type,last_update_id) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE setting_key=IF(VALUES(last_update_id)>last_update_id,VALUES(setting_key),setting_key),input_type=IF(VALUES(last_update_id)>last_update_id,VALUES(input_type),input_type),updated_at=IF(VALUES(last_update_id)>last_update_id,UTC_TIMESTAMP(),updated_at),last_update_id=GREATEST(last_update_id,VALUES(last_update_id))',[String(ctx.from.id),key,inputType,cursor]);
+  await ctx.answerCbQuery();
+  return respond(ctx,prompt,Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:bot-settings:cancel:'+cursor)]]));
+}
+async function completeBotSettingsInput(ctx,inputType,value){
+  const updateId=Number(ctx.update?.update_id),id=String(ctx.from.id),c=await pool.getConnection();let key;
+  try{
+    await c.beginTransaction();
+    const [[session]]=await c.execute('SELECT setting_key,input_type,last_update_id,updated_at FROM bot_settings_admin_sessions WHERE telegram_user_id=? FOR UPDATE',[id]);
+    if(!session){await c.rollback();return respond(ctx,'نشست تنظیمات پیدا نشد؛ دوباره شروع کنید.');}
+    if(Date.now()-new Date(session.updated_at).getTime()>86400000){await c.execute('DELETE FROM bot_settings_admin_sessions WHERE telegram_user_id=?',[id]);await c.commit();return respond(ctx,'نشست تنظیمات منقضی شد؛ دوباره شروع کنید.');}
+    if(session.input_type!==inputType||isStaleAdminReplyUpdate(updateId,session.last_update_id)){await c.rollback();return respond(ctx,'این ورودی به مرحله فعلی تعلق ندارد یا قدیمی است.');}
+    key=session.setting_key;
+    await setBotSetting({key,value,adminTelegramId:ctx.from.id,executor:c});
+    const [deleted]=await c.execute('DELETE FROM bot_settings_admin_sessions WHERE telegram_user_id=? AND setting_key=? AND last_update_id=?',[id,key,session.last_update_id]);
+    if(!deleted.affectedRows)throw new Error('نشست تنظیمات تغییر کرده است؛ عملیات انجام نشد.');
+    await c.commit();
+  }catch(error){try{await c.rollback();}catch{}return respond(ctx,error.message||'ذخیره تنظیمات انجام نشد.');}
+  finally{c.release();}
+  const slot=Object.keys(botPosterSlots).find(name=>botPosterSlots[name].fileKey===key||botPosterSlots[name].captionKey===key);
+  return slot?showBotPosterSlot(ctx,slot):showBotSettingsMenu(ctx);
+}
+async function cancelBotSettingsInput(ctx,expected){
+  if(isStaleAdminReplyUpdate(Number(ctx.update?.update_id),expected))return ctx.answerCbQuery('این دکمه مربوط به نشست قبلی است.',{show_alert:true});
+  await pool.execute('DELETE FROM bot_settings_admin_sessions WHERE telegram_user_id=? AND last_update_id=?',[String(ctx.from.id),expected]);
+  await ctx.answerCbQuery('لغو شد.');return showBotSettingsMenu(ctx);
+}
+
 export function registerAdminHandlers(bot){
   bot.command('admin',async ctx=>{if(!await isAdmin(ctx))return respond(ctx,'دسترسی غیرمجاز.');const admin=await getAdminRole(ctx.from.id);return respond(ctx,'پنل مدیریت ربات',menu(admin?.role));});
+
+  bot.action('admin:bot-settings',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return showBotSettingsMenu(ctx);});
+  bot.action('admin:bot-settings:posters',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return showBotPosterSlots(ctx);});
+  bot.action(/^admin:bot-settings:poster:(start|home|campaigns)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return showBotPosterSlot(ctx,ctx.match[1]);});
+  bot.action(/^admin:bot-settings:poster:image:(start|home|campaigns)$/,async ctx=>{const s=botPosterSlots[ctx.match[1]];return beginBotSettingsInput(ctx,s.fileKey,'photo','عکس پوستر را ارسال کنید؛ تصویر قبلی جایگزین می‌شود.');});
+  bot.action(/^admin:bot-settings:poster:caption:(start|home|campaigns)$/,async ctx=>{const s=botPosterSlots[ctx.match[1]];return beginBotSettingsInput(ctx,s.captionKey,'text','کپشن زیر پوستر را ارسال کنید؛ حداکثر ۱۰۲۴ نویسه. برای کپشن خالی «-» بفرستید.');});
+  bot.action(/^admin:bot-settings:poster:preview:(start|home|campaigns)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();const s=botPosterSlots[ctx.match[1]],v=await getBotSettings();if(!v[s.fileProp])return respond(ctx,'برای این جایگاه تصویری ثبت نشده است.');return ctx.replyWithPhoto(v[s.fileProp],{caption:v[s.captionProp]??s.title});});
+  bot.action(/^admin:bot-settings:poster:delete:(start|home|campaigns)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);const s=botPosterSlots[ctx.match[1]];await ctx.answerCbQuery();return respond(ctx,'تصویر «'+s.title+'» حذف شود؟',Markup.inlineKeyboard([[Markup.button.callback('تأیید حذف','admin:bot-settings:poster:delete-confirm:'+ctx.match[1])],[Markup.button.callback('انصراف','admin:bot-settings:poster:'+ctx.match[1])]]));});
+  bot.action(/^admin:bot-settings:poster:delete-confirm:(start|home|campaigns)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);const s=botPosterSlots[ctx.match[1]];await saveBotSettingFromAdmin(ctx,s.fileKey,null);await ctx.answerCbQuery('تصویر حذف شد.');return showBotPosterSlot(ctx,ctx.match[1]);});
+  bot.action(/^admin:bot-settings:poster:caption-clear:(start|home|campaigns)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);const s=botPosterSlots[ctx.match[1]];await saveBotSettingFromAdmin(ctx,s.captionKey,'');await ctx.answerCbQuery('کپشن پاک شد.');return showBotPosterSlot(ctx,ctx.match[1]);});
+  bot.action('admin:bot-settings:button:registration',async ctx=>beginBotSettingsInput(ctx,BOT_SETTING_KEYS.registrationButtonLabel,'text','نام جدید دکمه ثبت‌نام را ارسال کنید؛ حداکثر ۶۴ نویسه.'));
+  bot.action('admin:bot-settings:button:campaigns',async ctx=>beginBotSettingsInput(ctx,BOT_SETTING_KEYS.campaignsButtonLabel,'text','نام جدید دکمه کمپین‌ها را ارسال کنید؛ حداکثر ۶۴ نویسه.'));
+  bot.action(/^admin:bot-settings:cancel:(\d{1,16})$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);return cancelBotSettingsInput(ctx,Number(ctx.match[1]));});
+
   bot.command('cancel',async(ctx,next)=>{if(!isConfiguredSuperAdmin(ctx.from.id))return next();const [result]=await pool.execute('DELETE FROM admin_role_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);if(!result.affectedRows)return next();return respond(ctx,'مرحله افزودن مدیر لغو شد.');});
   bot.action('admin:roles',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();const [rows]=await pool.execute('SELECT telegram_user_id,role,is_active,display_name FROM admin_users ORDER BY role,telegram_user_id');const buttons=rows.map(r=>[Markup.button.callback((Number(r.is_active)?'🟢 ':'🔴 ')+r.telegram_user_id+' | '+r.role,'admin:roles:member:'+r.telegram_user_id)]);buttons.unshift([Markup.button.callback('➕ افزودن مدیر','admin:roles:add')]);buttons.push([Markup.button.callback('بازگشت','admin:home')]);return respond(ctx,'🛡 مدیریت دسترسی مدیران\nمدیران ثبت‌شده: '+rows.length+'\nمدیران تعریف‌شده در BOT_ADMIN_IDS همیشه مدیر کل هستند.',Markup.inlineKeyboard(buttons));});
   bot.action('admin:roles:add',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return respond(ctx,'نقش مدیر جدید را انتخاب کنید:',Markup.inlineKeyboard([[Markup.button.callback('مدیر کمپین','admin:roles:select:campaign_manager')],[Markup.button.callback('مدیر مالی','admin:roles:select:finance_manager')],[Markup.button.callback('اپراتور پشتیبانی','admin:roles:select:support_agent')],[Markup.button.callback('↩️ بازگشت به مدیران','admin:roles')],[Markup.button.callback('بازگشت به پنل مدیریت','admin:home')]]));});
@@ -689,9 +778,30 @@ export function registerAdminHandlers(bot){
     await audit(ctx.from.id,'report.export_generated','management_report',null,{rowCount:rows.length,columns});
     return ctx.replyWithDocument({source:Buffer.from(csv,'utf8'),filename:'campaign-financial-report.csv'},{caption:'گزارش کمپین‌ها؛ درآمد فقط شامل سفارش‌های تأییدشده است. مبلغ‌ها به ریال هستند.',reply_markup:{inline_keyboard:[[{text:'📊 بازگشت به گزارش‌ها',callback_data:'admin:reports'}],[{text:'🏠 مدیریت',callback_data:'admin:home'}]]}});
   });
-  bot.on('photo',async(ctx,next)=>{if(!await isAdmin(ctx))return next();const wizard=await getWizard(ctx.from.id);if(wizard?.expired)return respond(ctx,'فرایند مدیریت پس از ۲۴ ساعت عدم فعالیت منقضی شد؛ از پنل مدیریت دوباره شروع کنید.');if(!wizard||wizard.step!=='poster')return next();if(isOlderAdminWizardReplay(ctx,wizard))return respond(ctx,'این پیام قبلاً پردازش شده است. لطفاً مرحله فعلی را ادامه دهید.');const photo=ctx.message.photo.at(-1);wizard.payload.posterFileId=photo.file_id;await advanceWizard(ctx.from.id,wizard,'prize_title',wizard.payload,ctx.update.update_id);return respond(ctx,'پوستر دریافت شد. نام جایزه را وارد کنید (برای نداشتن جایزه «-»).');});
+  bot.on('photo',async(ctx,next)=>{
+    if(!await isAdmin(ctx))return next();
+    if(isConfiguredSuperAdmin(ctx.from.id)){
+      const [[session]]=await pool.execute('SELECT setting_key,input_type,last_update_id,updated_at FROM bot_settings_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
+      if(session){
+        if(Date.now()-new Date(session.updated_at).getTime()>86400000){await pool.execute('DELETE FROM bot_settings_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);return respond(ctx,'نشست تنظیمات منقضی شد؛ دوباره شروع کنید.');}
+        if(session.input_type==='photo')return completeBotSettingsInput(ctx,'photo',ctx.message.photo.at(-1).file_id);
+      }
+    }
+    const wizard=await getWizard(ctx.from.id);if(wizard?.expired)return respond(ctx,'فرایند مدیریت پس از ۲۴ ساعت عدم فعالیت منقضی شد؛ از پنل مدیریت دوباره شروع کنید.');if(!wizard||wizard.step!=='poster')return next();if(isOlderAdminWizardReplay(ctx,wizard))return respond(ctx,'این پیام قبلاً پردازش شده است. لطفاً مرحله فعلی را ادامه دهید.');const photo=ctx.message.photo.at(-1);wizard.payload.posterFileId=photo.file_id;await advanceWizard(ctx.from.id,wizard,'prize_title',wizard.payload,ctx.update.update_id);return respond(ctx,'پوستر دریافت شد. نام جایزه را وارد کنید (برای نداشتن جایزه «-»).');});
   bot.on('text',async(ctx,next)=>{
     if(!await isAdmin(ctx))return next();
+    if(isConfiguredSuperAdmin(ctx.from.id)){
+      const [[session]]=await pool.execute('SELECT setting_key,input_type,last_update_id,updated_at FROM bot_settings_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
+      if(session){
+        const raw=ctx.message.text.trim();
+        if(/^\/cancel(?:@\w+)?$/i.test(raw)){await pool.execute('DELETE FROM bot_settings_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);return respond(ctx,'مرحله تنظیمات لغو شد.');}
+        if(isTelegramCommandText(raw))return next();
+        if(Date.now()-new Date(session.updated_at).getTime()>86400000){await pool.execute('DELETE FROM bot_settings_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);return respond(ctx,'نشست تنظیمات منقضی شد؛ دوباره شروع کنید.');}
+        if(session.input_type==='photo')return respond(ctx,'برای این مرحله باید عکس ارسال کنید.');
+        const value=raw==='-'&&session.setting_key.endsWith('_caption')?'':raw;
+        return completeBotSettingsInput(ctx,'text',value);
+      }
+    }
     if(isConfiguredSuperAdmin(ctx.from.id)){const [pending]=await pool.execute('SELECT role,last_update_id FROM admin_role_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);if(pending[0]){if(isTelegramCommandText(ctx.message.text))return next();const updateId=Number(ctx.update?.update_id);if(isStaleAdminReplyUpdate(updateId,pending[0].last_update_id))return respond(ctx,'این پیام پیش از شروع نشست فعلی ارسال شده یا قبلاً پردازش شده است؛ شناسه مدیر را دوباره ارسال کنید.');const target=ctx.message.text.trim();if(!/^\d{5,20}$/.test(target))return respond(ctx,'شناسه تلگرام باید عددی و معتبر باشد.');if(isConfiguredSuperAdmin(target))return respond(ctx,'این شناسه از قبل مدیر کل تنظیم‌شده در محیط است.');let assignment;try{assignment=await assignAdminRoleFromSession({actorId:ctx.from.id,targetId:target,updateId});}catch(error){return respond(ctx,error.message||'ثبت دسترسی مدیر ناموفق بود.');}if(assignment.expired)return respond(ctx,'نشست افزودن مدیر پس از ۲۴ ساعت منقضی شد؛ از بخش افزودن مدیر دوباره شروع کنید.');const status=assignment.isActive===0?'نقش مدیر ثبت شد، اما حساب غیرفعال باقی ماند. برای فعال‌سازی از فهرست مدیران اقدام کنید.':'دسترسی مدیر ثبت شد: '+target;return respond(ctx,status,Markup.inlineKeyboard([[Markup.button.callback('مدیریت مدیران','admin:roles')]]));}}
     const [[participantSearch]]=await pool.execute("SELECT step,last_update_id FROM admin_search_sessions WHERE telegram_user_id=? AND step='participant' AND created_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)",[String(ctx.from.id)]);
     if(participantSearch){

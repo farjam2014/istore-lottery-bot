@@ -6,6 +6,8 @@ import {Markup} from 'telegraf';
 import {listOpenCampaigns,getCampaignById,listParticipantCodes} from '../../modules/campaigns/campaign.service.js';
 import {joinFreeCampaign} from '../../modules/entries/entry.service.js';
 import {userMenuKeyboard} from '../keyboards/user.keyboard.js';
+import {getBotSettings} from '../../modules/bot-settings/bot-settings.service.js';
+import {screenWithPoster,screenWithoutPoster} from '../helpers/poster-screen.js';
 import {normalizeFullName,normalizePhone,normalizeInstagram} from '../../modules/participants/participant.service.js';
 import {enqueueTelegramNotification} from '../../modules/notifications/outbox.service.js';
 import {formatTehranDateTime} from '../../shared/datetime.js';
@@ -130,7 +132,7 @@ async function showUserCampaignCodes(ctx,campaignId){
 }
 
 export function registerUserHandlers(bot){
-  bot.action('user:home',async ctx=>{await ctx.answerCbQuery();return screenReply(ctx,'منوی اصلی حساب کاربری:',userMenuKeyboard());});
+  bot.action('user:home',async ctx=>{await ctx.answerCbQuery();const settings=await getBotSettings(),text='منوی اصلی حساب کاربری:',keyboard=userMenuKeyboard(settings);if(settings.homeMenuPosterFileId)return screenWithPoster(ctx,settings.homeMenuPosterFileId,settings.homeMenuPosterCaption??text,keyboard);return screenWithoutPoster(ctx,text,keyboard,screenReply);});
   bot.action('user:campaigns',async ctx=>{await ctx.answerCbQuery();return showCampaignPage(ctx,0);});
   bot.action(/^user:campaigns:page:(\d+)$/,async ctx=>{await ctx.answerCbQuery();return showCampaignPage(ctx,Number(ctx.match[1]));});
   bot.action(/^campaign:view:(\d+)$/,async ctx=>{
@@ -220,8 +222,8 @@ async function showUserHistoryDetail(ctx,entryId){
 }
 async function showCampaignPage(ctx,page){
   const limit=6;const rows=await listOpenCampaigns({limit:limit+1,offset:page*limit});const hasNext=rows.length>limit;const visible=rows.slice(0,limit);
-  if(!visible.length)return screenReply(ctx,'در حال حاضر کمپین فعالی وجود ندارد.',Markup.inlineKeyboard([[Markup.button.callback('📚 سوابق شرکت','user:history')],[Markup.button.callback('🏠 منوی اصلی','user:home')]]));
   const buttons=[];
+  if(!visible.length)buttons.push([Markup.button.callback('📚 سوابق شرکت','user:history')]);
   for(const campaign of visible){
     const label='🎁 '+String(campaign.title).slice(0,28)+' | '+(campaign.participation_type==='free'?'رایگان':Number(campaign.entry_price||0).toLocaleString('fa-IR')+' ریال');
     buttons.push([Markup.button.callback(label,'campaign:view:'+campaign.id)]);
@@ -229,7 +231,10 @@ async function showCampaignPage(ctx,page){
   const nav=[];if(page>0)nav.push(Markup.button.callback('صفحه قبل','user:campaigns:page:'+(page-1)));if(hasNext)nav.push(Markup.button.callback('صفحه بعد','user:campaigns:page:'+(page+1)));
   if(nav.length)buttons.push(nav);
   buttons.push([Markup.button.callback('🏠 منوی اصلی','user:home')]);
-  return screenReply(ctx,'🎁 کمپین‌های فعال\nتعداد کمپین در این صفحه: '+visible.length+'\nبرای دیدن شرایط و شرکت، کمپین موردنظر را انتخاب کنید.',Markup.inlineKeyboard(buttons));
+  const text=visible.length?'🎁 کمپین‌های فعال\nتعداد کمپین در این صفحه: '+visible.length+'\nبرای دیدن شرایط و شرکت، کمپین موردنظر را انتخاب کنید.':'در حال حاضر کمپین فعالی وجود ندارد.';
+  const keyboard=Markup.inlineKeyboard(buttons),settings=await getBotSettings();
+  if(settings.campaignsListPosterFileId)return screenWithPoster(ctx,settings.campaignsListPosterFileId,settings.campaignsListPosterCaption??text,keyboard);
+  return screenWithoutPoster(ctx,text,keyboard,screenReply);
 }
 
 async function createProfileChangeRequest(ctx,field,value){
