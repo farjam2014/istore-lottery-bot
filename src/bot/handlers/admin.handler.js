@@ -785,7 +785,7 @@ export function registerAdminHandlers(bot){
     if(isConfiguredSuperAdmin(ctx.from.id)){
       const [[session]]=await pool.execute('SELECT setting_key,input_type,last_update_id,updated_at FROM bot_settings_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
       if(session){
-        if(Date.now()-new Date(session.updated_at).getTime()>86400000){await pool.execute('DELETE FROM bot_settings_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);return respond(ctx,'نشست تنظیمات منقضی شد؛ دوباره شروع کنید.');}
+        if(isExpiredAdminWizardSession(session.updated_at)){await pool.execute('DELETE FROM bot_settings_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);return respond(ctx,'نشست تنظیمات منقضی شد؛ دوباره شروع کنید.');}
         if(session.input_type==='photo')return completeBotSettingsInput(ctx,'photo',ctx.message.photo.at(-1).file_id);
         return respond(ctx,'در حال حاضر منتظر دریافت متن تنظیمات هستیم؛ عکس کمپین را بعد از پایان این مرحله ارسال کنید.');
       }
@@ -799,7 +799,7 @@ export function registerAdminHandlers(bot){
         const raw=ctx.message.text.trim();
         if(/^\/cancel(?:@\w+)?$/i.test(raw)){await pool.execute('DELETE FROM bot_settings_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);return respond(ctx,'مرحله تنظیمات لغو شد.');}
         if(isTelegramCommandText(raw))return next();
-        if(Date.now()-new Date(session.updated_at).getTime()>86400000){await pool.execute('DELETE FROM bot_settings_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);return respond(ctx,'نشست تنظیمات منقضی شد؛ دوباره شروع کنید.');}
+        if(isExpiredAdminWizardSession(session.updated_at)){await pool.execute('DELETE FROM bot_settings_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);return respond(ctx,'نشست تنظیمات منقضی شد؛ دوباره شروع کنید.');}
         if(session.input_type==='photo')return respond(ctx,'برای این مرحله باید عکس ارسال کنید.');
         const value=raw==='-'&&session.setting_key.endsWith('_caption')?'':raw;
         return completeBotSettingsInput(ctx,'text',value);
