@@ -7,9 +7,11 @@ test('registration keyboard retains its existing callback',()=>{
   const b=registrationKeyboard().reply_markup.inline_keyboard[0][0];
   assert.equal(b.text,'ثبت‌نام');assert.equal(b.callback_data,'registration:start');
 });
-test('campaign menu retains its existing callback and other menu buttons',()=>{
-  const buttons=userMenuKeyboard().reply_markup.inline_keyboard.flat();
-  assert.equal(buttons[0].text,'🎁 کمپین‌ها');assert.equal(buttons[0].callback_data,'user:campaigns');
+test('campaign menu label is configurable without changing its callback or other buttons',()=>{
+  const defaults=userMenuKeyboard().reply_markup.inline_keyboard.flat();
+  assert.equal(defaults[0].text,'🎁 کمپین‌ها');assert.equal(defaults[0].callback_data,'user:campaigns');
+  const buttons=userMenuKeyboard('🎟 شرکت در قرعه‌کشی').reply_markup.inline_keyboard.flat();
+  assert.equal(buttons[0].text,'🎟 شرکت در قرعه‌کشی');assert.equal(buttons[0].callback_data,'user:campaigns');
   assert.equal(buttons[1].text,'🎟 کدهای من');assert.equal(buttons[1].callback_data,'user:codes');
 });
 test('campaign pagination edits an existing poster message instead of sending duplicate photos',async()=>{
