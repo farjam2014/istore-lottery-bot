@@ -52,6 +52,33 @@ test('malformed payloads are quarantined with bounded retry metadata and worker 
 });
 
 
+
+test('pre-consent minimized payloads are completed without replay or repeated retries',async()=>{
+  const rows=[
+    {update_id:41,payload:{update_id:41},attempts:1},
+    {update_id:42,payload:JSON.stringify({update_id:42}),attempts:2},
+    {update_id:43,payload:{update_id:43,message:{text:'/start'}},attempts:1}
+  ];
+  const calls=[],terminalUpdates=[];
+  const database={async execute(sql,params=[]){
+    if(sql.startsWith('DELETE FROM telegram_update_inbox'))return [{affectedRows:0},[]];
+    if(sql.startsWith('SELECT update_id,payload,attempts'))return [rows,[]];
+    if(sql.startsWith("UPDATE telegram_update_inbox SET status='completed'")){
+      terminalUpdates.push({sql,params});
+      return [{affectedRows:1},[]];
+    }
+    if(sql.startsWith('SELECT status FROM telegram_update_inbox'))return [[{status:'completed'}],[]];
+    throw new Error('Unexpected SQL: '+sql);
+  }};
+  const worker=createUpdateInboxWorker({database,log:{error(){}}});
+  const result=await worker({async handleUpdate(update){calls.push(update.update_id);}});
+  assert.deepEqual(calls,[43],'only complete payloads may be replayed');
+  assert.equal(terminalUpdates.length,2);
+  assert.ok(terminalUpdates.every(x=>x.sql.includes("last_error='payload_minimized_pre_consent'")));
+  assert.ok(terminalUpdates.every(x=>x.sql.includes("status='completed'")));
+  assert.deepEqual(result,{scanned:3,replayed:1,failed:0,skipped:2});
+});
+
 test('handler replay exceptions are not copied into worker logs',async()=>{
   const rows=[{update_id:77,payload:JSON.stringify({update_id:77}),attempts:1}];
   const emitted=[];
