@@ -10,6 +10,7 @@ test('bot poster settings default to no configured images or captions',async()=>
   assert.equal(settings.homeMenuPosterCaption,null);
   assert.equal(settings.campaignsListPosterFileId,null);
   assert.equal(settings.campaignsListPosterCaption,null);
+  assert.equal(settings.campaignsMenuButtonText,'🎁 کمپین‌ها');
 });
 test('stored poster values override only their matching defaults',async()=>{
   const db={async execute(){return [[
@@ -20,6 +21,12 @@ test('stored poster values override only their matching defaults',async()=>{
   assert.equal(s.startPosterFileId,'file-id');
   assert.equal(s.campaignsListPosterCaption,'کپشن فهرست');
   assert.equal(s.homeMenuPosterFileId,null);
+});
+test('campaign menu button text is trimmed and limited to 64 characters',()=>{
+  assert.equal(validateBotSetting(BOT_SETTING_KEYS.campaignsMenuButtonText,'  شرکت در قرعه‌کشی  '),'شرکت در قرعه‌کشی');
+  assert.equal([...validateBotSetting(BOT_SETTING_KEYS.campaignsMenuButtonText,'🎁'.repeat(64))].length,64);
+  assert.throws(()=>validateBotSetting(BOT_SETTING_KEYS.campaignsMenuButtonText,'   '),/۱ تا ۶۴/);
+  assert.throws(()=>validateBotSetting(BOT_SETTING_KEYS.campaignsMenuButtonText,'x'.repeat(65)),/۱ تا ۶۴/);
 });
 test('poster captions enforce Telegram 1024-character limit',()=>{
   assert.equal(validateBotSetting(BOT_SETTING_KEYS.startPosterCaption,'x'.repeat(1024)).length,1024);
