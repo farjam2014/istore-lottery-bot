@@ -71,6 +71,7 @@ The migration runner sorts SQL files lexicographically by filename. The current 
 26. `20261125_002_admin_search_replay.sql` — adds Telegram update cursors to participant/campaign-code search and payment-order search sessions, rejecting delayed or duplicate search messages.
 27. `20261125_003_participant_session_replay.sql` — adds the profile-change session cursor and clears pre-cursor participant support/profile sessions so delayed inbox messages cannot be mistaken for input to a newly started flow.
 28. `20261125_004_admin_audit_append_only.sql` — installs database-level BEFORE UPDATE and BEFORE DELETE triggers so the runtime database account cannot alter or erase admin audit evidence.
+29. `20261130_001_bot_settings.sql` — creates persistent settings for the three public bot posters and two configurable button labels, plus isolated replay-aware admin input sessions.
 
 Important migration properties:
 

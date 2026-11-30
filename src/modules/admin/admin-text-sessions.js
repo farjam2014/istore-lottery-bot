@@ -6,6 +6,7 @@ const ADMIN_TEXT_SESSIONS=[
   ['payment_admin_sessions','DELETE FROM payment_admin_sessions WHERE telegram_user_id=?'],
   ['admin_search_sessions','DELETE FROM admin_search_sessions WHERE telegram_user_id=?'],
   ['admin_role_sessions','DELETE FROM admin_role_sessions WHERE telegram_user_id=?'],
+  ['bot_settings_admin_sessions','DELETE FROM bot_settings_admin_sessions WHERE telegram_user_id=?'],
   ['support_sessions',"DELETE FROM support_sessions WHERE telegram_user_id=? AND step='admin_reply'"]
 ];
 
