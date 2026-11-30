@@ -41,7 +41,7 @@ export async function getBotSettings(executor=pool){
     startPosterFileId:v.start_poster_file_id,startPosterCaption:v.start_poster_caption,
     homeMenuPosterFileId:v.home_menu_poster_file_id,homeMenuPosterCaption:v.home_menu_poster_caption,
     campaignsListPosterFileId:v.campaigns_list_poster_file_id,campaignsListPosterCaption:v.campaigns_list_poster_caption,
-    campaignsMenuButtonText:v.campaigns_menu_button_text,
+    campaignsMenuButtonText:v.campaigns_menu_button_text||'🎁 کمپین‌ها',
   };
 }
 export async function setBotSetting({key,value,adminTelegramId,executor=pool}={}){
