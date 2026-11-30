@@ -1,5 +1,6 @@
 import {findProfile,getSession} from '../../modules/participants/participant.service.js';
 import {getAdminRole} from '../../modules/admin/admin-role.service.js';
+import {getBotSettings} from '../../modules/bot-settings/bot-settings.service.js';
 import {registrationKeyboard,cancelKeyboard,phoneShareKeyboard} from '../keyboards/user.keyboard.js';
 import {showUserMenu} from '../helpers/user-menu.js';
 export const promptFor=step=>({
