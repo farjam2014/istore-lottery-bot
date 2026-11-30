@@ -21,7 +21,7 @@ test('starting an admin wizard clears competing text sessions but preserves its 
 test('starting support reply clears all other admin text sessions',async()=>{
   const db=executor();
   await clearAdminTextSessions({telegramUserId:'67890',keep:'support_sessions',executor:db});
-  assert.equal(db.calls.length,5);
+  assert.equal(db.calls.length,6);
   assert.ok(db.calls.every(call=>!call.sql.includes('DELETE FROM support_sessions')));
   assert.ok(db.calls.some(call=>call.sql.includes('bot_settings_admin_sessions')));
   assert.ok(db.calls.every(call=>call.params[0]==='67890'));
