@@ -90,7 +90,7 @@ export function userOrderDetailKeyboard(order){
 }
 async function showUserOrders(ctx,page=0){
   const pageSize=8,total=await countUserOrders(ctx.from.id),pages=Math.max(1,Math.ceil(total/pageSize)),current=Math.max(0,Math.min(pages-1,Number(page)||0)),rows=await listUserOrders(ctx.from.id,pageSize,current*pageSize);
-  if(!total)return ctx.reply('هنوز سفارشی ندارید.',Markup.inlineKeyboard([[Markup.button.callback('🎁 مشاهده کمپین‌ها','user:campaigns')],[Markup.button.callback('🏠 منوی اصلی','user:home')]]));
+  if(!total)return screenReply(ctx,'هنوز سفارشی ندارید.',Markup.inlineKeyboard([[Markup.button.callback('🎁 مشاهده کمپین‌ها','user:campaigns')],[Markup.button.callback('🏠 منوی اصلی','user:home')]]));
   const {keyboard}=userOrdersKeyboard(rows,current,total,pageSize);
   return screenReply(ctx,'🧾 سفارش‌های شما\nتعداد: '+total+' | صفحه '+(current+1)+' از '+pages+'\nبرای مشاهده جزئیات، یک سفارش را انتخاب کنید.',keyboard);
 }
