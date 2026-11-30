@@ -39,6 +39,18 @@ export function createUpdateInboxWorker({database=pool,log=logger}={}){
         else skipped++;
         continue;
       }
+      // Pre-consent updates intentionally persist only their update_id to avoid
+      // retaining Telegram profile/message data. They cannot be replayed; mark
+      // them terminally completed instead of retrying an impossible payload.
+      if(Object.keys(update).length===1&&Object.hasOwn(update,'update_id')){
+        const [result]=await database.execute(
+          "UPDATE telegram_update_inbox SET status='completed',completed_at=UTC_TIMESTAMP(),locked_at=NULL,lease_token=NULL,last_error='payload_minimized_pre_consent' WHERE update_id=? AND ((status IN ('pending','failed') AND available_at<=UTC_TIMESTAMP()) OR (status='processing' AND locked_at<UTC_TIMESTAMP()-INTERVAL 5 MINUTE))",
+          [row.update_id]
+        );
+        if(result?.affectedRows)skipped++;
+        else skipped++;
+        continue;
+      }
       try{
         await bot.handleUpdate(update);
         const [[state]]=await database.execute('SELECT status FROM telegram_update_inbox WHERE update_id=?',[row.update_id]);
