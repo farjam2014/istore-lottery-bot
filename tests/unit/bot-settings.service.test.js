@@ -2,27 +2,32 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {BOT_SETTING_KEYS,getBotSettings,setBotSetting,validateBotSetting} from '../../src/modules/bot-settings/bot-settings.service.js';
 
-test('bot settings default to current button labels and no posters',async()=>{
+test('bot poster settings default to no configured images or captions',async()=>{
   const settings=await getBotSettings({async execute(){return [[],[]];}});
-  assert.equal(settings.registrationButtonLabel,'ثبت‌نام');
-  assert.equal(settings.campaignsButtonLabel,'🎁 کمپین‌ها');
   assert.equal(settings.startPosterFileId,null);
+  assert.equal(settings.startPosterCaption,null);
+  assert.equal(settings.homeMenuPosterFileId,null);
+  assert.equal(settings.homeMenuPosterCaption,null);
+  assert.equal(settings.campaignsListPosterFileId,null);
   assert.equal(settings.campaignsListPosterCaption,null);
 });
-test('stored values override only their matching defaults',async()=>{
-  const db={async execute(){return [[{setting_key:BOT_SETTING_KEYS.startPosterFileId,setting_value:'file-id'},{setting_key:BOT_SETTING_KEYS.campaignsButtonLabel,setting_value:'فهرست کمپین‌ها'}],[]];}};
+test('stored poster values override only their matching defaults',async()=>{
+  const db={async execute(){return [[
+    {setting_key:BOT_SETTING_KEYS.startPosterFileId,setting_value:'file-id'},
+    {setting_key:BOT_SETTING_KEYS.campaignsListPosterCaption,setting_value:'کپشن فهرست'}
+  ],[]];}};
   const s=await getBotSettings(db);
   assert.equal(s.startPosterFileId,'file-id');
-  assert.equal(s.campaignsButtonLabel,'فهرست کمپین‌ها');
-  assert.equal(s.registrationButtonLabel,'ثبت‌نام');
+  assert.equal(s.campaignsListPosterCaption,'کپشن فهرست');
+  assert.equal(s.homeMenuPosterFileId,null);
 });
 test('poster captions enforce Telegram 1024-character limit',()=>{
   assert.equal(validateBotSetting(BOT_SETTING_KEYS.startPosterCaption,'x'.repeat(1024)).length,1024);
   assert.throws(()=>validateBotSetting(BOT_SETTING_KEYS.startPosterCaption,'x'.repeat(1025)),/۱۰۲۴/);
 });
-test('button labels must be non-empty and at most 64 characters',()=>{
-  assert.throws(()=>validateBotSetting(BOT_SETTING_KEYS.registrationButtonLabel,''),/نام دکمه/);
-  assert.throws(()=>validateBotSetting(BOT_SETTING_KEYS.campaignsButtonLabel,'x'.repeat(65)),/نام دکمه/);
+test('poster file IDs must be non-empty and bounded',()=>{
+  assert.throws(()=>validateBotSetting(BOT_SETTING_KEYS.startPosterFileId,''),/شناسه تصویر/);
+  assert.throws(()=>validateBotSetting(BOT_SETTING_KEYS.homeMenuPosterFileId,'x'.repeat(256)),/شناسه تصویر/);
 });
 test('unknown keys are rejected before database writes',async()=>{
   let calls=0;const db={async execute(){calls++;return [{affectedRows:1},[]];}};
