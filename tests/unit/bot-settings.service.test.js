@@ -28,6 +28,10 @@ test('campaign menu button text is trimmed and limited to 64 characters',()=>{
   assert.throws(()=>validateBotSetting(BOT_SETTING_KEYS.campaignsMenuButtonText,'   '),/۱ تا ۶۴/);
   assert.throws(()=>validateBotSetting(BOT_SETTING_KEYS.campaignsMenuButtonText,'x'.repeat(65)),/۱ تا ۶۴/);
 });
+test('clearing campaigns menu button label restores the default',async()=>{
+  const settings=await getBotSettings({async execute(){return [[{setting_key:BOT_SETTING_KEYS.campaignsMenuButtonText,setting_value:null}],[]];}});
+  assert.equal(settings.campaignsMenuButtonText,'🎁 کمپین‌ها');
+});
 test('poster captions enforce Telegram 1024-character limit',()=>{
   assert.equal(validateBotSetting(BOT_SETTING_KEYS.startPosterCaption,'x'.repeat(1024)).length,1024);
   assert.throws(()=>validateBotSetting(BOT_SETTING_KEYS.startPosterCaption,'x'.repeat(1025)),/۱۰۲۴/);
