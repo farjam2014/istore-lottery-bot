@@ -221,10 +221,8 @@ async function saveBotSettingFromAdmin(ctx,key,value){
 }
 async function showBotSettingsMenu(ctx){
   const s=await getBotSettings();
-  return respond(ctx,'⚙️ تنظیمات ربات\n\nثبت‌نام: '+s.registrationButtonLabel+'\nکمپین‌ها: '+s.campaignsButtonLabel,Markup.inlineKeyboard([
+  return respond(ctx,'⚙️ تنظیمات ربات',Markup.inlineKeyboard([
     [Markup.button.callback('🖼 مدیریت پوسترها','admin:bot-settings:posters')],
-    [Markup.button.callback('✏️ نام دکمه ثبت‌نام','admin:bot-settings:button:registration')],
-    [Markup.button.callback('✏️ نام دکمه کمپین‌ها','admin:bot-settings:button:campaigns')],
     [Markup.button.callback('↩️ بازگشت به مدیریت','admin:home')]
   ]));
 }
@@ -294,8 +292,6 @@ export function registerAdminHandlers(bot){
   bot.action(/^admin:bot-settings:poster:delete-confirm:(start|home|campaigns)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);const s=botPosterSlots[ctx.match[1]];await saveBotSettingFromAdmin(ctx,s.fileKey,null);await ctx.answerCbQuery('تصویر حذف شد.');return showBotPosterSlot(ctx,ctx.match[1]);});
   bot.action(/^admin:bot-settings:poster:caption-clear:(start|home|campaigns)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);const s=botPosterSlots[ctx.match[1]];await saveBotSettingFromAdmin(ctx,s.captionKey,'');await ctx.answerCbQuery('کپشن پاک شد.');return showBotPosterSlot(ctx,ctx.match[1]);});
   bot.action(/^admin:bot-settings:poster:caption-reset:(start|home|campaigns)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);const s=botPosterSlots[ctx.match[1]];await saveBotSettingFromAdmin(ctx,s.captionKey,null);await ctx.answerCbQuery('کپشن پیش‌فرض بازگردانده شد.');return showBotPosterSlot(ctx,ctx.match[1]);});
-  bot.action('admin:bot-settings:button:registration',async ctx=>beginBotSettingsInput(ctx,BOT_SETTING_KEYS.registrationButtonLabel,'text','نام جدید دکمه ثبت‌نام را ارسال کنید؛ حداکثر ۶۴ نویسه.'));
-  bot.action('admin:bot-settings:button:campaigns',async ctx=>beginBotSettingsInput(ctx,BOT_SETTING_KEYS.campaignsButtonLabel,'text','نام جدید دکمه کمپین‌ها را ارسال کنید؛ حداکثر ۶۴ نویسه.'));
   bot.action(/^admin:bot-settings:cancel:(\d{1,16})$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);return cancelBotSettingsInput(ctx,Number(ctx.match[1]));});
 
   bot.command('cancel',async(ctx,next)=>{if(!isConfiguredSuperAdmin(ctx.from.id))return next();const [result]=await pool.execute('DELETE FROM admin_role_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);if(!result.affectedRows)return next();return respond(ctx,'مرحله افزودن مدیر لغو شد.');});

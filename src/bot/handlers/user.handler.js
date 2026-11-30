@@ -132,7 +132,7 @@ async function showUserCampaignCodes(ctx,campaignId){
 }
 
 export function registerUserHandlers(bot){
-  bot.action('user:home',async ctx=>{await ctx.answerCbQuery();const settings=await getBotSettings(),text='منوی اصلی حساب کاربری:',keyboard=userMenuKeyboard(settings);if(settings.homeMenuPosterFileId)return screenWithPoster(ctx,settings.homeMenuPosterFileId,settings.homeMenuPosterCaption??text,keyboard);return screenWithoutPoster(ctx,text,keyboard,screenReply);});
+  bot.action('user:home',async ctx=>{await ctx.answerCbQuery();const settings=await getBotSettings(),text='منوی اصلی حساب کاربری:',keyboard=userMenuKeyboard();if(settings.homeMenuPosterFileId)return screenWithPoster(ctx,settings.homeMenuPosterFileId,settings.homeMenuPosterCaption??text,keyboard);return screenWithoutPoster(ctx,text,keyboard,screenReply);});
   bot.action('user:campaigns',async ctx=>{await ctx.answerCbQuery();return showCampaignPage(ctx,0);});
   bot.action(/^user:campaigns:page:(\d+)$/,async ctx=>{await ctx.answerCbQuery();return showCampaignPage(ctx,Number(ctx.match[1]));});
   bot.action(/^campaign:view:(\d+)$/,async ctx=>{
