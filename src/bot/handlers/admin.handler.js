@@ -785,6 +785,7 @@ export function registerAdminHandlers(bot){
       if(session){
         if(Date.now()-new Date(session.updated_at).getTime()>86400000){await pool.execute('DELETE FROM bot_settings_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);return respond(ctx,'نشست تنظیمات منقضی شد؛ دوباره شروع کنید.');}
         if(session.input_type==='photo')return completeBotSettingsInput(ctx,'photo',ctx.message.photo.at(-1).file_id);
+        return respond(ctx,'در حال حاضر منتظر دریافت متن تنظیمات هستیم؛ عکس کمپین را بعد از پایان این مرحله ارسال کنید.');
       }
     }
     const wizard=await getWizard(ctx.from.id);if(wizard?.expired)return respond(ctx,'فرایند مدیریت پس از ۲۴ ساعت عدم فعالیت منقضی شد؛ از پنل مدیریت دوباره شروع کنید.');if(!wizard||wizard.step!=='poster')return next();if(isOlderAdminWizardReplay(ctx,wizard))return respond(ctx,'این پیام قبلاً پردازش شده است. لطفاً مرحله فعلی را ادامه دهید.');const photo=ctx.message.photo.at(-1);wizard.payload.posterFileId=photo.file_id;await advanceWizard(ctx.from.id,wizard,'prize_title',wizard.payload,ctx.update.update_id);return respond(ctx,'پوستر دریافت شد. نام جایزه را وارد کنید (برای نداشتن جایزه «-»).');});
