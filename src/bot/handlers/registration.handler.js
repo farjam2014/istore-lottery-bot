@@ -1,9 +1,10 @@
 import {Markup} from 'telegraf';
 import {completeRegistration,getSession,acceptPrivacyConsentSession,advanceSession,clearSession,clearSessionIfNewer,findProfile,updatePrivacyConsent,normalizeFullName,normalizePhone} from '../../modules/participants/participant.service.js';
 import {promptFor} from './start.handler.js';
-import {userMenuKeyboard,cancelKeyboard,registrationKeyboard,registrationStartKeyboard,phoneShareKeyboard,privacyNoticeKeyboard} from '../keyboards/user.keyboard.js';
+import {cancelKeyboard,registrationKeyboard,registrationStartKeyboard,phoneShareKeyboard,privacyNoticeKeyboard} from '../keyboards/user.keyboard.js';
 import {config} from '../../config/env.js';
 import {hasPermission} from '../../modules/admin/admin-role.service.js';
+import {showUserMenu} from '../helpers/user-menu.js';
 
 async function isAdminAccount(ctx){
   return hasPermission(ctx.from?.id,'dashboard.read');
@@ -41,7 +42,7 @@ export function registerRegistrationHandlers(bot){
   bot.action('registration:start',async(ctx,next)=>{
     if(await isAdminAccount(ctx))return next();
     const profile=await findProfile(ctx.from.id);
-    if(profile){await ctx.answerCbQuery('حساب شما قبلاً ثبت شده است.');return ctx.reply('حساب شما قبلاً ثبت شده است.',userMenuKeyboard());}
+    if(profile){await ctx.answerCbQuery('حساب شما قبلاً ثبت شده است.');return showUserMenu(ctx,'حساب شما قبلاً ثبت شده است.');}
     const s=await getSession(ctx.from.id);
     if(!config.PRIVACY_NOTICE_URL||!config.PRIVACY_NOTICE_VERSION){
       await ctx.answerCbQuery('ثبت‌نام موقتاً در دسترس نیست؛ اطلاعیه حریم خصوصی پیکربندی نشده است.',{show_alert:true});
@@ -70,7 +71,7 @@ export function registerRegistrationHandlers(bot){
     if(profile){
       await updatePrivacyConsent(ctx.from.id,version);
       await ctx.answerCbQuery('تأیید شما ثبت شد.');
-      return ctx.reply('تأیید اطلاعیه حریم خصوصی ثبت شد. می‌توانید از ربات استفاده کنید.',userMenuKeyboard());
+      return showUserMenu(ctx,'تأیید اطلاعیه حریم خصوصی ثبت شد. می‌توانید از ربات استفاده کنید.');
     }
     const accepted=await acceptPrivacyConsentSession({telegramUserId:ctx.from.id,expectedLastUpdateId:expectedCursor,updateId:ctx.update.update_id,version,acceptedAt:new Date()});
     const step=accepted.step;
@@ -148,7 +149,7 @@ export function registerRegistrationHandlers(bot){
       if(s.step==='awaiting_instagram'){
         data.instagramHandle=value;
         await completeRegistration(ctx,data,s.lastUpdateId);
-        return ctx.reply('ثبت‌نام شما با موفقیت تکمیل شد. شماره موبایل تأییدشده و اطلاعات حساب ذخیره شدند.',userMenuKeyboard());
+        return showUserMenu(ctx,'ثبت‌نام شما با موفقیت تکمیل شد. شماره موبایل تأییدشده و اطلاعات حساب ذخیره شدند.');
       }
     }catch(error){return ctx.reply(error.message||'خطا در ثبت اطلاعات. دوباره تلاش کنید.');}
     return next();

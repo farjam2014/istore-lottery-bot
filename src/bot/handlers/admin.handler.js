@@ -250,7 +250,7 @@ async function showBotPosterSlot(ctx,slot){
 async function beginBotSettingsInput(ctx,key,inputType,prompt){
   if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);
   const cursor=Number(ctx.update?.update_id);if(!Number.isSafeInteger(cursor))return ctx.answerCbQuery('شناسه درخواست معتبر نیست.',{show_alert:true});
-  await clearAdminTextSessions({telegramUserId:ctx.from.id,keep:'admin_wizards'});
+  await clearAdminTextSessions({telegramUserId:ctx.from.id});
   await pool.execute('INSERT INTO bot_settings_admin_sessions(telegram_user_id,setting_key,input_type,last_update_id) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE setting_key=IF(VALUES(last_update_id)>last_update_id,VALUES(setting_key),setting_key),input_type=IF(VALUES(last_update_id)>last_update_id,VALUES(input_type),input_type),updated_at=IF(VALUES(last_update_id)>last_update_id,UTC_TIMESTAMP(),updated_at),last_update_id=GREATEST(last_update_id,VALUES(last_update_id))',[String(ctx.from.id),key,inputType,cursor]);
   await ctx.answerCbQuery();
   return respond(ctx,prompt,Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:bot-settings:cancel:'+cursor)]]));
