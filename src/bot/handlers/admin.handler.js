@@ -244,6 +244,7 @@ async function showBotPosterSlot(ctx,slot){
     [Markup.button.callback('✏️ ویرایش کپشن','admin:bot-settings:poster:caption:'+slot)],
     ...(fileId?[[Markup.button.callback('👁 پیش‌نمایش پوستر','admin:bot-settings:poster:preview:'+slot)],[Markup.button.callback('🗑 حذف تصویر','admin:bot-settings:poster:delete:'+slot)]]:[]),
     ...(caption!==null&&caption!==''?[[Markup.button.callback('پاک‌کردن کپشن','admin:bot-settings:poster:caption-clear:'+slot)]]:[]),
+    [Markup.button.callback('بازگرداندن کپشن پیش‌فرض','admin:bot-settings:poster:caption-reset:'+slot)],
     [Markup.button.callback('↩️ بازگشت به پوسترها','admin:bot-settings:posters')]
   ];
   return respond(ctx,target.title+'\n\nتصویر: '+(fileId?'ثبت شده':'ثبت نشده')+'\nکپشن: '+(caption===null?'پیش‌فرض':caption===''?'خالی':caption),Markup.inlineKeyboard(rows));
@@ -262,7 +263,7 @@ async function completeBotSettingsInput(ctx,inputType,value){
     await c.beginTransaction();
     const [[session]]=await c.execute('SELECT setting_key,input_type,last_update_id,updated_at FROM bot_settings_admin_sessions WHERE telegram_user_id=? FOR UPDATE',[id]);
     if(!session){await c.rollback();return respond(ctx,'نشست تنظیمات پیدا نشد؛ دوباره شروع کنید.');}
-    if(Date.now()-new Date(session.updated_at).getTime()>86400000){await c.execute('DELETE FROM bot_settings_admin_sessions WHERE telegram_user_id=?',[id]);await c.commit();return respond(ctx,'نشست تنظیمات منقضی شد؛ دوباره شروع کنید.');}
+    if(isExpiredAdminWizardSession(session.updated_at)){await c.execute('DELETE FROM bot_settings_admin_sessions WHERE telegram_user_id=?',[id]);await c.commit();return respond(ctx,'نشست تنظیمات منقضی شد؛ دوباره شروع کنید.');}
     if(session.input_type!==inputType||isStaleAdminReplyUpdate(updateId,session.last_update_id)){await c.rollback();return respond(ctx,'این ورودی به مرحله فعلی تعلق ندارد یا قدیمی است.');}
     key=session.setting_key;
     await setBotSetting({key,value,adminTelegramId:ctx.from.id,executor:c});
@@ -292,6 +293,7 @@ export function registerAdminHandlers(bot){
   bot.action(/^admin:bot-settings:poster:delete:(start|home|campaigns)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);const s=botPosterSlots[ctx.match[1]];await ctx.answerCbQuery();return respond(ctx,'تصویر «'+s.title+'» حذف شود؟',Markup.inlineKeyboard([[Markup.button.callback('تأیید حذف','admin:bot-settings:poster:delete-confirm:'+ctx.match[1])],[Markup.button.callback('انصراف','admin:bot-settings:poster:'+ctx.match[1])]]));});
   bot.action(/^admin:bot-settings:poster:delete-confirm:(start|home|campaigns)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);const s=botPosterSlots[ctx.match[1]];await saveBotSettingFromAdmin(ctx,s.fileKey,null);await ctx.answerCbQuery('تصویر حذف شد.');return showBotPosterSlot(ctx,ctx.match[1]);});
   bot.action(/^admin:bot-settings:poster:caption-clear:(start|home|campaigns)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);const s=botPosterSlots[ctx.match[1]];await saveBotSettingFromAdmin(ctx,s.captionKey,'');await ctx.answerCbQuery('کپشن پاک شد.');return showBotPosterSlot(ctx,ctx.match[1]);});
+  bot.action(/^admin:bot-settings:poster:caption-reset:(start|home|campaigns)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);const s=botPosterSlots[ctx.match[1]];await saveBotSettingFromAdmin(ctx,s.captionKey,null);await ctx.answerCbQuery('کپشن پیش‌فرض بازگردانده شد.');return showBotPosterSlot(ctx,ctx.match[1]);});
   bot.action('admin:bot-settings:button:registration',async ctx=>beginBotSettingsInput(ctx,BOT_SETTING_KEYS.registrationButtonLabel,'text','نام جدید دکمه ثبت‌نام را ارسال کنید؛ حداکثر ۶۴ نویسه.'));
   bot.action('admin:bot-settings:button:campaigns',async ctx=>beginBotSettingsInput(ctx,BOT_SETTING_KEYS.campaignsButtonLabel,'text','نام جدید دکمه کمپین‌ها را ارسال کنید؛ حداکثر ۶۴ نویسه.'));
   bot.action(/^admin:bot-settings:cancel:(\d{1,16})$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);return cancelBotSettingsInput(ctx,Number(ctx.match[1]));});
