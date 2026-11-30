@@ -7,6 +7,11 @@ import {registerAdminHandlers} from '../../src/bot/handlers/admin.handler.js';
 
 const callbacks=keyboard=>keyboard.reply_markup.inline_keyboard.flat().map(button=>button.callback_data);
 
+test('empty order list edits the current callback message instead of sending a new message',()=>{
+  const source=readFileSync(new URL('../../src/bot/handlers/payment.handler.js',import.meta.url),'utf8');
+  assert.match(source,/if\(!total\)return screenReply\(ctx,'هنوز سفارشی ندارید\.'/);
+});
+
 test('order list keyboard uses one compact button per order and pagination',()=>{
   const rows=Array.from({length:8},(_,i)=>({id:i+1,status:i===0?'rejected':'under_review',campaign_title:'Campaign '+(i+1),requested_code_count:2}));
   const first=userOrdersKeyboard(rows,0,10,8);
