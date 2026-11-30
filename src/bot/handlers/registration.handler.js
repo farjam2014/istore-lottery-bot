@@ -4,6 +4,7 @@ import {promptFor} from './start.handler.js';
 import {userMenuKeyboard,cancelKeyboard,registrationKeyboard,registrationStartKeyboard,phoneShareKeyboard,privacyNoticeKeyboard} from '../keyboards/user.keyboard.js';
 import {config} from '../../config/env.js';
 import {hasPermission} from '../../modules/admin/admin-role.service.js';
+import {getBotSettings} from '../../modules/bot-settings/bot-settings.service.js';
 
 async function isAdminAccount(ctx){
   return hasPermission(ctx.from?.id,'dashboard.read');
@@ -41,7 +42,7 @@ export function registerRegistrationHandlers(bot){
   bot.action('registration:start',async(ctx,next)=>{
     if(await isAdminAccount(ctx))return next();
     const profile=await findProfile(ctx.from.id);
-    if(profile){await ctx.answerCbQuery('حساب شما قبلاً ثبت شده است.');return ctx.reply('حساب شما قبلاً ثبت شده است.',userMenuKeyboard());}
+    if(profile){await ctx.answerCbQuery('حساب شما قبلاً ثبت شده است.');const settings=await getBotSettings();return ctx.reply('حساب شما قبلاً ثبت شده است.',userMenuKeyboard(settings));}
     const s=await getSession(ctx.from.id);
     if(!config.PRIVACY_NOTICE_URL||!config.PRIVACY_NOTICE_VERSION){
       await ctx.answerCbQuery('ثبت‌نام موقتاً در دسترس نیست؛ اطلاعیه حریم خصوصی پیکربندی نشده است.',{show_alert:true});
@@ -70,7 +71,7 @@ export function registerRegistrationHandlers(bot){
     if(profile){
       await updatePrivacyConsent(ctx.from.id,version);
       await ctx.answerCbQuery('تأیید شما ثبت شد.');
-      return ctx.reply('تأیید اطلاعیه حریم خصوصی ثبت شد. می‌توانید از ربات استفاده کنید.',userMenuKeyboard());
+      const settings=await getBotSettings();return ctx.reply('تأیید اطلاعیه حریم خصوصی ثبت شد. می‌توانید از ربات استفاده کنید.',userMenuKeyboard(settings));
     }
     const accepted=await acceptPrivacyConsentSession({telegramUserId:ctx.from.id,expectedLastUpdateId:expectedCursor,updateId:ctx.update.update_id,version,acceptedAt:new Date()});
     const step=accepted.step;
@@ -86,7 +87,7 @@ export function registerRegistrationHandlers(bot){
     if(!registrationSessionCursorMatches(current,expectedCursor))return ctx.answerCbQuery('این دکمه مربوط به مرحله قبلی ثبت‌نام است.',{show_alert:true});
     if(current){const removed=await clearSession(ctx.from.id,expectedCursor);if(!removed)return ctx.answerCbQuery('مرحله ثبت‌نام تغییر کرده است.',{show_alert:true});}
     await ctx.answerCbQuery('ثبت‌نام متوقف شد.');
-    await ctx.reply('هر زمان خواستید می‌توانید ثبت‌نام را شروع کنید.',registrationKeyboard());
+    const settings=await getBotSettings();await ctx.reply('هر زمان خواستید می‌توانید ثبت‌نام را شروع کنید.',registrationKeyboard(settings));
   });
   bot.command('cancel',async(ctx,next)=>{
     if(await isAdminAccount(ctx))return next();
@@ -95,7 +96,7 @@ export function registerRegistrationHandlers(bot){
     if(isOlderRegistrationReplay(ctx,session))return ctx.reply('درخواست لغو قدیمی است؛ مرحله فعلی ثبت‌نام را دوباره باز کنید.');
     const removed=await clearSessionIfNewer(ctx.from.id,ctx.update.update_id);
     if(!removed)return ctx.reply('درخواست لغو قدیمی است یا ثبت‌نام فعالی وجود ندارد.');
-    await ctx.reply('فرآیند ثبت‌نام لغو شد. برای شروع مجدد، دکمه «ثبت‌نام» را بزنید.',registrationStartKeyboard());
+    const settings=await getBotSettings();await ctx.reply('فرآیند ثبت‌نام لغو شد. برای شروع مجدد، دکمه «'+settings.registrationButtonLabel+'» را بزنید.',registrationStartKeyboard(settings));
   });
   bot.on('contact',async(ctx,next)=>{
     if(await isAdminAccount(ctx))return next();
@@ -134,7 +135,7 @@ export function registerRegistrationHandlers(bot){
     if(s.step==='awaiting_phone'&&value==='❌ انصراف از ثبت‌نام'){
       const removed=await clearSessionIfNewer(ctx.from.id,ctx.update.update_id);
       if(!removed)return ctx.reply('این درخواست قدیمی است؛ مرحله فعلی ثبت‌نام تغییر کرده است.');
-      return ctx.reply('ثبت‌نام لغو شد. برای شروع مجدد، دکمه «ثبت‌نام» را بزنید.',registrationStartKeyboard());
+      const settings=await getBotSettings();return ctx.reply('ثبت‌نام لغو شد. برای شروع مجدد، دکمه «'+settings.registrationButtonLabel+'» را بزنید.',registrationStartKeyboard(settings));
     }
     try{
       if(s.step==='awaiting_name'){
@@ -148,7 +149,7 @@ export function registerRegistrationHandlers(bot){
       if(s.step==='awaiting_instagram'){
         data.instagramHandle=value;
         await completeRegistration(ctx,data,s.lastUpdateId);
-        return ctx.reply('ثبت‌نام شما با موفقیت تکمیل شد. شماره موبایل تأییدشده و اطلاعات حساب ذخیره شدند.',userMenuKeyboard());
+        const settings=await getBotSettings();return ctx.reply('ثبت‌نام شما با موفقیت تکمیل شد. شماره موبایل تأییدشده و اطلاعات حساب ذخیره شدند.',userMenuKeyboard(settings));
       }
     }catch(error){return ctx.reply(error.message||'خطا در ثبت اطلاعات. دوباره تلاش کنید.');}
     return next();

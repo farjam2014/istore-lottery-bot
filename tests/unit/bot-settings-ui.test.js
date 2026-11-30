@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {registrationKeyboard,userMenuKeyboard} from '../../src/bot/keyboards/user.keyboard.js';
+import {registrationKeyboard,registrationStartKeyboard,userMenuKeyboard} from '../../src/bot/keyboards/user.keyboard.js';
 
 test('registration button label changes without changing its callback',()=>{
   const b=registrationKeyboard({registrationButtonLabel:'عضویت'}).reply_markup.inline_keyboard[0][0];
@@ -33,4 +33,9 @@ test('removing a poster replaces the photo screen with text',async()=>{
   const ctx={callbackQuery:{message:{photo:[{}]}},async deleteMessage(){calls.push('delete');},async reply(text){calls.push(text);return 'sent';}};
   const result=await screenWithoutPoster(ctx,'plain text',{reply_markup:{inline_keyboard:[]}},async()=>{throw new Error('wrong path');});
   assert.equal(result,'sent');assert.deepEqual(calls,['delete','plain text']);
+});
+
+test('registration reply keyboard uses the configured registration label too',()=>{
+  const keyboard=registrationStartKeyboard({registrationButtonLabel:'شروع عضویت'});
+  assert.equal(keyboard.reply_markup.keyboard[0][0],'شروع عضویت');
 });
