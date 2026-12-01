@@ -92,13 +92,38 @@ export function paymentInstructionKeyboard(order,updateId){
     [Markup.button.callback('لغو ارسال رسید','payment:cancel:'+order.id+':'+Number(updateId))]
   ]);
 }
+function paymentPhotoCaption(order,campaignTitle){
+  let title=String(campaignTitle||'');
+  let bankName=String(order.bank_name||'—');
+  let cardHolder=String(order.card_holder||'—');
+  let instructions=String(order.payment_instructions||'');
+  let caption=paymentInstructionText({...order,payment_instructions:instructions},title);
+  while(caption.length>1024&&instructions.length){
+    instructions=instructions.slice(0,Math.max(0,instructions.length-25));
+    caption=paymentInstructionText({...order,payment_instructions:instructions?instructions+'…':''},title);
+  }
+  while(caption.length>1024&&title.length){
+    title=title.slice(0,Math.max(0,title.length-20));
+    caption=paymentInstructionText({...order,bank_name:bankName,card_holder:cardHolder,payment_instructions:instructions},title);
+  }
+  while(caption.length>1024&&cardHolder.length>24){
+    cardHolder=cardHolder.slice(0,-20);
+    caption=paymentInstructionText({...order,bank_name:bankName,card_holder:cardHolder+'…',payment_instructions:instructions},title);
+  }
+  while(caption.length>1024&&bankName.length>20){
+    bankName=bankName.slice(0,-20);
+    caption=paymentInstructionText({...order,bank_name:bankName+'…',card_holder:cardHolder,payment_instructions:instructions},title);
+  }
+  if(caption.length>1024)throw new Error('اطلاعات پرداخت برای کپشن تصویر بیش از حد طولانی است؛ توضیحات کارت را کوتاه کنید.');
+  return caption;
+}
 async function sendPaymentInstructions(ctx,order,campaignTitle,updateId){
-  const caption=paymentInstructionText(order,campaignTitle);
   const keyboard=paymentInstructionKeyboard(order,updateId);
   if(order.card_poster_file_id){
+    const caption=paymentPhotoCaption(order,campaignTitle);
     return ctx.replyWithPhoto(order.card_poster_file_id,{caption,parse_mode:'HTML',reply_markup:keyboard.reply_markup});
   }
-  return ctx.reply(caption,{parse_mode:'HTML',reply_markup:keyboard.reply_markup});
+  return ctx.reply(paymentInstructionText(order,campaignTitle),{parse_mode:'HTML',reply_markup:keyboard.reply_markup});
 }
 async function sendPaymentOrder(ctx,campaignId,requestedCodeCount){
   try{
