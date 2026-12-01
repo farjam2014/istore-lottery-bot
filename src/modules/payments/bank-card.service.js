@@ -17,7 +17,11 @@ function normalizeInput({bankName,cardNumber,cardHolder,instructions=''}){
   if(bank.length<2||bank.length>80)throw new Error('نام بانک باید بین ۲ تا ۸۰ نویسه باشد.');
   if(holder.length<3||holder.length>120)throw new Error('نام صاحب کارت باید بین ۳ تا ۱۲۰ نویسه باشد.');
   if(note.length>500)throw new Error('توضیحات حداکثر ۵۰۰ نویسه باشد.');
-  return {bankName:bank,cardNumber:normalizeCardNumber(cardNumber),cardHolder:holder,instructions:note||null};
+  const posterFileId=Object.hasOwn(arguments[0]||{},'posterFileId')
+    ? (arguments[0].posterFileId===null||arguments[0].posterFileId===''?null:String(arguments[0].posterFileId).trim())
+    : undefined;
+  if(posterFileId!==undefined&&posterFileId!==null&&posterFileId.length>1024)throw new Error('شناسه تصویر کارت معتبر نیست.');
+  return {bankName:bank,cardNumber:normalizeCardNumber(cardNumber),cardHolder:holder,instructions:note||null,posterFileId};
 }
 export async function listPaymentCards({includeInactive=true}={}){
   const where=includeInactive?'':'WHERE is_active=1';
@@ -25,7 +29,7 @@ export async function listPaymentCards({includeInactive=true}={}){
   return rows;
 }
 export async function getPaymentCard(id,executor=pool){
-  const [[row]]=await executor.execute('SELECT id,bank_name,card_number,card_holder,instructions,is_active,is_default FROM payment_bank_cards WHERE id=?',[id]);
+  const [[row]]=await executor.execute('SELECT id,bank_name,card_number,card_holder,instructions,poster_file_id,is_active,is_default FROM payment_bank_cards WHERE id=?',[id]);
   return row??null;
 }
 export async function createPaymentCard(input,adminId,{database=pool}={}){
@@ -34,7 +38,7 @@ export async function createPaymentCard(input,adminId,{database=pool}={}){
     await c.beginTransaction();
     const [existing]=await c.execute('SELECT id FROM payment_bank_cards ORDER BY id FOR UPDATE');
     const makeDefault=existing.length===0;
-    const [r]=await c.execute('INSERT INTO payment_bank_cards(bank_name,card_number,card_holder,instructions,is_active,is_default,created_by,updated_by) VALUES(?,?,?,?,1,?,?,?)',[v.bankName,v.cardNumber,v.cardHolder,v.instructions,makeDefault?1:0,String(adminId),String(adminId)]);
+    const [r]=await c.execute('INSERT INTO payment_bank_cards(bank_name,card_number,card_holder,instructions,poster_file_id,is_active,is_default,created_by,updated_by) VALUES(?,?,?,?,?,1,?,?,?)',[v.bankName,v.cardNumber,v.cardHolder,v.instructions,v.posterFileId??null,makeDefault?1:0,String(adminId),String(adminId)]);
     await writeCardAudit(c,adminId,'payment_card.created',r.insertId,{bankName:v.bankName,cardLast4:v.cardNumber.slice(-4),default:makeDefault});
     await c.commit();return {id:r.insertId,default:makeDefault};
   }catch(e){await c.rollback();if(e.code==='ER_DUP_ENTRY')throw new Error('این شماره کارت قبلاً ثبت شده است.');throw e;}finally{c.release();}
@@ -45,7 +49,11 @@ export async function updatePaymentCard(id,input,adminId,{database=pool}={}){
     await c.beginTransaction();
     const [[card]]=await c.execute('SELECT id FROM payment_bank_cards WHERE id=? FOR UPDATE',[id]);
     if(!card)throw new Error('کارت موردنظر پیدا نشد.');
-    await c.execute('UPDATE payment_bank_cards SET bank_name=?,card_number=?,card_holder=?,instructions=?,updated_by=? WHERE id=?',[v.bankName,v.cardNumber,v.cardHolder,v.instructions,String(adminId),id]);
+    if(v.posterFileId===undefined){
+      await c.execute('UPDATE payment_bank_cards SET bank_name=?,card_number=?,card_holder=?,instructions=?,updated_by=? WHERE id=?',[v.bankName,v.cardNumber,v.cardHolder,v.instructions,String(adminId),id]);
+    }else{
+      await c.execute('UPDATE payment_bank_cards SET bank_name=?,card_number=?,card_holder=?,instructions=?,poster_file_id=?,updated_by=? WHERE id=?',[v.bankName,v.cardNumber,v.cardHolder,v.instructions,v.posterFileId,String(adminId),id]);
+    }
     await writeCardAudit(c,adminId,'payment_card.updated',id,{bankName:v.bankName,cardLast4:v.cardNumber.slice(-4)});
     await c.commit();
   }catch(e){await c.rollback();if(e.code==='ER_DUP_ENTRY')throw new Error('این شماره کارت برای کارت دیگری ثبت شده است.');throw e;}finally{c.release();}
@@ -91,6 +99,6 @@ export async function setPaymentCardActive(id,active,adminId,{database=pool}={})
 }
 export async function getDefaultPaymentCard(executor=pool,{lock=false}={}){
   const suffix=lock?' FOR UPDATE':'';
-  const [[row]]=await executor.execute('SELECT id,bank_name,card_number,card_holder,instructions FROM payment_bank_cards WHERE is_active=1 AND is_default=1 ORDER BY id LIMIT 1'+suffix);
+  const [[row]]=await executor.execute('SELECT id,bank_name,card_number,card_holder,instructions,poster_file_id FROM payment_bank_cards WHERE is_active=1 AND is_default=1 ORDER BY id LIMIT 1'+suffix);
   return row??null;
 }
