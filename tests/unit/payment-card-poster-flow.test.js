@@ -10,6 +10,7 @@ test('bank card wizard offers optional poster upload and /skip',()=>{
   assert.match(adminSource,/advancePaymentCardSession\(ctx,'instructions','poster',payload\)/);
   assert.match(adminSource,/مرحله اختیاری تصویر کارت بانکی/);
   assert.ok(adminSource.includes("if(/^\\/skip"));
+  assert.ok(adminSource.includes("if(/^\\/remove"));
   assert.match(adminSource,/if\(value\.startsWith\('\/'\)&&cardSession\.step!=='poster'\)/);
   assert.ok(adminSource.includes("if(/^\\/skip"));
 });
