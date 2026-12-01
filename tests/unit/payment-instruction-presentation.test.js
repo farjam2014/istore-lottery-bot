@@ -35,8 +35,8 @@ test('payment keyboard has two copy-text buttons side by side and cancel below',
   assert.equal(keyboard[0].length,2);
   assert.deepEqual(keyboard[0][0].copy_text,{text:'1250000'});
   assert.deepEqual(keyboard[0][1].copy_text,{text:'6037991234567890'});
-  assert.equal(keyboard[0][0].text,'📋 کپی کردن مبلغ');
-  assert.equal(keyboard[0][1].text,'💳 کپی کردن کارت بانکی');
+  assert.equal(keyboard[0][0].text,'💷 کپی مبلغ');
+  assert.equal(keyboard[0][1].text,'💳 کپی شماره کارت');
   assert.equal(keyboard[1].length,1);
   assert.equal(keyboard[1][0].callback_data,'payment:cancel:42:987');
 });
