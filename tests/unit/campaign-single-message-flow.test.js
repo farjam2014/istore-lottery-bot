@@ -9,7 +9,8 @@ const user=readFileSync(userPath,'utf8');
 const payment=readFileSync(paymentPath,'utf8');
 
 test('campaign poster and description are sent as one photo message with inline keyboard',()=>{
-  assert.ok(user.includes("const sent=await ctx.replyWithPhoto(campaign.poster_file_id,{caption,reply_markup:Markup.inlineKeyboard(buttons).reply_markup}"));
+  assert.ok(user.includes("const sent=await screenWithPoster(ctx,campaign.poster_file_id,caption,Markup.inlineKeyboard(buttons))"));
+  assert.ok(!user.includes("ctx.replyWithPhoto(campaign.poster_file_id,{caption,reply_markup:Markup.inlineKeyboard(buttons).reply_markup}"));
   assert.ok(user.includes("if(truncated)await ctx.reply('📋 متن کامل توضیحات و قوانین کمپین:\\n\\n'+description)"));
   assert.ok(!user.includes("await ctx.replyWithPhoto(campaign.poster_file_id,{caption:'پوستر کمپین: '+campaign.title})"));
 });
