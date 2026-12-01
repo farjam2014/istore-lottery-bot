@@ -38,6 +38,17 @@ async function hasNullableBigintColumn(connection,table,column){
   }
   return true;
 }
+async function hasNullableVarcharColumn(connection,table,column,length){
+  const [[row]]=await connection.execute(
+    'SELECT COLUMN_TYPE,IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?',
+    [table,column]
+  );
+  if(!row)return false;
+  if(String(row.COLUMN_TYPE).toLowerCase()!==`varchar(${length})`||row.IS_NULLABLE!=='YES'){
+    throw new Error(`Incompatible existing schema for ${table}.${column}; expected nullable VARCHAR(${length}). Inspect before migration recovery.`);
+  }
+  return true;
+}
 async function hasForeignKey(connection,table,constraint){
   const [[row]]=await connection.execute(
     'SELECT COUNT(*) AS total FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME=? AND CONSTRAINT_NAME=?',
@@ -92,6 +103,11 @@ export async function assertPaidCodeQuantityBackfillSafe(connection){
   if(missingCodes)throw new Error('Approved legacy payment order '+missingCodes.id+' has no issued codes; reconcile it before paid code quantity migration.');
 }
 async function migrationStatementAlreadyApplied(connection,file,index){
+  if(file==='20261202_001_payment_card_posters.sql'){
+    if(index===0)return hasNullableVarcharColumn(connection,'payment_bank_cards','poster_file_id',1024);
+    if(index===1)return hasNullableVarcharColumn(connection,'payment_orders','card_poster_file_id',1024);
+    throw new Error('Unexpected statement index in 20261202_001_payment_card_posters.sql.');
+  }
   if(file==='20261124_003_registration_session_replay.sql'){
     if(index===0)return hasNullableBigintColumn(connection,'telegram_user_sessions','last_update_id');
     if(index===1)return false; // Clear pre-cursor registration sessions after adding the replay cursor.
