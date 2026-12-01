@@ -32,11 +32,13 @@ const expectedReleaseMigrations=[
   '20261125_001_support_reply_replay.sql',
   '20261125_002_admin_search_replay.sql',
   '20261125_003_participant_session_replay.sql',
-  '20261125_004_admin_audit_append_only.sql'
+  '20261125_004_admin_audit_append_only.sql',
+  '20261130_001_bot_settings.sql',
+  '20261202_001_payment_card_posters.sql'
 ];
 
 test('production migration preflight enumerates every release migration in order',()=>{
-  assert.equal(expectedReleaseMigrations.length,28);
+  assert.equal(expectedReleaseMigrations.length,30);
   for(const migration of expectedReleaseMigrations){
     assert.ok(preflight.includes(migration),`preflight is missing ${migration}`);
   }
