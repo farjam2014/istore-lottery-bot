@@ -66,7 +66,11 @@ async function isAdmin(ctx){
     if(wizard?.step==='payment_reject')return hasPermission(id,'payment.review');
     return hasPermission(id,'campaign.write');
   }
-  if(ctx.message?.photo)return hasPermission(id,'campaign.write');
+  if(ctx.message?.photo){
+    const [[cardSession]]=await pool.execute('SELECT step FROM payment_card_admin_sessions WHERE telegram_user_id=?',[String(id)]);
+    if(cardSession?.step==='poster')return hasPermission(id,'payment.settings');
+    return hasPermission(id,'campaign.write');
+  }
   return false;
 }
 async function respond(ctx,...args){
@@ -142,6 +146,15 @@ async function advancePaymentCardSession(ctx,expectedStep,step,payload){
   const updateId=Number(ctx.update?.update_id);if(!Number.isSafeInteger(updateId))throw new TypeError('Telegram update ID is required for payment-card wizard advancement.');
   const [result]=await pool.execute('UPDATE payment_card_admin_sessions SET step=?,payload=?,last_update_id=? WHERE telegram_user_id=? AND step=? AND (last_update_id IS NULL OR last_update_id<?)',[step,JSON.stringify(payload),updateId,String(ctx.from.id),expectedStep,updateId]);
   if(!result.affectedRows)throw new Error('مرحله ثبت کارت تغییر کرده یا این پیام قبلاً پردازش شده است؛ فهرست کارت‌ها را دوباره باز کنید.');
+}
+async function finishPaymentCardSession(ctx,expectedStep,cardId,payload){
+  const updateId=Number(ctx.update?.update_id);
+  await advancePaymentCardSession(ctx,expectedStep,'saving',payload);
+  if(cardId)await updatePaymentCard(Number(cardId),payload,ctx.from.id);
+  else await createPaymentCard(payload,ctx.from.id);
+  const [deleted]=await pool.execute('DELETE FROM payment_card_admin_sessions WHERE telegram_user_id=? AND step=\'saving\' AND last_update_id=?',[String(ctx.from.id),updateId]);
+  if(!deleted.affectedRows)throw new Error('کارت ذخیره شد، اما نشست تغییر کرده است؛ فهرست کارت‌ها را بررسی کنید.');
+  return showPaymentCards(ctx);
 }
 async function showPaymentCardInput(ctx,editing=false){
   return respond(ctx,(editing?'✏️ ویرایش کارت بانکی':'➕ افزودن کارت بانکی')+'\n\nمرحله ۱ از ۴: نام بانک را ارسال کنید.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:payment-card:cancel:'+ctx.update.update_id),Markup.button.callback('↩️ فهرست کارت‌ها','admin:payment-cards')]]));
@@ -716,7 +729,7 @@ export function registerAdminHandlers(bot){
     if(!card)return ctx.answerCbQuery('کارت پیدا نشد.',{show_alert:true});
     await ctx.answerCbQuery();
     const status=Number(card.is_active)?'فعال':'غیرفعال';
-    const text='💳 جزئیات کارت #'+card.id+'\nبانک: '+card.bank_name+'\nشماره کارت: '+card.card_number+'\nصاحب کارت: '+card.card_holder+'\nوضعیت: '+status+'\nپیش‌فرض: '+(Number(card.is_default)?'بله':'خیر')+'\nتوضیحات: '+(card.instructions||'—');
+    const text='💳 جزئیات کارت #'+card.id+'\nبانک: '+card.bank_name+'\nشماره کارت: '+card.card_number+'\nصاحب کارت: '+card.card_holder+'\nتصویر کارت: '+(card.poster_file_id?'ثبت شده':'ثبت نشده')+'\nوضعیت: '+status+'\nپیش‌فرض: '+(Number(card.is_default)?'بله':'خیر')+'\nتوضیحات: '+(card.instructions||'—');
     const buttons=[];
     buttons.push([Markup.button.callback('✏️ ویرایش','admin:payment-card:edit:'+card.id)]);
     if(Number(card.is_active)&&!Number(card.is_default))buttons.push([Markup.button.callback('⭐ انتخاب به‌عنوان پیش‌فرض','admin:payment-card:default:'+card.id)]);
@@ -729,7 +742,7 @@ export function registerAdminHandlers(bot){
     if(!await isAdmin(ctx))return deny(ctx);
     const card=await getPaymentCard(Number(ctx.match[1]));
     if(!card)return ctx.answerCbQuery('کارت پیدا نشد.',{show_alert:true});
-    await beginPaymentCardSession(ctx,'bank_name',card.id,{bankName:card.bank_name,cardNumber:card.card_number,cardHolder:card.card_holder,instructions:card.instructions||''});
+    await beginPaymentCardSession(ctx,'bank_name',card.id,{bankName:card.bank_name,cardNumber:card.card_number,cardHolder:card.card_holder,instructions:card.instructions||'',posterFileId:card.poster_file_id||null});
     await ctx.answerCbQuery();
     return showPaymentCardInput(ctx,true);
   });
@@ -788,6 +801,15 @@ export function registerAdminHandlers(bot){
         if(session.input_type==='photo')return completeBotSettingsInput(ctx,'photo',ctx.message.photo.at(-1).file_id);
         return respond(ctx,'در حال حاضر منتظر دریافت متن تنظیمات هستیم؛ عکس کمپین را بعد از پایان این مرحله ارسال کنید.');
       }
+    }
+    const [[cardSession]]=await pool.execute('SELECT step,card_id,payload,last_update_id,updated_at FROM payment_card_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
+    if(cardSession?.step==='poster'){
+      if(isExpiredAdminWizardSession(cardSession.updated_at)){await pool.execute('DELETE FROM payment_card_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);return respond(ctx,'نشست مدیریت کارت منقضی شد؛ از فهرست کارت‌ها دوباره شروع کنید.');}
+      if(isOlderAdminWizardReplay(ctx,{lastUpdateId:cardSession.last_update_id===null?null:Number(cardSession.last_update_id)}))return respond(ctx,'این عکس مربوط به مرحله قبلی است؛ لطفاً تصویر را دوباره در مرحله فعلی ارسال کنید.');
+      const payload=typeof cardSession.payload==='string'?JSON.parse(cardSession.payload):cardSession.payload;
+      payload.posterFileId=ctx.message.photo.at(-1).file_id;
+      try{return await finishPaymentCardSession(ctx,'poster',cardSession.card_id,payload);}
+      catch(error){return respond(ctx,error.message||'ذخیره تصویر کارت ناموفق بود.');}
     }
     const wizard=await getWizard(ctx.from.id);if(wizard?.expired)return respond(ctx,'فرایند مدیریت پس از ۲۴ ساعت عدم فعالیت منقضی شد؛ از پنل مدیریت دوباره شروع کنید.');if(!wizard||wizard.step!=='poster')return next();if(isOlderAdminWizardReplay(ctx,wizard))return respond(ctx,'این پیام قبلاً پردازش شده است. لطفاً مرحله فعلی را ادامه دهید.');const photo=ctx.message.photo.at(-1);wizard.payload.posterFileId=photo.file_id;await advanceWizard(ctx.from.id,wizard,'prize_title',wizard.payload,ctx.update.update_id);return respond(ctx,'پوستر دریافت شد. نام جایزه را وارد کنید (برای نداشتن جایزه «-»).');});
   bot.on('text',async(ctx,next)=>{
@@ -877,16 +899,20 @@ export function registerAdminHandlers(bot){
       if(cardSession.step==='instructions'){
         if(value.length>500)return respond(ctx,'توضیحات حداکثر ۵۰۰ نویسه باشد.');
         payload.instructions=value==='-'?'':value;
-        try{
-          await advancePaymentCardSession(ctx,'instructions','saving',payload);
-          if(cardSession.card_id){
-            await updatePaymentCard(Number(cardSession.card_id),payload,ctx.from.id);
-          }else{
-            await createPaymentCard(payload,ctx.from.id);
-          }
-          await pool.execute('DELETE FROM payment_card_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
-        }catch(e){return respond(ctx,e.message||'ذخیره کارت ناموفق بود.');}
-        return showPaymentCards(ctx);
+        await advancePaymentCardSession(ctx,'instructions','poster',payload);
+        return respond(ctx,'🖼 مرحله اختیاری تصویر کارت بانکی\nعکس کارت را ارسال کنید تا هنگام پرداخت برای کاربر نمایش داده شود.\nاگر نمی‌خواهید تصویر بگذارید، /skip را بفرستید.\nبرای حذف تصویر قبلی هنگام ویرایش، /remove را بفرستید.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:payment-card:cancel:'+ctx.update.update_id)]]));
+      }
+      if(cardSession.step==='poster'){
+        if(/^\\/skip(?:@\\w+)?$/i.test(value)){
+          try{return await finishPaymentCardSession(ctx,'poster',cardSession.card_id,payload);}
+          catch(e){return respond(ctx,e.message||'ذخیره کارت ناموفق بود.');}
+        }
+        if(/^\\/remove(?:@\\w+)?$/i.test(value)){
+          payload.posterFileId=null;
+          try{return await finishPaymentCardSession(ctx,'poster',cardSession.card_id,payload);}
+          catch(e){return respond(ctx,e.message||'ذخیره کارت ناموفق بود.');}
+        }
+        return respond(ctx,'در این مرحله عکس کارت را ارسال کنید یا برای ردکردن تصویر /skip را بفرستید.');
       }
       return respond(ctx,'مرحله ثبت کارت معتبر نیست؛ فرایند را لغو و دوباره شروع کنید.');
     }
