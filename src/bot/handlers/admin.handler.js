@@ -878,7 +878,7 @@ export function registerAdminHandlers(bot){
       if(cardSession.step==='saving')return respond(ctx,'ذخیره کارت در مرحله قبل آغاز شده اما نتیجه نهایی ثبت نشده است. ابتدا فهرست کارت‌ها را بررسی کنید؛ در صورت نیاز، نشست را لغو و دوباره شروع کنید.',Markup.inlineKeyboard([[Markup.button.callback('بررسی فهرست کارت‌ها','admin:payment-cards')],[Markup.button.callback('لغو نشست کارت','admin:payment-card:cancel:'+cardSession.last_update_id)]]));
       const payload=typeof cardSession.payload==='string'?JSON.parse(cardSession.payload):cardSession.payload;
       const value=ctx.message.text.trim();
-      if(value.startsWith('/'))return respond(ctx,'برای ادامه اطلاعات کارت را وارد کنید یا دکمه لغو را بزنید.');
+      if(value.startsWith('/')&&cardSession.step!=='poster')return respond(ctx,'برای ادامه اطلاعات کارت را وارد کنید یا دکمه لغو را بزنید.');
       if(cardSession.step==='bank_name'){
         if(value.length<2||value.length>80)return respond(ctx,'نام بانک باید بین ۲ تا ۸۰ نویسه باشد.');
         payload.bankName=value;
@@ -903,11 +903,11 @@ export function registerAdminHandlers(bot){
         return respond(ctx,'🖼 مرحله اختیاری تصویر کارت بانکی\nعکس کارت را ارسال کنید تا هنگام پرداخت برای کاربر نمایش داده شود.\nاگر نمی‌خواهید تصویر بگذارید، /skip را بفرستید.\nبرای حذف تصویر قبلی هنگام ویرایش، /remove را بفرستید.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:payment-card:cancel:'+ctx.update.update_id)]]));
       }
       if(cardSession.step==='poster'){
-        if(/^\\/skip(?:@\\w+)?$/i.test(value)){
+        if(/^\/skip(?:@\w+)?$/i.test(value)){
           try{return await finishPaymentCardSession(ctx,'poster',cardSession.card_id,payload);}
           catch(e){return respond(ctx,e.message||'ذخیره کارت ناموفق بود.');}
         }
-        if(/^\\/remove(?:@\\w+)?$/i.test(value)){
+        if(/^\/remove(?:@\w+)?$/i.test(value)){
           payload.posterFileId=null;
           try{return await finishPaymentCardSession(ctx,'poster',cardSession.card_id,payload);}
           catch(e){return respond(ctx,e.message||'ذخیره کارت ناموفق بود.');}
