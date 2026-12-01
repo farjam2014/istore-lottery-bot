@@ -45,6 +45,6 @@ test('initial payment and receipt retry use the same poster-aware instruction se
   const source=readFileSync(new URL('../../src/bot/handlers/payment.handler.js',import.meta.url),'utf8');
   assert.match(source,/sendPaymentInstructions\(ctx,o,r\.campaignTitle,updateId\)/);
   assert.match(source,/sendPaymentInstructions\(ctx,o,o\.campaign_title,updateId\)/);
-  assert.match(source,/if\(order\.card_poster_file_id\)\s*\{\s*return ctx\.replyWithPhoto/);
+  assert.match(source,/if\(order\.card_poster_file_id\)\s*\{\s*const caption=paymentPhotoCaption[\s\S]*?return ctx\.replyWithPhoto/);
   assert.match(source,/return ctx\.reply\(caption,\{parse_mode:'HTML',reply_markup:keyboard\.reply_markup\}\)/);
 });
