@@ -161,7 +161,7 @@ export function registerUserHandlers(bot){
     if(campaign.poster_file_id){
       const truncated=description.length>1024;
       const caption=truncated?description.slice(0,1023)+'…':description;
-      const sent=await ctx.replyWithPhoto(campaign.poster_file_id,{caption,reply_markup:Markup.inlineKeyboard(buttons).reply_markup});
+      const sent=await screenWithPoster(ctx,campaign.poster_file_id,caption,Markup.inlineKeyboard(buttons));
       if(truncated)await ctx.reply('📋 متن کامل توضیحات و قوانین کمپین:\n\n'+description);
       return sent;
     }
