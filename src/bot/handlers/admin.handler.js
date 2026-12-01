@@ -900,7 +900,7 @@ export function registerAdminHandlers(bot){
         if(value.length>500)return respond(ctx,'توضیحات حداکثر ۵۰۰ نویسه باشد.');
         payload.instructions=value==='-'?'':value;
         await advancePaymentCardSession(ctx,'instructions','poster',payload);
-        return respond(ctx,'🖼 مرحله اختیاری تصویر کارت بانکی\nعکس کارت را ارسال کنید تا هنگام پرداخت برای کاربر نمایش داده شود.\nاگر نمی‌خواهید تصویر بگذارید، /skip را بفرستید.\nبرای حذف تصویر قبلی هنگام ویرایش، /remove را بفرستید.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:payment-card:cancel:'+ctx.update.update_id)]]));
+        return respond(ctx,'🖼 مرحله اختیاری تصویر کارت بانکی\nعکس کارت را ارسال کنید تا هنگام پرداخت برای کاربر نمایش داده شود. پیش از ارسال، CVV2 و تاریخ انقضا را بپوشانید.\nاگر نمی‌خواهید تصویر جدید بگذارید، /skip را بفرستید؛ در ویرایش، تصویر فعلی حفظ می‌شود.\nبرای حذف تصویر قبلی، /remove را بفرستید.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:payment-card:cancel:'+ctx.update.update_id)]]));
       }
       if(cardSession.step==='poster'){
         if(/^\/skip(?:@\w+)?$/i.test(value)){
