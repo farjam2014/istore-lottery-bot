@@ -18,7 +18,7 @@ test('card number normalization rejects nullish values',()=>{
 });
 
 function fakeDatabase({auditFails=false}={}){
-  const state={calls:[],commits:0,rollbacks:0,releases:0,audits:0,updates:0};
+  const state={calls:[],commits:0,rollbacks:0,releases:0,audits:0,updates:0,insertParams:null};
   const connection={
     async beginTransaction(){state.calls.push('begin');},
     async commit(){state.calls.push('commit');state.commits++;},
@@ -28,7 +28,7 @@ function fakeDatabase({auditFails=false}={}){
       state.calls.push(sql);
       if(sql.startsWith('SELECT id FROM payment_bank_cards ORDER BY id FOR UPDATE'))return [[],[]];
       if(sql.startsWith('SELECT id FROM payment_bank_cards WHERE id=? FOR UPDATE'))return [[{id:params[0]}],[]];
-      if(sql.startsWith('INSERT INTO payment_bank_cards'))return [{insertId:7},[]];
+      if(sql.startsWith('INSERT INTO payment_bank_cards')){state.insertParams=params;return [{insertId:7},[]];}
       if(sql.startsWith('UPDATE payment_bank_cards SET bank_name=')){state.updates++;return [{affectedRows:1},[]];}
       if(sql.startsWith('INSERT INTO admin_audit_log')){
         state.audits++;
@@ -39,7 +39,7 @@ function fakeDatabase({auditFails=false}={}){
     }
   };
   return {state,async getConnection(){return connection;},async execute(sql,params=[]){
-    if(sql.startsWith('SELECT id,bank_name,card_number,card_holder,instructions,is_active,is_default FROM payment_bank_cards WHERE id=?'))return [[{id:params[0],bank_name:'Test Bank',card_number:'4111111111111111',card_holder:'Test Holder',instructions:null,is_active:1,is_default:1}],[]];
+    if(sql.startsWith('SELECT id,bank_name,card_number,card_holder,instructions,poster_file_id,is_active,is_default FROM payment_bank_cards WHERE id=?'))return [[{id:params[0],bank_name:'Test Bank',card_number:'4111111111111111',card_holder:'Test Holder',instructions:null,is_active:1,is_default:1}],[]];
     throw new Error('Unexpected pool SQL '+sql);
   }};
 }
@@ -82,4 +82,11 @@ test('updating a payment card rolls back when audit insertion fails',async()=>{
   assert.equal(database.state.audits,1);
   assert.equal(database.state.commits,0);
   assert.equal(database.state.rollbacks,1);
+});
+
+test('bank card creation persists an optional Telegram poster file id',async()=>{
+  const database=fakeDatabase();
+  await createPaymentCard({...validCard,posterFileId:'telegram-photo-file-id'},'99999',{database});
+  assert.equal(database.state.insertParams[4],'telegram-photo-file-id');
+  assert.equal(database.state.commits,1);
 });
