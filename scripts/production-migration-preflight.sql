@@ -92,7 +92,7 @@ FROM campaign_draws
 WHERE status='prepared'
 ORDER BY id;
 
--- Migration history and presence of all 28 release migrations.
+-- Migration history and presence of all 30 release migrations.
 SELECT version, checksum, applied_at
 FROM schema_migrations
 ORDER BY version;
@@ -130,6 +130,8 @@ FROM (
   UNION ALL SELECT '20261125_002_admin_search_replay.sql'
   UNION ALL SELECT '20261125_003_participant_session_replay.sql'
   UNION ALL SELECT '20261125_004_admin_audit_append_only.sql'
+  UNION ALL SELECT '20261130_001_bot_settings.sql'
+  UNION ALL SELECT '20261202_001_payment_card_posters.sql'
 ) expected
 LEFT JOIN schema_migrations actual ON actual.version=expected.version
 ORDER BY expected.version;
@@ -358,7 +360,8 @@ WHERE table_schema=DATABASE()
     OR (table_name='draw_winners' AND column_name IN ('campaign_id','participant_id','candidate_id','code_snapshot'))
     OR (table_name='campaign_code_counters' AND column_name='campaign_id')
     OR (table_name='admin_search_sessions' AND column_name IN ('campaign_id','step','query_text'))
-    OR (table_name='payment_orders' AND column_name='requested_code_count')
+    OR (table_name='payment_orders' AND column_name IN ('requested_code_count','card_poster_file_id'))
+    OR (table_name='payment_bank_cards' AND column_name='poster_file_id')
     OR (table_name='admin_wizards' AND column_name='step')
     OR (table_name='admin_wizards' AND column_name='last_update_id')
     OR (table_name='payment_card_admin_sessions' AND column_name='last_update_id')
