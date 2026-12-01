@@ -10,22 +10,23 @@ export function normalizeCardNumber(value){
   if(!/^\d{16}$/.test(number))throw new Error('شماره کارت باید دقیقاً ۱۶ رقم باشد.');
   return number;
 }
-function normalizeInput({bankName,cardNumber,cardHolder,instructions=''}){
+function normalizeInput(input){
+  const {bankName,cardNumber,cardHolder,instructions=''}=input;
   const bank=String(bankName??'').trim();
   const holder=String(cardHolder??'').trim();
   const note=String(instructions??'').trim();
   if(bank.length<2||bank.length>80)throw new Error('نام بانک باید بین ۲ تا ۸۰ نویسه باشد.');
   if(holder.length<3||holder.length>120)throw new Error('نام صاحب کارت باید بین ۳ تا ۱۲۰ نویسه باشد.');
   if(note.length>500)throw new Error('توضیحات حداکثر ۵۰۰ نویسه باشد.');
-  const posterFileId=Object.hasOwn(arguments[0]||{},'posterFileId')
-    ? (arguments[0].posterFileId===null||arguments[0].posterFileId===''?null:String(arguments[0].posterFileId).trim())
+  const posterFileId=Object.hasOwn(input,'posterFileId')
+    ? (input.posterFileId===null||input.posterFileId===''?null:String(input.posterFileId).trim())
     : undefined;
   if(posterFileId!==undefined&&posterFileId!==null&&posterFileId.length>1024)throw new Error('شناسه تصویر کارت معتبر نیست.');
   return {bankName:bank,cardNumber:normalizeCardNumber(cardNumber),cardHolder:holder,instructions:note||null,posterFileId};
 }
 export async function listPaymentCards({includeInactive=true}={}){
   const where=includeInactive?'':'WHERE is_active=1';
-  const [rows]=await pool.execute('SELECT id,bank_name,card_number,card_holder,instructions,is_active,is_default,created_at,updated_at FROM payment_bank_cards '+where+' ORDER BY is_default DESC,is_active DESC,id DESC');
+  const [rows]=await pool.execute('SELECT id,bank_name,card_number,card_holder,instructions,poster_file_id,is_active,is_default,created_at,updated_at FROM payment_bank_cards '+where+' ORDER BY is_default DESC,is_active DESC,id DESC');
   return rows;
 }
 export async function getPaymentCard(id,executor=pool){
