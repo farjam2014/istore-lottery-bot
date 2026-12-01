@@ -63,13 +63,51 @@ async function showPaymentQuantityPrompt(ctx,campaignId,page=0,minCount=1){
   if(message?.text!==undefined)return ctx.editMessageText(base+safePrompt,{reply_markup:keyboard.reply_markup});
   return ctx.reply('کمپین: '+campaign.title+safePrompt,{reply_markup:keyboard.reply_markup});
 }
+function escapeHtml(value){
+  return String(value??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+export function paymentInstructionText(order,campaignTitle=''){
+  const count=Number(order.requested_code_count||1);
+  const lines=[
+    '🧾 سفارش #'+order.id+(campaignTitle?' | '+escapeHtml(campaignTitle):''),
+    'تعداد کد: '+count,
+    'قیمت هر کد: <code>'+money(Number(order.amount)/count)+'</code> ریال',
+    'مبلغ دقیق: <code>'+money(order.amount)+'</code> ریال',
+    'شناسه پرداخت: '+escapeHtml(order.payment_reference||'—'),
+    'بانک: '+escapeHtml(order.bank_name||'—'),
+    'شماره کارت: <code>'+escapeHtml(order.card_number||'')+'</code>',
+    'به نام: '+escapeHtml(order.card_holder||'—'),
+    escapeHtml(order.payment_instructions||''),
+    '',
+    'پس از واریز مبلغ دقیق، تصویر رسید را به‌صورت عکس ارسال کنید. مهلت ۲۴ ساعت است. ارسال رسید به‌معنی تأیید پرداخت نیست.'
+  ];
+  return lines.filter((line,index)=>line!==''||index===lines.length-2).join('\n');
+}
+export function paymentInstructionKeyboard(order,updateId){
+  return Markup.inlineKeyboard([
+    [
+      {text:'📋 کپی کردن مبلغ',copy_text:{text:String(Number(order.amount))}},
+      {text:'💳 کپی کردن کارت بانکی',copy_text:{text:String(order.card_number||'')}}
+    ],
+    [Markup.button.callback('لغو ارسال رسید','payment:cancel:'+order.id+':'+Number(updateId))]
+  ]);
+}
+async function sendPaymentInstructions(ctx,order,campaignTitle,updateId){
+  const caption=paymentInstructionText(order,campaignTitle);
+  const keyboard=paymentInstructionKeyboard(order,updateId);
+  if(order.card_poster_file_id){
+    return ctx.replyWithPhoto(order.card_poster_file_id,{caption,parse_mode:'HTML',reply_markup:keyboard.reply_markup});
+  }
+  return ctx.reply(caption,{parse_mode:'HTML',reply_markup:keyboard.reply_markup});
+}
 async function sendPaymentOrder(ctx,campaignId,requestedCodeCount){
   try{
     const r=await createOrGetOrder({telegramUserId:ctx.from.id,campaignId,requestedCodeCount});
     if(r.paid)return ctx.reply('پرداخت قبلاً تأیید شده است؛ کدهای خود را در بخش کدهای من ببینید.');
     const o=r.order;
-    await pool.execute("INSERT INTO telegram_user_sessions(telegram_user_id,step,payload,last_update_id) VALUES(?,'awaiting_payment_receipt',?,?) ON DUPLICATE KEY UPDATE step=IF(VALUES(last_update_id)>COALESCE(last_update_id,-1),VALUES(step),step),payload=IF(VALUES(last_update_id)>COALESCE(last_update_id,-1),VALUES(payload),payload),last_update_id=GREATEST(COALESCE(last_update_id,-1),VALUES(last_update_id))",[String(ctx.from.id),JSON.stringify({orderId:o.id}),Number(ctx.update.update_id)]);
-    const sent=await ctx.reply('سفارش #'+o.id+' | '+r.campaignTitle+'\nتعداد کد: '+Number(o.requested_code_count||requestedCodeCount)+'\nقیمت هر کد: '+money(Number(o.amount)/Number(o.requested_code_count||requestedCodeCount))+' ریال\nمبلغ دقیق: '+money(o.amount)+' ریال\nشناسه پرداخت: '+o.payment_reference+'\nبانک: '+(o.bank_name||'—')+'\nشماره کارت: '+o.card_number+'\nبه نام: '+o.card_holder+'\n'+(o.payment_instructions||'')+'\n\nپس از واریز مبلغ دقیق، تصویر رسید را به‌صورت عکس ارسال کنید. مهلت ۲۴ ساعت است. ارسال رسید به‌معنی تأیید پرداخت نیست.',Markup.inlineKeyboard([[Markup.button.callback('لغو ارسال رسید','payment:cancel:'+o.id+':'+Number(ctx.update.update_id))]]));
+    const updateId=Number(ctx.update.update_id);
+    await pool.execute("INSERT INTO telegram_user_sessions(telegram_user_id,step,payload,last_update_id) VALUES(?,'awaiting_payment_receipt',?,?) ON DUPLICATE KEY UPDATE step=IF(VALUES(last_update_id)>COALESCE(last_update_id,-1),VALUES(step),step),payload=IF(VALUES(last_update_id)>COALESCE(last_update_id,-1),VALUES(payload),payload),last_update_id=GREATEST(COALESCE(last_update_id,-1),VALUES(last_update_id))",[String(ctx.from.id),JSON.stringify({orderId:o.id}),updateId]);
+    const sent=await sendPaymentInstructions(ctx,o,r.campaignTitle,updateId);
     await recordPaymentCardDelivery({telegramUserId:ctx.from.id,orderId:o.id}).catch(error=>logger.error({err:error,orderId:o.id},'Failed to record bank-card delivery history'));
     return sent;
   }catch(e){return ctx.reply(e.message||'ایجاد سفارش ناموفق بود.');}
@@ -126,7 +164,17 @@ export function registerPaymentHandlers(bot){
  bot.action(/^payment:cancel:(\d+):(\d{1,16})$/,async ctx=>{const orderId=String(ctx.match[1]),expectedCursor=Number(ctx.match[2]);const [deleted]=await pool.execute("DELETE FROM telegram_user_sessions WHERE telegram_user_id=? AND step='awaiting_payment_receipt' AND JSON_UNQUOTE(JSON_EXTRACT(payload,'$.orderId'))=? AND last_update_id=?",[String(ctx.from.id),orderId,expectedCursor]);await ctx.answerCbQuery(deleted.affectedRows?'لغو شد.':'این دکمه مربوط به نشست قبلی است و نشست فعال را تغییر نمی‌دهد.',{show_alert:!deleted.affectedRows});return ctx.reply(deleted.affectedRows?'ارسال رسید سفارش #'+orderId+' لغو شد؛ خود سفارش تا پایان مهلت باقی می‌ماند.':'این دکمه مربوط به نشست قبلی است و تغییری در سفارش فعال ایجاد نکرد.',Markup.inlineKeyboard([[Markup.button.callback('📦 سفارش‌های من','user:orders')],[Markup.button.callback('🏠 منوی اصلی','user:home')]]));});
  bot.action(/^payment:cancel:(\d+)$/,async ctx=>{await ctx.answerCbQuery('این دکمه قدیمی است؛ برای لغو، سفارش را دوباره باز کنید.',{show_alert:true});return showUserOrders(ctx,0);});
  bot.action('payment:cancel',async ctx=>{await ctx.answerCbQuery('این دکمه قدیمی است؛ سفارش‌های من را باز کنید.',{show_alert:true});return showUserOrders(ctx,0);});
- bot.action(/^payment:resume:(\d+)$/,async ctx=>{await ctx.answerCbQuery();const o=await getUserOrder(Number(ctx.match[1]),ctx.from.id);if(!o||!['rejected','awaiting_receipt'].includes(o.status))return ctx.reply('این سفارش امکان ادامه پرداخت ندارد.',Markup.inlineKeyboard([[Markup.button.callback('📦 سفارش‌های من','user:orders')],[Markup.button.callback('🏠 منوی اصلی','user:home')]]));if(Number(o.is_expired)===1)return ctx.reply('مهلت ارسال مجدد تمام شده است؛ با پشتیبانی تماس بگیرید.',Markup.inlineKeyboard([[Markup.button.callback('📦 سفارش‌های من','user:orders')],[Markup.button.callback('💬 پشتیبانی','user:support')]]));await pool.execute("INSERT INTO telegram_user_sessions(telegram_user_id,step,payload,last_update_id) VALUES(?,'awaiting_payment_receipt',?,?) ON DUPLICATE KEY UPDATE step=IF(VALUES(last_update_id)>COALESCE(last_update_id,-1),VALUES(step),step),payload=IF(VALUES(last_update_id)>COALESCE(last_update_id,-1),VALUES(payload),payload),last_update_id=GREATEST(COALESCE(last_update_id,-1),VALUES(last_update_id))",[String(ctx.from.id),JSON.stringify({orderId:o.id}),Number(ctx.update.update_id)]);const sent=await ctx.reply('سفارش #'+o.id+'\nتعداد کد: '+Number(o.requested_code_count||1)+'\nمبلغ: '+money(o.amount)+' ریال\nکارت: '+o.card_number+'\nبه نام: '+o.card_holder+'\nتصویر رسید جدید را ارسال کنید.',Markup.inlineKeyboard([[Markup.button.callback('لغو ارسال رسید','payment:cancel:'+o.id+':'+Number(ctx.update.update_id))],[Markup.button.callback('📦 سفارش‌های من','user:orders')],[Markup.button.callback('🏠 منوی اصلی','user:home')]]));await recordPaymentCardDelivery({telegramUserId:ctx.from.id,orderId:o.id}).catch(error=>logger.error({err:error,orderId:o.id},'Failed to record bank-card delivery history'));return sent;});
+ bot.action(/^payment:resume:(\d+)$/,async ctx=>{
+  await ctx.answerCbQuery();
+  const o=await getUserOrder(Number(ctx.match[1]),ctx.from.id);
+  if(!o||!['rejected','awaiting_receipt'].includes(o.status))return ctx.reply('این سفارش امکان ادامه پرداخت ندارد.',Markup.inlineKeyboard([[Markup.button.callback('📦 سفارش‌های من','user:orders')],[Markup.button.callback('🏠 منوی اصلی','user:home')]]));
+  if(Number(o.is_expired)===1)return ctx.reply('مهلت ارسال مجدد تمام شده است؛ با پشتیبانی تماس بگیرید.',Markup.inlineKeyboard([[Markup.button.callback('📦 سفارش‌های من','user:orders')],[Markup.button.callback('💬 پشتیبانی','user:support')]]));
+  const updateId=Number(ctx.update.update_id);
+  await pool.execute("INSERT INTO telegram_user_sessions(telegram_user_id,step,payload,last_update_id) VALUES(?,'awaiting_payment_receipt',?,?) ON DUPLICATE KEY UPDATE step=IF(VALUES(last_update_id)>COALESCE(last_update_id,-1),VALUES(step),step),payload=IF(VALUES(last_update_id)>COALESCE(last_update_id,-1),VALUES(payload),payload),last_update_id=GREATEST(COALESCE(last_update_id,-1),VALUES(last_update_id))",[String(ctx.from.id),JSON.stringify({orderId:o.id}),updateId]);
+  const sent=await sendPaymentInstructions(ctx,o,o.campaign_title,updateId);
+  await recordPaymentCardDelivery({telegramUserId:ctx.from.id,orderId:o.id}).catch(error=>logger.error({err:error,orderId:o.id},'Failed to record bank-card delivery history'));
+  return sent;
+ });
  bot.on('photo',async(ctx,next)=>{
   const [[session]]=await pool.execute("SELECT payload,last_update_id FROM telegram_user_sessions WHERE telegram_user_id=? AND step='awaiting_payment_receipt'",[String(ctx.from.id)]);
   if(!session)return next();
