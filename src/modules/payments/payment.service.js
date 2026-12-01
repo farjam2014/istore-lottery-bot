@@ -49,7 +49,7 @@ export async function createOrGetOrder({telegramUserId,campaignId,requestedCodeC
     }else if(e.status==='cancelled'){
       await c.execute("UPDATE campaign_entries SET status='pending_payment' WHERE id=?",[eid]);
     }else if(!['pending_payment','eligible'].includes(e.status))throw Error('وضعیت شرکت‌کننده اجازه سفارش نمی‌دهد.');
-    let [[o]]=await c.execute("SELECT id,payment_reference,amount,currency,status,requested_code_count,expires_at,(expires_at IS NOT NULL AND expires_at<=UTC_TIMESTAMP()) AS is_expired,bank_name,card_number,card_holder,payment_instructions FROM payment_orders WHERE campaign_entry_id=? ORDER BY id DESC LIMIT 1 FOR UPDATE",[eid]);
+    let [[o]]=await c.execute("SELECT id,payment_reference,amount,currency,status,requested_code_count,expires_at,(expires_at IS NOT NULL AND expires_at<=UTC_TIMESTAMP()) AS is_expired,bank_name,card_number,card_holder,payment_instructions,card_poster_file_id FROM payment_orders WHERE campaign_entry_id=? ORDER BY id DESC LIMIT 1 FOR UPDATE",[eid]);
     if(o&&Number(o.is_expired)===1&&['awaiting_receipt','rejected'].includes(o.status)){
       await c.execute("UPDATE payment_orders SET status='expired' WHERE id=?",[o.id]);
       await c.execute("UPDATE campaign_entries SET status='cancelled' WHERE id=? AND status='pending_payment'",[eid]);
@@ -77,8 +77,8 @@ export async function createOrGetOrder({telegramUserId,campaignId,requestedCodeC
     const reference=makePaymentReference();
     const totalAmount=Number(ca.entry_price)*requested;
     if(!Number.isSafeInteger(totalAmount))throw Error('مبلغ سفارش از محدوده مجاز خارج است.');
-    const [ins]=await c.execute("INSERT INTO payment_orders(campaign_entry_id,payment_reference,amount,requested_code_count,currency,status,expires_at,bank_name,card_number,card_holder,payment_instructions) VALUES(?,?,?,?,'IRR','awaiting_receipt',DATE_ADD(UTC_TIMESTAMP(),INTERVAL 24 HOUR),?,?,?,?)",[eid,reference,totalAmount,requested,s.bank_name,s.card_number,s.card_holder,s.instructions]);
-    o={id:ins.insertId,payment_reference:reference,amount:totalAmount,requested_code_count:requested,currency:'IRR',status:'awaiting_receipt',bank_name:s.bank_name,card_number:s.card_number,card_holder:s.card_holder,payment_instructions:s.instructions};
+    const [ins]=await c.execute("INSERT INTO payment_orders(campaign_entry_id,payment_reference,amount,requested_code_count,currency,status,expires_at,bank_name,card_number,card_holder,payment_instructions,card_poster_file_id) VALUES(?,?,?,?,'IRR','awaiting_receipt',DATE_ADD(UTC_TIMESTAMP(),INTERVAL 24 HOUR),?,?,?,?,?)",[eid,reference,totalAmount,requested,s.bank_name,s.card_number,s.card_holder,s.instructions,s.poster_file_id]);
+    o={id:ins.insertId,payment_reference:reference,amount:totalAmount,requested_code_count:requested,currency:'IRR',status:'awaiting_receipt',bank_name:s.bank_name,card_number:s.card_number,card_holder:s.card_holder,payment_instructions:s.instructions,card_poster_file_id:s.poster_file_id};
     await c.commit();
     return {paid:false,order:o,campaignTitle:ca.title};
   }catch(e){await c.rollback();throw e;}finally{c.release();}
@@ -140,7 +140,7 @@ export async function expirePendingOrders({limit=100}={}){
   return expiredCount;
 }export async function listUserOrders(uid,limit=8,offset=0){const safeLimit=Math.max(1,Math.min(20,Number(limit)||8)),safeOffset=Math.max(0,Number(offset)||0);const [r]=await pool.execute("SELECT o.id,o.payment_reference,o.amount,o.requested_code_count,o.currency,o.status,o.created_at,o.expires_at,o.rejection_reason,c.title campaign_title FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id JOIN campaigns c ON c.id=e.campaign_id JOIN participants p ON p.id=e.participant_id WHERE p.telegram_user_id=? ORDER BY o.id DESC LIMIT ? OFFSET ?",[String(uid),safeLimit,safeOffset]);return r;}
 export async function countUserOrders(uid){const [[r]]=await pool.execute('SELECT COUNT(*) total FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id JOIN participants p ON p.id=e.participant_id WHERE p.telegram_user_id=?',[String(uid)]);return Number(r.total||0);}
-export async function getUserOrder(id,uid){const [r]=await pool.execute('SELECT o.id,o.amount,o.requested_code_count,o.status,o.expires_at,(o.expires_at IS NOT NULL AND o.expires_at<=UTC_TIMESTAMP()) AS is_expired,o.card_number,o.card_holder FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id JOIN participants p ON p.id=e.participant_id WHERE o.id=? AND p.telegram_user_id=?',[id,String(uid)]);return r[0]??null;}
+export async function getUserOrder(id,uid){const [r]=await pool.execute('SELECT o.id,o.payment_reference,o.amount,o.requested_code_count,o.status,o.expires_at,(o.expires_at IS NOT NULL AND o.expires_at<=UTC_TIMESTAMP()) AS is_expired,o.bank_name,o.card_number,o.card_holder,o.payment_instructions,o.card_poster_file_id,c.title campaign_title FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id JOIN campaigns c ON c.id=e.campaign_id JOIN participants p ON p.id=e.participant_id WHERE o.id=? AND p.telegram_user_id=?',[id,String(uid)]);return r[0]??null;}
 
 export async function recordPaymentCardDelivery({telegramUserId,orderId}){
   const [[order]]=await pool.execute(
