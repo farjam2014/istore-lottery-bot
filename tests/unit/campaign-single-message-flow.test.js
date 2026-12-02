@@ -15,9 +15,12 @@ test('campaign poster and description are sent as one photo message with inline 
   assert.ok(!user.includes("await ctx.replyWithPhoto(campaign.poster_file_id,{caption:'پوستر کمپین: '+campaign.title})"));
 });
 
-test('paid quantity selection edits the campaign message instead of sending a new prompt',()=>{
+test('paid quantity selection and payment instructions stay in the same campaign message',()=>{
   assert.ok(payment.includes("return ctx.editMessageCaption(base+safePrompt,{reply_markup:keyboard.reply_markup})"));
   assert.ok(payment.includes("return ctx.editMessageText(base+safePrompt,{reply_markup:keyboard.reply_markup})"));
+  assert.ok(payment.includes("ctx.editMessageMedia("));
+  assert.ok(payment.includes("ctx.editMessageCaption("));
+  assert.ok(payment.includes("ctx.editMessageText("));
   assert.ok(!payment.includes("return ctx.reply('چند کد می‌خواهید؟'"));
 });
 

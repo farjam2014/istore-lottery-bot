@@ -71,7 +71,7 @@ export function paymentInstructionText(order,campaignTitle=''){
   const lines=[
     '🧾 سفارش #'+order.id+(campaignTitle?' | '+escapeHtml(campaignTitle):''),
     'تعداد کد: '+count,
-    'قیمت هر کد: <code>'+money(Number(order.amount)/count)+'</code> ریال',
+    'قیمت هر کد: '+money(Number(order.amount)/count)+' ریال',
     'مبلغ دقیق: <code>'+money(order.amount)+'</code> ریال',
     'شناسه پرداخت: '+escapeHtml(order.payment_reference||'—'),
     'بانک: '+escapeHtml(order.bank_name||'—'),
@@ -117,21 +117,71 @@ function paymentPhotoCaption(order,campaignTitle){
   if(caption.length>1024)throw new Error('اطلاعات پرداخت برای کپشن تصویر بیش از حد طولانی است؛ توضیحات کارت را کوتاه کنید.');
   return caption;
 }
+function isInvalidPaymentPosterError(error){
+  const errorCode=Number(error?.response?.error_code);
+  const description=String(error?.response?.description||'');
+  return errorCode===400&&/wrong file identifier|file_id.{0,30}(invalid|not found)|failed to get.*file/i.test(description);
+}
+function isMessageNotModified(error){
+  return /message is not modified/i.test(String(error?.message||''));
+}
 export async function sendPaymentInstructions(ctx,order,campaignTitle,updateId){
   const keyboard=paymentInstructionKeyboard(order,updateId);
-  if(order.card_poster_file_id){
-    const caption=paymentPhotoCaption(order,campaignTitle);
+  const message=ctx.callbackQuery?.message;
+  const text=paymentInstructionText(order,campaignTitle);
+
+  // Telegram can edit a photo message into another photo, or update its caption.
+  // It cannot convert a text message into a photo; in that case preserve the
+  // single-message flow and edit the existing text instead.
+  if(message?.photo?.length){
+    if(order.card_poster_file_id){
+      const caption=paymentPhotoCaption(order,campaignTitle);
+      try{
+        return await ctx.editMessageMedia(
+          {type:'photo',media:order.card_poster_file_id,caption,parse_mode:'HTML'},
+          {reply_markup:keyboard.reply_markup}
+        );
+      }catch(error){
+        if(isMessageNotModified(error))return;
+        if(!isInvalidPaymentPosterError(error))throw error;
+        logger.warn({orderId:order.id,errorCode:400},'Payment card poster unavailable; keeping the existing photo and updating its caption');
+      }
+    }
     try{
-      return await ctx.replyWithPhoto(order.card_poster_file_id,{caption,parse_mode:'HTML',reply_markup:keyboard.reply_markup});
+      return await ctx.editMessageCaption(paymentPhotoCaption(order,campaignTitle),{
+        parse_mode:'HTML',
+        reply_markup:keyboard.reply_markup
+      });
     }catch(error){
-      const errorCode=Number(error?.response?.error_code);
-      const description=String(error?.response?.description||'');
-      const invalidPoster=errorCode===400&&/wrong file identifier|file_id.{0,30}(invalid|not found)|failed to get.*file/i.test(description);
-      if(!invalidPoster)throw error;
-      logger.warn({orderId:order.id,errorCode},'Payment card poster unavailable; falling back to text instructions');
+      if(isMessageNotModified(error))return;
+      throw error;
     }
   }
-  return ctx.reply(paymentInstructionText(order,campaignTitle),{parse_mode:'HTML',reply_markup:keyboard.reply_markup});
+
+  if(message?.text!==undefined){
+    try{
+      return await ctx.editMessageText(text,{parse_mode:'HTML',reply_markup:keyboard.reply_markup});
+    }catch(error){
+      if(isMessageNotModified(error))return;
+      throw error;
+    }
+  }
+
+  // Non-callback entry points (for example a standalone retry command) still
+  // need a new message because there is no source message to edit.
+  if(order.card_poster_file_id){
+    try{
+      return await ctx.replyWithPhoto(order.card_poster_file_id,{
+        caption:paymentPhotoCaption(order,campaignTitle),
+        parse_mode:'HTML',
+        reply_markup:keyboard.reply_markup
+      });
+    }catch(error){
+      if(!isInvalidPaymentPosterError(error))throw error;
+      logger.warn({orderId:order.id,errorCode:400},'Payment card poster unavailable; falling back to text instructions');
+    }
+  }
+  return ctx.reply(text,{parse_mode:'HTML',reply_markup:keyboard.reply_markup});
 }
 async function sendPaymentOrder(ctx,campaignId,requestedCodeCount){
   try{
