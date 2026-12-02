@@ -87,7 +87,7 @@ export function paymentInstructionKeyboard(order,updateId){
   return Markup.inlineKeyboard([
     [
       {text:'💷 کپی مبلغ',copy_text:{text:String(Number(order.amount))}},
-      {text:'💳 کپی شماره کارت',copy_text:{text:String(order.card_number||'')}}
+      {text:'💳 کپی کارت',copy_text:{text:String(order.card_number||'')}}
     ],
     [Markup.button.callback('لغو ارسال رسید','payment:cancel:'+order.id+':'+Number(updateId))]
   ]);
