@@ -20,7 +20,7 @@ This is the recorded business-owner preference, not legal approval. Qualified lo
 The application may process:
 
 - Telegram identifiers, usernames, display names, and message/update metadata.
-- Raw Telegram Update JSON stored in `telegram_update_inbox` after the user has accepted the current privacy-notice version; depending on update type this can include message text, callback data, contact name and phone number, photo file identifiers/captions, and other message metadata. Before current consent, the inbox stores only the Telegram `update_id`; the full update is processed in memory for that request and is not durably retained. Persisted payloads are stored in a MySQL JSON column and are not application-level encrypted by this code.
+- Raw Telegram Update JSON stored in `telegram_update_inbox` for durable update processing and replay; depending on update type this can include message text, callback data, contact name and phone number, photo file identifiers/captions, and other message metadata. Persisted payloads are stored in a MySQL JSON column and are not application-level encrypted by this code.
 - Participant full name, phone number, and self-declared Instagram handle.
 - Campaign participation, entry status, generated codes, and draw eligibility evidence.
 - Payment order references, amounts, bank-card snapshots, Telegram receipt file identifiers, receipt notes, and review decisions.
@@ -52,7 +52,7 @@ Do not describe Instagram follow status or Instagram account ownership as verifi
 
 | Data | Existing behavior |
 |---|---|
-| telegram_update_inbox raw payload | After the current privacy-notice version is accepted, stores the full Telegram Update JSON needed for durable replay. Before acceptance, `updateGuard` stores only `{update_id}` and does not persist the raw Update, Telegram user/chat IDs, names, usernames, message text, contacts, or callback payload. The original update is processed in memory for the current request; if the process fails, replay is intentionally a no-op and the user must resend after accepting the notice. This is data minimization, not a legal determination. Inbox payload retention is handled separately from the optional retention cleanup worker. `updateInboxWorker` deletes `completed` rows older than 3 days, `pending`/`failed` rows older than 30 days, and `processing` rows whose lease and creation time are both older than 30 days. `updateGuard` also deletes completed rows older than 3 days during its periodic cleanup (every 500 updates). The optional retention cleanup worker does not delete inbox payloads; it only redacts legacy non-allowlisted `last_error` values in bounded batches and is disabled by default. These TTLs are implemented behavior, not yet business/legal approval. The payload may duplicate phone numbers, message text, names, callback data, and receipt file identifiers. New worker versions store only fixed `invalid_payload` / `payload_update_id_mismatch` and `handler_failed` labels in `last_error`; the retention worker now replaces legacy non-allowlisted inbox and Outbox `last_error` values with `legacy_error_redacted` in bounded batches, without deleting the underlying payload or evidence. |
+| telegram_update_inbox raw payload | Stores the full Telegram Update JSON needed for durable replay regardless of registration state. Depending on update type, payloads may contain Telegram identifiers, names, usernames, message text, contacts, callback data, and receipt file identifiers. Inbox payload retention is handled separately from the optional retention cleanup worker. `updateInboxWorker` deletes `completed` rows older than 3 days, `pending`/`failed` rows older than 30 days, and `processing` rows whose lease and creation time are both older than 30 days. `updateGuard` also deletes completed rows older than 3 days during its periodic cleanup (every 500 updates). The optional retention cleanup worker does not delete inbox payloads; it only redacts legacy non-allowlisted `last_error` values in bounded batches and is disabled by default. These TTLs are implemented behavior, not yet business/legal approval. The payload may duplicate phone numbers, message text, names, callback data, and receipt file identifiers. New worker versions store only fixed `invalid_payload` / `payload_update_id_mismatch` and `handler_failed` labels in `last_error`; the retention worker now replaces legacy non-allowlisted inbox and Outbox `last_error` values with `legacy_error_redacted` in bounded batches, without deleting the underlying payload or evidence. |
 | processed_updates | Records older than 3 days are deleted by the 15-minute retention worker. |
 | telegram_rate_limits | Buckets older than 1 day are deleted by the 15-minute retention worker. |
 | In-progress registration and pending receipt-upload sessions (`telegram_user_sessions`) | Session payloads may contain name, phone, Instagram handle, and payment-order reference. Sessions expire after 24 hours of inactivity and rows are physically deleted in bounded batches by the retention worker. The replay-cursor migration clears pre-cursor sessions, including pending receipt-upload prompts; submitted receipt records and payment orders are not deleted. The operational TTL still requires business/legal approval. |
@@ -89,16 +89,9 @@ This inventory is based on current source producers; future producers must be re
 - The outbox worker does not generate campaign codes. A manual retry resends the stored payload; if that payload contains an already-issued code, the same code may be delivered again, but the retry path itself does not issue a new code.
 - Outbox payloads remain stored after delivery/failure/uncertain status. No automated Outbox TTL is implemented. Treat these rows as personal/financial data; separately review whether queue payloads should be minimized or purged after delivery while preserving canonical payment/audit evidence. Do not treat queue payloads as the sole record of a payment, receipt, or support decision.
 
-## Consent capture implementation
+## Registration notice behavior
 
-- Production startup requires `PRIVACY_NOTICE_URL` (HTTPS and non-placeholder) and `PRIVACY_NOTICE_VERSION`.
-- New participants must acknowledge the published notice before entering name, phone, or Instagram details.
-- Existing participant profiles with a missing or outdated consent version are gated until they acknowledge the current notice.
-- The participant record stores the notice version and first acceptance timestamp. Replaying the same acceptance callback does not refresh the timestamp.
-
-**Pre-consent inbox minimization:** before the current notice version is accepted, `updateGuard` stores only the Telegram `update_id` in `telegram_update_inbox`; it does not persist the raw Update JSON, Telegram user/chat IDs, names, usernames, message text, contact details, or callback payload. The original update is processed in memory for the current request. If the process fails, durable recovery intentionally becomes a no-op for that pre-consent update; the user must resend after accepting the notice. Admin accounts bypass this participant-consent minimization. This is data minimization, not a legal determination: the business/legal reviewer must still approve the notice, lawful basis, and limited operational metadata/processing.
-
-- This is an auditable notice acknowledgement, not a legal determination that consent is the correct legal basis. The business owner/legal reviewer must approve the notice text, purposes, retention schedule, pre-consent minimal update metadata, and lawful basis before launch.
+The Telegram registration flow does not display a mandatory privacy-notice acknowledgement step. Selecting registration proceeds directly to the name, verified-phone, and Instagram-handle steps. The public privacy notice and applicable legal review remain separate launch requirements; an in-chat acceptance callback is not a prerequisite for creating a participant profile.
 
 ## Required decisions before production launch
 
@@ -129,7 +122,7 @@ Do not delete payment, draw, or audit evidence automatically until the applicabl
 ## Launch checklist
 
 - [ ] Legal/business owner approves this policy and the retention schedule.
-- [ ] Public privacy notice is published and linked from the bot registration flow.
+- [ ] Public privacy notice is published and made available through an appropriate non-blocking information channel.
 - [ ] Access/correction/deletion request workflow is documented and tested.
 - [ ] The business-owner indefinite-retention policy for core records is documented and legally validated; operational TTLs remain as documented; Outbox payload access/retention and backup handling are separately reviewed.
 - [ ] Log redaction tests cover nested Telegram IDs and other identifiers.
