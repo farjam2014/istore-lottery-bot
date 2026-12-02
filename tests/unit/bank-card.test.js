@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeCardNumber,createPaymentCard,updatePaymentCard} from '../../src/modules/payments/bank-card.service.js';
+import {normalizeCardNumber,createPaymentCard,updatePaymentCard,setDefaultPaymentCard} from '../../src/modules/payments/bank-card.service.js';
 
 test('card number normalization removes spaces and hyphens',()=>{
   assert.equal(normalizeCardNumber('4111 1111-2222 3333'),'4111111122223333');
@@ -17,8 +17,8 @@ test('card number normalization rejects nullish values',()=>{
   assert.throws(()=>normalizeCardNumber(undefined),/دقیقاً ۱۶ رقم/);
 });
 
-function fakeDatabase({auditFails=false}={}){
-  const state={calls:[],commits:0,rollbacks:0,releases:0,audits:0,updates:0,insertParams:null};
+function fakeDatabase({auditFails=false,cardIsDefault=1}={}){
+  const state={calls:[],commits:0,rollbacks:0,releases:0,audits:0,updates:0,defaultUpdates:0,insertParams:null};
   const connection={
     async beginTransaction(){state.calls.push('begin');},
     async commit(){state.calls.push('commit');state.commits++;},
@@ -28,6 +28,9 @@ function fakeDatabase({auditFails=false}={}){
       state.calls.push(sql);
       if(sql.startsWith('SELECT id FROM payment_bank_cards ORDER BY id FOR UPDATE'))return [[],[]];
       if(sql.startsWith('SELECT id FROM payment_bank_cards WHERE id=? FOR UPDATE'))return [[{id:params[0]}],[]];
+      if(sql.startsWith('SELECT id,is_active,is_default FROM payment_bank_cards WHERE id=? FOR UPDATE'))return [[{id:params[0],is_active:1,is_default:cardIsDefault}],[]];
+      if(sql.startsWith('UPDATE payment_bank_cards SET is_default=0')){state.defaultUpdates++;return [{affectedRows:1},[]];}
+      if(sql.startsWith('UPDATE payment_bank_cards SET is_default=1')){state.defaultUpdates++;return [{affectedRows:1},[]];}
       if(sql.startsWith('INSERT INTO payment_bank_cards')){state.insertParams=params;return [{insertId:7},[]];}
       if(sql.startsWith('UPDATE payment_bank_cards SET bank_name=')){state.updates++;return [{affectedRows:1},[]];}
       if(sql.startsWith('INSERT INTO admin_audit_log')){
@@ -82,6 +85,23 @@ test('updating a payment card rolls back when audit insertion fails',async()=>{
   assert.equal(database.state.audits,1);
   assert.equal(database.state.commits,0);
   assert.equal(database.state.rollbacks,1);
+});
+
+test('setting an already-default active card is a no-op without duplicate audit',async()=>{
+  const database=fakeDatabase({cardIsDefault:1});
+  await setDefaultPaymentCard(5,'12345',{database});
+  assert.equal(database.state.commits,1);
+  assert.equal(database.state.rollbacks,0);
+  assert.equal(database.state.defaultUpdates,0);
+  assert.equal(database.state.audits,0);
+});
+
+test('setting another active card as default updates the default and writes audit',async()=>{
+  const database=fakeDatabase({cardIsDefault:0});
+  await setDefaultPaymentCard(5,'12345',{database});
+  assert.equal(database.state.commits,1);
+  assert.equal(database.state.defaultUpdates,2);
+  assert.equal(database.state.audits,1);
 });
 
 test('bank card creation persists an optional Telegram poster file id',async()=>{

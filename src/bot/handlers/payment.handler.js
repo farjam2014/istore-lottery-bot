@@ -117,11 +117,19 @@ function paymentPhotoCaption(order,campaignTitle){
   if(caption.length>1024)throw new Error('اطلاعات پرداخت برای کپشن تصویر بیش از حد طولانی است؛ توضیحات کارت را کوتاه کنید.');
   return caption;
 }
-async function sendPaymentInstructions(ctx,order,campaignTitle,updateId){
+export async function sendPaymentInstructions(ctx,order,campaignTitle,updateId){
   const keyboard=paymentInstructionKeyboard(order,updateId);
   if(order.card_poster_file_id){
     const caption=paymentPhotoCaption(order,campaignTitle);
-    return ctx.replyWithPhoto(order.card_poster_file_id,{caption,parse_mode:'HTML',reply_markup:keyboard.reply_markup});
+    try{
+      return await ctx.replyWithPhoto(order.card_poster_file_id,{caption,parse_mode:'HTML',reply_markup:keyboard.reply_markup});
+    }catch(error){
+      const errorCode=Number(error?.response?.error_code);
+      const description=String(error?.response?.description||'');
+      const invalidPoster=errorCode===400&&/wrong file identifier|file_id.{0,30}(invalid|not found)|failed to get.*file/i.test(description);
+      if(!invalidPoster)throw error;
+      logger.warn({orderId:order.id,errorCode},'Payment card poster unavailable; falling back to text instructions');
+    }
   }
   return ctx.reply(paymentInstructionText(order,campaignTitle),{parse_mode:'HTML',reply_markup:keyboard.reply_markup});
 }

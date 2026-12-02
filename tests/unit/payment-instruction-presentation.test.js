@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {paymentInstructionKeyboard,paymentInstructionText} from '../../src/bot/handlers/payment.handler.js';
+import {paymentInstructionKeyboard,paymentInstructionText,sendPaymentInstructions} from '../../src/bot/handlers/payment.handler.js';
 
 const order={
   id:42,
@@ -14,6 +14,35 @@ const order={
   payment_instructions:'توضیح پرداخت',
   card_poster_file_id:'telegram-card-poster'
 };
+
+
+test('invalid Telegram poster file id falls back to text payment instructions',async()=>{
+  let textCall=null;
+  const ctx={
+    async replyWithPhoto(){
+      const error=new Error('Telegram rejected poster');
+      error.response={error_code:400,description:'Bad Request: wrong file identifier/HTTP URL specified'};
+      throw error;
+    },
+    async reply(...args){textCall=args;return 'text-sent';}
+  };
+  const result=await sendPaymentInstructions(ctx,order,'کمپین آزمایشی',987);
+  assert.equal(result,'text-sent');
+  assert.ok(textCall);
+  assert.match(textCall[0],/شماره کارت/);
+  assert.equal(textCall[1].parse_mode,'HTML');
+  assert.equal(textCall[1].reply_markup.inline_keyboard[1][0].callback_data,'payment:cancel:42:987');
+});
+
+test('transient poster delivery failure does not trigger a duplicate text message',async()=>{
+  let textCalls=0;
+  const ctx={
+    async replyWithPhoto(){throw new Error('network timeout');},
+    async reply(){textCalls++;return 'text-sent';}
+  };
+  await assert.rejects(sendPaymentInstructions(ctx,order,'کمپین آزمایشی',987),/network timeout/);
+  assert.equal(textCalls,0);
+});
 
 test('payment instructions render exact amount and card number as HTML monospace code',()=>{
   const text=paymentInstructionText(order,'کمپین آزمایشی');
@@ -45,6 +74,6 @@ test('initial payment and receipt retry use the same poster-aware instruction se
   const source=readFileSync(new URL('../../src/bot/handlers/payment.handler.js',import.meta.url),'utf8');
   assert.match(source,/sendPaymentInstructions\(ctx,o,r\.campaignTitle,updateId\)/);
   assert.match(source,/sendPaymentInstructions\(ctx,o,o\.campaign_title,updateId\)/);
-  assert.match(source,/if\(order\.card_poster_file_id\)\s*\{\s*const caption=paymentPhotoCaption[\s\S]*?return ctx\.replyWithPhoto/);
+  assert.match(source,/if\(order\.card_poster_file_id\)\s*\{\s*const caption=paymentPhotoCaption[\s\S]*?try\s*\{\s*return await ctx\.replyWithPhoto/);
   assert.match(source,/return ctx\.reply\(paymentInstructionText\(order,campaignTitle\),\{parse_mode:'HTML',reply_markup:keyboard\.reply_markup\}\)/);
 });
