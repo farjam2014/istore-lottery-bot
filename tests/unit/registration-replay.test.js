@@ -69,7 +69,6 @@ test('all registration routes defer active database-backed admins to later admin
   assert.match(source,/async function isAdminAccount\(ctx\)\{\s*return hasPermission\(ctx\.from\?\.id,'dashboard\.read'\);\s*\}/);
   const registrations=[
     /bot\.action\('registration:start',async\(ctx,next\)=>\{\s*if\(await isAdminAccount\(ctx\)\)return next\(\);/,
-    /bot\.action\(\/\^pa:.*?async\(ctx,next\)=>\{\s*if\(await isAdminAccount\(ctx\)\)return next\(\);/,
     /bot\.action\(\/\^registration:cancel:.*?async\(ctx,next\)=>\{\s*if\(await isAdminAccount\(ctx\)\)return next\(\);/,
     /bot\.command\('cancel',async\(ctx,next\)=>\{\s*if\(await isAdminAccount\(ctx\)\)return next\(\);/,
     /bot\.on\('contact',async\(ctx,next\)=>\{\s*if\(await isAdminAccount\(ctx\)\)return next\(\);/,

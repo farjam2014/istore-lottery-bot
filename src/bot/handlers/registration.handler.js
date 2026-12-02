@@ -27,16 +27,6 @@ export function registrationSessionCursorMatches(session,expectedCursor){
   return current===expected;
 }
 
-export function buildPrivacyAcceptedSession(existing,version,acceptedAt=new Date(),updateId){
-  const step=existing?.step||'awaiting_name';
-  const sameVersion=existing?.payload?.privacyConsentVersion===version;
-  const priorAcceptedAt=existing?.payload?.privacyConsentAt;
-  const acceptedDate=sameVersion&&priorAcceptedAt?new Date(priorAcceptedAt):new Date(acceptedAt);
-  if(!Number.isFinite(acceptedDate.getTime()))throw new TypeError('Privacy consent timestamp must be valid.');
-  const cursor=Number(updateId);
-  if(!Number.isSafeInteger(cursor))throw new TypeError('Privacy consent update ID must be a safe integer.');
-  return {step,payload:{...(existing?.payload||{}),privacyConsentVersion:version,privacyConsentAt:acceptedDate.toISOString()},lastUpdateId:cursor};
-}
 export function registerRegistrationHandlers(bot){
   bot.action('registration:start',async(ctx,next)=>{
     if(await isAdminAccount(ctx))return next();
