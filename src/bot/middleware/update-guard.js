@@ -148,5 +148,5 @@ export function createUpdateGuard({
 }
 
 export function updateGuard(){
-  return createUpdateGuard({requiresConsent:requiresPrivacyConsent});
+  return createUpdateGuard();
 }

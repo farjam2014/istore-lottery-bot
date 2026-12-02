@@ -263,3 +263,9 @@ test('durable inbox retains callback data for callback replay',async()=>{
   await guard(ctx,async()=>{});
   assert.deepEqual(JSON.parse(database.inbox.get(991).payload),ctx.update);
 });
+
+test('default update guard factory has no dependency on the removed privacy-consent gate',()=>{
+  const source=readFileSync(new URL('../../src/bot/middleware/update-guard.js',import.meta.url),'utf8');
+  assert.match(source,/export function updateGuard\\(\\)\\{\\s*return createUpdateGuard\\(\\);\\s*\\}/);
+  assert.doesNotMatch(source,/requiresPrivacyConsent|requiresConsent/);
+});
