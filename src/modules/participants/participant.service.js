@@ -6,6 +6,9 @@ export const saveSession=repo.saveSession;
 export const advanceSession=repo.advanceSession;
 export const clearSession=repo.clearSession;
 export const clearSessionIfNewer=repo.clearSessionIfNewer;
+export const acceptPrivacyConsentSession=repo.acceptPrivacyConsentSession;
+export const updatePrivacyConsent=repo.updatePrivacyConsent;
+export const createProfile=repo.createProfile;
 
 export function normalizePhone(value){
   let phone=String(value??'').trim().replace(/[\s()-]/g,'');

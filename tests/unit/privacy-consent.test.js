@@ -19,7 +19,9 @@ test('registration and profile middleware contain no mandatory privacy-notice ga
  assert.doesNotMatch(handler,/privacyNotice|privacyConsent|PRIVACY_NOTICE|\bpa:/);
  assert.doesNotMatch(gate,/privacyNotice|privacyConsent|PRIVACY_NOTICE|\bpa:/);
  assert.doesNotMatch(keyboard,/privacyNoticeKeyboard|خواندم و می‌پذیرم/);
- assert.doesNotMatch(service,/acceptPrivacyConsent|updatePrivacyConsent/);
+ assert.match(service,/export const acceptPrivacyConsentSession=repo\.acceptPrivacyConsentSession/);
+ assert.match(service,/export const updatePrivacyConsent=repo\.updatePrivacyConsent/);
+ assert.doesNotMatch(handler,/acceptPrivacyConsent|updatePrivacyConsent|privacyNoticeKeyboard/);
 });
 test('registration retains verified phone sharing, cancellation, and replay protection',()=>{
  const handler=readFileSync(new URL('../../src/bot/handlers/registration.handler.js',import.meta.url),'utf8');
