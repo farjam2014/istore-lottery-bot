@@ -1,12 +1,13 @@
 import {pool} from '../../database/pool.js';
 import {issueCampaignCodes,normalizeRequestedCodeCount} from '../codes/code-issuance.service.js';
+import {assertCampaignChannelMembership} from '../campaigns/campaign-membership.service.js';
 
 async function getIssuedCodeCount(connection,campaignId){
   const [[row]]=await connection.execute("SELECT COUNT(*) AS total FROM campaign_codes WHERE campaign_id=?",[campaignId]);
   return Number(row.total);
 }
 
-export async function joinFreeCampaign({telegramUserId,campaignId}){
+export async function joinFreeCampaign({telegramUserId,campaignId,telegram}){
   const c=await pool.getConnection();
   try{
     await c.beginTransaction();
@@ -18,6 +19,7 @@ export async function joinFreeCampaign({telegramUserId,campaignId}){
     if(Number(campaign.already_ended)===1)throw new Error('مهلت این کمپین تمام شده است.');
     const [[existing]]=await c.execute('SELECT id,status FROM campaign_entries WHERE campaign_id=? AND participant_id=? FOR UPDATE',[campaignId,profile.id]);
     if(campaign.participation_type!=='free')throw new Error('این کمپین پولی است؛ برای شرکت باید سفارش پرداختی ثبت شود.');
+    await assertCampaignChannelMembership({telegram,telegramUserId,executor:c});
     const target=normalizeRequestedCodeCount(campaign.codes_per_entry);
     if(existing){
       const [existingCodes]=await c.execute('SELECT code,status FROM campaign_codes WHERE campaign_entry_id=? ORDER BY id',[existing.id]);
