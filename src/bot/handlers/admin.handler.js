@@ -236,8 +236,21 @@ async function showBotSettingsMenu(ctx){
   const s=await getBotSettings();
   return respond(ctx,'⚙️ تنظیمات ربات\n\nمتن فعلی دکمه «کمپین‌ها»: '+s.campaignsMenuButtonText,Markup.inlineKeyboard([
     [Markup.button.callback('✏️ ویرایش متن دکمه «کمپین‌ها»','admin:bot-settings:campaigns-button')],
+    [Markup.button.callback('📢 عضویت اجباری کانال','admin:bot-settings:membership')],
     [Markup.button.callback('🖼 مدیریت پوسترها','admin:bot-settings:posters')],
     [Markup.button.callback('↩️ بازگشت به مدیریت','admin:home')]
+  ]));
+}
+async function showCampaignMembershipSettings(ctx){
+  const s=await getBotSettings();
+  const status=s.campaignMembershipEnabled?'فعال':'غیرفعال';
+  const channel=s.campaignMembershipChannelId||'تنظیم نشده';
+  const url=s.campaignMembershipChannelUrl||'تنظیم نشده';
+  return respond(ctx,'📢 عضویت اجباری کانال\n\nوضعیت: '+status+'\nشناسه کانال: '+channel+'\nلینک عضویت: '+url+'\n\nبرای بررسی عضویت، ربات باید در کانال دسترسی لازم داشته باشد. تا زمانی که شناسه و لینک معتبر ثبت نشده‌اند، امکان فعال‌سازی وجود ندارد.',Markup.inlineKeyboard([
+    [Markup.button.callback('✏️ تنظیم شناسه کانال','admin:bot-settings:membership-channel-id')],
+    [Markup.button.callback('🔗 تنظیم لینک عضویت','admin:bot-settings:membership-channel-url')],
+    [Markup.button.callback(s.campaignMembershipEnabled?'🔴 غیرفعال‌سازی':'🟢 فعال‌سازی','admin:bot-settings:membership-toggle')],
+    [Markup.button.callback('↩️ بازگشت به تنظیمات ربات','admin:bot-settings')]
   ]));
 }
 async function showBotPosterSlots(ctx){
@@ -298,6 +311,10 @@ export function registerAdminHandlers(bot){
   bot.command('admin',async ctx=>{if(!await isAdmin(ctx))return respond(ctx,'دسترسی غیرمجاز.');const admin=await getAdminRole(ctx.from.id);return respond(ctx,'پنل مدیریت ربات',menu(admin?.role));});
 
   bot.action('admin:bot-settings',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return showBotSettingsMenu(ctx);});
+  bot.action('admin:bot-settings:membership',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return showCampaignMembershipSettings(ctx);});
+  bot.action('admin:bot-settings:membership-channel-id',async ctx=>beginBotSettingsInput(ctx,BOT_SETTING_KEYS.campaignMembershipChannelId,'text','شناسه کانال را ارسال کنید؛ مانند -1001234567890 یا @channel.'));
+  bot.action('admin:bot-settings:membership-channel-url',async ctx=>beginBotSettingsInput(ctx,BOT_SETTING_KEYS.campaignMembershipChannelUrl,'text','لینک عمومی یا دعوت کانال را ارسال کنید؛ مانند https://t.me/channel.'));
+  bot.action('admin:bot-settings:membership-toggle',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);const settings=await getBotSettings();const next=!settings.campaignMembershipEnabled;if(next&&(!settings.campaignMembershipChannelId||!settings.campaignMembershipChannelUrl))return ctx.answerCbQuery('ابتدا شناسه و لینک کانال را ثبت کنید.',{show_alert:true});await saveBotSettingFromAdmin(ctx,BOT_SETTING_KEYS.campaignMembershipEnabled,next?'1':'0');await ctx.answerCbQuery(next?'عضویت اجباری فعال شد.':'عضویت اجباری غیرفعال شد.');return showCampaignMembershipSettings(ctx);});
   bot.action('admin:bot-settings:campaigns-button',async ctx=>beginBotSettingsInput(ctx,BOT_SETTING_KEYS.campaignsMenuButtonText,'text','متن جدید دکمه «کمپین‌ها» را ارسال کنید. حداکثر ۶۴ نویسه. برای بازگرداندن متن پیش‌فرض «🎁 کمپین‌ها»، علامت - را بفرستید.'));
   bot.action('admin:bot-settings:posters',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return showBotPosterSlots(ctx);});
   bot.action(/^admin:bot-settings:poster:(start|home|campaigns)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return showBotPosterSlot(ctx,ctx.match[1]);});
