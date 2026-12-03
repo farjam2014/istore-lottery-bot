@@ -39,7 +39,7 @@ After all migrations and integrity checks pass, configure and verify encrypted s
 
 ## 3. Migration order and behavior
 
-The migration runner sorts SQL files lexicographically by filename. The current source contains 30 migrations, applied in this order:
+The migration runner sorts SQL files lexicographically by filename. The current source contains 33 migrations, applied in this order:
 
 1. `20261114_001_payment_expiry_reference.sql` — removes the one-order-per-entry restriction, adds unique payment references, expiry metadata, and outbox delivery metadata.
 2. `20261114_002_campaign_details.sql` — adds campaign poster, prize, draw, terms, and payment-method fields and expands the campaign wizard.
@@ -71,6 +71,9 @@ The migration runner sorts SQL files lexicographically by filename. The current 
 28. `20261125_004_admin_audit_append_only.sql` — installs database-level BEFORE UPDATE and BEFORE DELETE triggers so the runtime database account cannot alter or erase admin audit evidence.
 29. `20261130_001_bot_settings.sql` — creates persistent settings for the three public bot posters and two configurable button labels, plus isolated replay-aware admin input sessions.
 30. `20261202_001_payment_card_posters.sql` — adds optional poster file IDs to bank cards and snapshots the selected poster onto new payment orders.
+31. `20261203_001_admin_engagement_tools.sql` — creates custom user-menu buttons and durable broadcast jobs/recipient delivery records.
+32. `20261203_002_custom_button_admin_sessions.sql` — creates replay-aware admin sessions for custom-button create/edit flows.
+33. `20261203_003_broadcast_admin_sessions.sql` — creates replay-aware admin sessions for broadcast source-message capture.
 
 Important migration properties:
 

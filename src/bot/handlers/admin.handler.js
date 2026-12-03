@@ -101,6 +101,7 @@ const menu=role=>{
   if(role==='super_admin')buttons.push(Markup.button.callback('📝 اصلاح پروفایل','admin:profile-requests'));
   if(role==='super_admin')buttons.push(Markup.button.callback('🩺 سلامت سامانه','admin:system'));
   if(role==='super_admin')buttons.push(Markup.button.callback('⚙️ تنظیمات ربات','admin:bot-settings'));
+  if(role==='super_admin')buttons.push(Markup.button.callback('📣 مرکز پیام','admin:message-center'));
   const rows=[];
   for(let i=0;i<buttons.length;i+=2)rows.push(buttons.slice(i,i+2));
   return Markup.inlineKeyboard(rows);
@@ -200,6 +201,7 @@ async function showCampaignDetail(ctx,id){
   actions.push([Markup.button.callback('📄 کپی به‌عنوان پیش‌نویس','admin:campaign:copy:'+c.id)]);
   actions.push([Markup.button.callback('🔎 جست‌وجوی کدهای کمپین','admin:campaign:codes:search:'+c.id)]);
   if(canExportParticipantData)actions.push([Markup.button.callback('📥 خروجی CSV کدها','admin:campaign:codes:export:'+c.id)]);
+  if(canExportParticipantData)actions.push([Markup.button.callback('📄 اسامی و کدهای دوره (PDF)','admin:campaign:participants:pdf:'+c.id)]);
   if(canDraw&&c.status==='closed'&&c.prepared_draw_id&&!c.commitment_published_at)actions.push([Markup.button.callback('🔗 ثبت انتشار Commitment','admin:campaign:draw:publish:'+c.prepared_draw_id)]);
   else if(canDraw&&c.status==='closed'&&c.prepared_draw_id&&c.commitment_published_at)actions.push([Markup.button.callback('▶️ اجرای قرعه‌کشی آماده‌شده','admin:campaign:draw:complete:'+c.prepared_draw_id)]);
   else if(canDraw&&c.status==='closed')actions.push([Markup.button.callback('🎲 آماده‌سازی قرعه‌کشی','admin:campaign:draw:prepare:'+c.id)]);
@@ -236,8 +238,22 @@ async function showBotSettingsMenu(ctx){
   const s=await getBotSettings();
   return respond(ctx,'⚙️ تنظیمات ربات\n\nمتن فعلی دکمه «کمپین‌ها»: '+s.campaignsMenuButtonText,Markup.inlineKeyboard([
     [Markup.button.callback('✏️ ویرایش متن دکمه «کمپین‌ها»','admin:bot-settings:campaigns-button')],
+    [Markup.button.callback('🔘 کلیدهای سفارشی منوی کاربران','admin:custom-buttons')],
+    [Markup.button.callback('📢 عضویت اجباری کانال','admin:bot-settings:membership')],
     [Markup.button.callback('🖼 مدیریت پوسترها','admin:bot-settings:posters')],
     [Markup.button.callback('↩️ بازگشت به مدیریت','admin:home')]
+  ]));
+}
+async function showCampaignMembershipSettings(ctx){
+  const s=await getBotSettings();
+  const status=s.campaignMembershipEnabled?'فعال':'غیرفعال';
+  const channel=s.campaignMembershipChannelId||'تنظیم نشده';
+  const url=s.campaignMembershipChannelUrl||'تنظیم نشده';
+  return respond(ctx,'📢 عضویت اجباری کانال\n\nوضعیت: '+status+'\nشناسه کانال: '+channel+'\nلینک عضویت: '+url+'\n\nبرای بررسی عضویت، ربات باید در کانال دسترسی لازم داشته باشد. تا زمانی که شناسه و لینک معتبر ثبت نشده‌اند، امکان فعال‌سازی وجود ندارد.',Markup.inlineKeyboard([
+    [Markup.button.callback('✏️ تنظیم شناسه کانال','admin:bot-settings:membership-channel-id')],
+    [Markup.button.callback('🔗 تنظیم لینک عضویت','admin:bot-settings:membership-channel-url')],
+    [Markup.button.callback(s.campaignMembershipEnabled?'🔴 غیرفعال‌سازی':'🟢 فعال‌سازی','admin:bot-settings:membership-toggle')],
+    [Markup.button.callback('↩️ بازگشت به تنظیمات ربات','admin:bot-settings')]
   ]));
 }
 async function showBotPosterSlots(ctx){
@@ -298,6 +314,10 @@ export function registerAdminHandlers(bot){
   bot.command('admin',async ctx=>{if(!await isAdmin(ctx))return respond(ctx,'دسترسی غیرمجاز.');const admin=await getAdminRole(ctx.from.id);return respond(ctx,'پنل مدیریت ربات',menu(admin?.role));});
 
   bot.action('admin:bot-settings',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return showBotSettingsMenu(ctx);});
+  bot.action('admin:bot-settings:membership',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return showCampaignMembershipSettings(ctx);});
+  bot.action('admin:bot-settings:membership-channel-id',async ctx=>beginBotSettingsInput(ctx,BOT_SETTING_KEYS.campaignMembershipChannelId,'text','شناسه کانال را ارسال کنید؛ مانند -1001234567890 یا @channel.'));
+  bot.action('admin:bot-settings:membership-channel-url',async ctx=>beginBotSettingsInput(ctx,BOT_SETTING_KEYS.campaignMembershipChannelUrl,'text','لینک عمومی یا دعوت کانال را ارسال کنید؛ مانند https://t.me/channel.'));
+  bot.action('admin:bot-settings:membership-toggle',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);const settings=await getBotSettings();const next=!settings.campaignMembershipEnabled;if(next&&(!settings.campaignMembershipChannelId||!settings.campaignMembershipChannelUrl))return ctx.answerCbQuery('ابتدا شناسه و لینک کانال را ثبت کنید.',{show_alert:true});if(next){try{const me=await ctx.telegram.getMe();const botMember=await ctx.telegram.getChatMember(settings.campaignMembershipChannelId,me.id);if(!['administrator','creator'].includes(botMember?.status))return ctx.answerCbQuery('ربات باید در کانال مدیر باشد تا بتواند عضویت کاربران را بررسی کند.',{show_alert:true});}catch{return ctx.answerCbQuery('دسترسی ربات به کانال تأیید نشد. شناسه کانال و دسترسی مدیریتی ربات را بررسی کنید.',{show_alert:true});}}await saveBotSettingFromAdmin(ctx,BOT_SETTING_KEYS.campaignMembershipEnabled,next?'1':'0');await ctx.answerCbQuery(next?'عضویت اجباری فعال شد.':'عضویت اجباری غیرفعال شد.');return showCampaignMembershipSettings(ctx);});
   bot.action('admin:bot-settings:campaigns-button',async ctx=>beginBotSettingsInput(ctx,BOT_SETTING_KEYS.campaignsMenuButtonText,'text','متن جدید دکمه «کمپین‌ها» را ارسال کنید. حداکثر ۶۴ نویسه. برای بازگرداندن متن پیش‌فرض «🎁 کمپین‌ها»، علامت - را بفرستید.'));
   bot.action('admin:bot-settings:posters',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return showBotPosterSlots(ctx);});
   bot.action(/^admin:bot-settings:poster:(start|home|campaigns)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return showBotPosterSlot(ctx,ctx.match[1]);});

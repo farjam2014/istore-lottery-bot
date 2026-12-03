@@ -5,6 +5,8 @@ import {config} from '../../config/env.js';
 import {Markup} from 'telegraf';
 import {listOpenCampaigns,getCampaignById,listParticipantCodes} from '../../modules/campaigns/campaign.service.js';
 import {joinFreeCampaign} from '../../modules/entries/entry.service.js';
+import {CampaignMembershipRequiredError,CampaignMembershipUnavailableError} from '../../modules/campaigns/campaign-membership.service.js';
+import {getBotMenuButton} from '../../modules/bot-menu-buttons/bot-menu-buttons.service.js';
 
 import {getBotSettings} from '../../modules/bot-settings/bot-settings.service.js';
 import {screenWithPoster,screenWithoutPoster} from '../helpers/poster-screen.js';
@@ -133,6 +135,7 @@ async function showUserCampaignCodes(ctx,campaignId){
 }
 
 export function registerUserHandlers(bot){
+  bot.action(/^user:custom:(\d+)$/,async ctx=>{await ctx.answerCbQuery();const button=await getBotMenuButton(Number(ctx.match[1]),{activeOnly:true});if(!button)return screenReply(ctx,'این گزینه دیگر فعال نیست.',Markup.inlineKeyboard([[Markup.button.callback('🏠 منوی اصلی','user:home')]]));return screenReply(ctx,button.response_text,Markup.inlineKeyboard([[Markup.button.callback('🏠 منوی اصلی','user:home')]]));});
   bot.action('user:home',async ctx=>{await ctx.answerCbQuery();return showUserMenu(ctx,'منوی اصلی حساب کاربری:',{screenReply});});
   bot.action('user:campaigns',async ctx=>{await ctx.answerCbQuery();return showCampaignPage(ctx,0);});
   bot.action(/^user:campaigns:page:(\d+)$/,async ctx=>{await ctx.answerCbQuery();return showCampaignPage(ctx,Number(ctx.match[1]));});
@@ -170,10 +173,10 @@ export function registerUserHandlers(bot){
   bot.action(/^campaign:join:(\d+)$/,async ctx=>{
     await ctx.answerCbQuery();
     try{
-      const result=await joinFreeCampaign({telegramUserId:ctx.from.id,campaignId:Number(ctx.match[1])});
+      const result=await joinFreeCampaign({telegramUserId:ctx.from.id,campaignId:Number(ctx.match[1]),telegram:ctx.telegram});
       const heading=result.alreadyJoined?'شما قبلاً در این کمپین ثبت‌نام شده‌اید.':'ثبت‌نام شما با موفقیت انجام شد.';
       return screenReply(ctx,`${heading}\n\nکدهای اختصاصی شما:\n${result.codes.join('\n')}`,Markup.inlineKeyboard([[Markup.button.callback('🎟 کدهای من','user:codes')],[Markup.button.callback('📚 سوابق شرکت','user:history')],[Markup.button.callback('🎁 کمپین‌های دیگر','user:campaigns')],[Markup.button.callback('🏠 منوی اصلی','user:home')]]));
-    }catch(error){return screenReply(ctx,error.message||'ثبت‌نام در کمپین انجام نشد.',Markup.inlineKeyboard([[Markup.button.callback('🔙 بازگشت به کمپین','campaign:view:'+Number(ctx.match[1]))],[Markup.button.callback('🎁 کمپین‌ها','user:campaigns')],[Markup.button.callback('💬 پشتیبانی','user:support')],[Markup.button.callback('🏠 منوی اصلی','user:home')]]));}
+    }catch(error){const campaignId=Number(ctx.match[1]);if(error instanceof CampaignMembershipRequiredError)return screenReply(ctx,'برای شرکت در این کمپین ابتدا عضو کانال رسمی شوید و سپس عضویت خود را بررسی کنید.',Markup.inlineKeyboard([[Markup.button.url('📢 عضویت در کانال',error.channelUrl)],[Markup.button.callback('🔄 بررسی عضویت مجدد','campaign:join:'+campaignId)],[Markup.button.callback('🔙 بازگشت به کمپین','campaign:view:'+campaignId)]]));if(error instanceof CampaignMembershipUnavailableError)return screenReply(ctx,error.message,Markup.inlineKeyboard([[Markup.button.callback('🔄 تلاش دوباره','campaign:join:'+campaignId)],[Markup.button.callback('🔙 بازگشت به کمپین','campaign:view:'+campaignId)]]));return screenReply(ctx,error.message||'ثبت‌نام در کمپین انجام نشد.',Markup.inlineKeyboard([[Markup.button.callback('🔙 بازگشت به کمپین','campaign:view:'+campaignId)],[Markup.button.callback('🎁 کمپین‌ها','user:campaigns')],[Markup.button.callback('💬 پشتیبانی','user:support')],[Markup.button.callback('🏠 منوی اصلی','user:home')]]));}
   });
   bot.action(/^user:history:codes:(\d+)$/,async ctx=>{await ctx.answerCbQuery();const entryId=Number(ctx.match[1]);const [rows]=await pool.execute("SELECT cc.code,c.title FROM campaign_codes cc JOIN campaign_entries e ON e.id=cc.campaign_entry_id JOIN campaigns c ON c.id=e.campaign_id JOIN participants p ON p.id=e.participant_id WHERE e.id=? AND p.telegram_user_id=? AND e.status='eligible' AND cc.status='active' ORDER BY cc.id",[entryId,String(ctx.from.id)]);if(!rows.length)return screenReply(ctx,'برای این شرکت کدی صادر نشده است.',Markup.inlineKeyboard([[Markup.button.callback('🔙 سوابق شرکت','user:history')],[Markup.button.callback('🏠 منوی اصلی','user:home')]]));return screenReply(ctx,'کدهای کمپین «'+rows[0].title+'»:\n'+rows.map(x=>x.code).join('\n'),Markup.inlineKeyboard([[Markup.button.callback('بازگشت به سوابق','user:history')]]));});
   bot.action(/^user:history:detail:(\d+)$/,async ctx=>{await ctx.answerCbQuery();return showUserHistoryDetail(ctx,Number(ctx.match[1]));});

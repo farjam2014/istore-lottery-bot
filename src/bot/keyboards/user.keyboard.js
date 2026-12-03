@@ -1,8 +1,9 @@
 import {Markup} from 'telegraf';
 export const registrationKeyboard=()=>Markup.inlineKeyboard([[Markup.button.callback('ثبت‌نام','registration:start')]]);
 export const registrationStartKeyboard=()=>Markup.keyboard([['ثبت‌نام']]).resize().oneTime();
-export const userMenuKeyboard=(campaignsButtonText='🎁 کمپین‌ها')=>Markup.inlineKeyboard([
+export const userMenuKeyboard=(campaignsButtonText='🎁 کمپین‌ها',customButtons=[])=>Markup.inlineKeyboard([
  [Markup.button.callback(campaignsButtonText,'user:campaigns')],
+ ...customButtons.map(button=>[Markup.button.callback(button.title,'user:custom:'+button.id)]),
  [Markup.button.callback('🎟 کدهای من','user:codes'),Markup.button.callback('🧾 سفارش‌ها','user:orders')],
  [Markup.button.callback('📚 سوابق شرکت من','user:history'),Markup.button.callback('👤 حساب کاربری','user:account')],
  [Markup.button.callback('💬 پشتیبانی','user:support')]
