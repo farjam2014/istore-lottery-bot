@@ -1,0 +1,117 @@
+import {randomUUID} from 'node:crypto';
+import {pool} from '../../database/pool.js';
+
+function actor(value){const id=String(value??'');if(!/^\d{5,20}$/.test(id))throw new TypeError('شناسه مدیر معتبر نیست.');return id;}
+function modeValue(mode){if(!['forward','copy'].includes(mode))throw new TypeError('نوع ارسال معتبر نیست.');return mode;}
+async function audit(executor,adminId,action,jobId,details={}){await executor.execute('INSERT INTO admin_audit_log(admin_telegram_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?)',[adminId,action,'broadcast_job',jobId,JSON.stringify(details)]);}
+
+export async function createBroadcastDraft({adminTelegramId,mode,sourceChatId,sourceMessageId}={}){
+  const adminId=actor(adminTelegramId),normalizedMode=modeValue(mode),chat=String(sourceChatId??''),message=Number(sourceMessageId);
+  if(!/^-?\d{1,20}$/.test(chat)||!Number.isSafeInteger(message)||message<1)throw new TypeError('پیام منبع معتبر نیست.');
+  const [result]=await pool.execute("INSERT INTO broadcast_jobs(created_by,mode,source_chat_id,source_message_id,status,target_scope) VALUES(?,?,?,?,'draft','registered')",[adminId,normalizedMode,chat,message]);
+  await audit(pool,adminId,'broadcast.draft_created',result.insertId,{mode:normalizedMode});
+  return Number(result.insertId);
+}
+
+export async function confirmBroadcastJob({jobId,adminTelegramId}={}){
+  const id=Number(jobId),adminId=actor(adminTelegramId);
+  if(!Number.isSafeInteger(id)||id<1)throw new TypeError('شناسه ارسال معتبر نیست.');
+  const c=await pool.getConnection();
+  try{
+    await c.beginTransaction();
+    const [[job]]=await c.execute("SELECT id,status,created_by FROM broadcast_jobs WHERE id=? FOR UPDATE",[id]);
+    if(!job||job.status!=='draft'||String(job.created_by)!==adminId)throw new Error('ارسال پیش‌نویس پیدا نشد یا دیگر قابل تأیید نیست.');
+    await c.execute("INSERT IGNORE INTO broadcast_recipients(job_id,chat_id) SELECT ?,telegram_user_id FROM participants WHERE status='active'",[id]);
+    const [[count]]=await c.execute('SELECT COUNT(*) AS total FROM broadcast_recipients WHERE job_id=?',[id]);
+    await c.execute("UPDATE broadcast_jobs SET status='queued',total_recipients=? WHERE id=? AND status='draft'",[Number(count.total),id]);
+    await audit(c,adminId,'broadcast.confirmed',id,{recipientCount:Number(count.total)});
+    await c.commit();return {jobId:id,totalRecipients:Number(count.total)};
+  }catch(error){try{await c.rollback();}catch{}throw error;}finally{c.release();}
+}
+
+export async function getBroadcastJob(jobId,executor=pool){
+  const [[row]]=await executor.execute('SELECT id,created_by,mode,status,total_recipients,sent_count,failed_count,uncertain_count,created_at,started_at,completed_at FROM broadcast_jobs WHERE id=?',[jobId]);
+  return row??null;
+}
+export async function listBroadcastJobs({limit=10,executor=pool}={}){
+  const bounded=Math.max(1,Math.min(30,Number(limit)||10));
+  const [rows]=await executor.execute('SELECT id,mode,status,total_recipients,sent_count,failed_count,uncertain_count,created_at,completed_at FROM broadcast_jobs ORDER BY id DESC LIMIT ?',[bounded]);
+  return rows;
+}
+export async function setBroadcastJobState({jobId,action,adminTelegramId}={}){
+  const id=Number(jobId),adminId=actor(adminTelegramId);
+  if(!Number.isSafeInteger(id)||id<1||!['pause','resume','cancel'].includes(action))throw new TypeError('عملیات ارسال معتبر نیست.');
+  const c=await pool.getConnection();
+  try{
+    await c.beginTransaction();
+    const [[job]]=await c.execute('SELECT id,status FROM broadcast_jobs WHERE id=? FOR UPDATE',[id]);
+    if(!job)throw new Error('ارسال موردنظر پیدا نشد.');
+    if(action==='pause'){
+      if(!['queued','running'].includes(job.status))throw new Error('این ارسال قابل توقف موقت نیست.');
+      await c.execute("UPDATE broadcast_jobs SET status='paused' WHERE id=?",[id]);
+    }else if(action==='resume'){
+      if(job.status!=='paused')throw new Error('فقط ارسال متوقف‌شده قابل ادامه است.');
+      await c.execute("UPDATE broadcast_jobs SET status='queued' WHERE id=?",[id]);
+    }else{
+      if(['completed','cancelled','failed'].includes(job.status))throw new Error('این ارسال قبلاً پایان یافته است.');
+      await c.execute("UPDATE broadcast_jobs SET status='cancelled' WHERE id=?",[id]);
+      await c.execute("UPDATE broadcast_recipients SET status='failed',error_code='cancelled_by_admin',locked_at=NULL,lease_token=NULL WHERE job_id=? AND status='pending'",[id]);
+    }
+    await audit(c,adminId,'broadcast.'+action,id);
+    await c.commit();return getBroadcastJob(id);
+  }catch(error){try{await c.rollback();}catch{}throw error;}finally{c.release();}
+}
+
+async function refreshJobCounters(executor,jobId){
+  await executor.execute(
+    "UPDATE broadcast_jobs b SET sent_count=(SELECT COUNT(*) FROM broadcast_recipients r WHERE r.job_id=b.id AND r.status='sent'),failed_count=(SELECT COUNT(*) FROM broadcast_recipients r WHERE r.job_id=b.id AND r.status='failed'),uncertain_count=(SELECT COUNT(*) FROM broadcast_recipients r WHERE r.job_id=b.id AND r.status='uncertain') WHERE b.id=?",
+    [jobId]
+  );
+  await executor.execute(
+    "UPDATE broadcast_jobs b SET status='completed',completed_at=UTC_TIMESTAMP() WHERE b.id=? AND b.status IN ('queued','running') AND NOT EXISTS (SELECT 1 FROM broadcast_recipients r WHERE r.job_id=b.id AND r.status IN ('pending','sending'))",
+    [jobId]
+  );
+}
+
+export async function processBroadcastQueue(telegram,{limit=15}={}){
+  const bounded=Math.max(1,Math.min(30,Number(limit)||15));
+  const stats={claimed:0,sent:0,failed:0,retried:0,uncertain:0};
+  // A crashed worker may have sent a message before losing its lease. Never retry it blindly.
+  await pool.execute("UPDATE broadcast_recipients SET status='uncertain',error_code='delivery_unknown_lease_expired',locked_at=NULL,lease_token=NULL WHERE status='sending' AND locked_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 3 MINUTE)");
+  const [affectedJobs]=await pool.execute("SELECT DISTINCT job_id FROM broadcast_recipients WHERE status='uncertain' AND error_code='delivery_unknown_lease_expired' LIMIT 50");
+  for(const row of affectedJobs)await refreshJobCounters(pool,row.job_id);
+  for(let index=0;index<bounded;index++){
+    const c=await pool.getConnection();let job;
+    try{
+      await c.beginTransaction();
+      const [[row]]=await c.execute(
+        "SELECT r.id recipient_id,r.job_id,r.chat_id,b.mode,b.source_chat_id,b.source_message_id FROM broadcast_recipients r JOIN broadcast_jobs b ON b.id=r.job_id WHERE r.status='pending' AND r.available_at<=UTC_TIMESTAMP() AND b.status IN ('queued','running') ORDER BY r.id LIMIT 1 FOR UPDATE SKIP LOCKED"
+      );
+      if(!row){await c.commit();break;}
+      const lease=randomUUID();
+      const [claimed]=await c.execute("UPDATE broadcast_recipients SET status='sending',attempts=attempts+1,locked_at=UTC_TIMESTAMP(),lease_token=? WHERE id=? AND status='pending'",[lease,row.recipient_id]);
+      if(!claimed.affectedRows){await c.rollback();continue;}
+      await c.execute("UPDATE broadcast_jobs SET status='running',started_at=COALESCE(started_at,UTC_TIMESTAMP()) WHERE id=? AND status='queued'",[row.job_id]);
+      await c.commit();
+      job={...row,lease};
+    }catch(error){try{await c.rollback();}catch{}throw error;}finally{c.release();}
+    if(!job)continue;
+    stats.claimed++;
+    try{
+      if(job.mode==='forward')await telegram.forwardMessage(String(job.chat_id),String(job.source_chat_id),Number(job.source_message_id));
+      else await telegram.copyMessage(String(job.chat_id),String(job.source_chat_id),Number(job.source_message_id));
+      const [updated]=await pool.execute("UPDATE broadcast_recipients SET status='sent',sent_at=UTC_TIMESTAMP(),locked_at=NULL,lease_token=NULL,error_code=NULL WHERE id=? AND status='sending' AND lease_token=?",[job.recipient_id,job.lease]);
+      if(updated.affectedRows)stats.sent++;else stats.uncertain++;
+    }catch(error){
+      const code=Number(error?.response?.error_code||error?.response?.errorCode||0);
+      const retryAfter=Number(error?.response?.parameters?.retry_after||error?.parameters?.retry_after||0);
+      let status='uncertain',errorCode='delivery_outcome_unknown',availableAt=null;
+      if(code===429&&retryAfter>0){status='pending';errorCode='telegram_rate_limited';availableAt=new Date(Date.now()+retryAfter*1000);stats.retried++;}
+      else if(code===400||code===403){status='failed';errorCode=code===403?'recipient_unreachable':'telegram_bad_request';stats.failed++;}
+      else stats.uncertain++;
+      await pool.execute('UPDATE broadcast_recipients SET status=?,error_code=?,available_at=COALESCE(?,available_at),locked_at=NULL,lease_token=NULL WHERE id=? AND status=\'sending\' AND lease_token=?',[status,errorCode,availableAt,job.recipient_id,job.lease]);
+    }
+    await refreshJobCounters(pool,job.job_id);
+  }
+  return stats;
+}
