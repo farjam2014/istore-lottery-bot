@@ -5,6 +5,8 @@ import {maskCampaignPhone,formatCampaignSequence} from '../../src/modules/campai
 test('campaign PDF masks exactly the three central phone digits',()=>{
   assert.equal(maskCampaignPhone('09126906908'),'۰۹۱۲***۶۹۰۸');
   assert.equal(maskCampaignPhone('+989126906908'),'+۹۸۹۱۲***۶۹۰۸');
+  assert.equal(maskCampaignPhone('123456'),'******');
+  assert.equal(maskCampaignPhone('12345'),'*****');
 });
 
 test('campaign PDF displays only the sequential campaign code in Persian digits',()=>{
