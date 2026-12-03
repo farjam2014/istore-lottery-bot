@@ -1,0 +1,90 @@
+import {createRequire} from 'node:module';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {pool} from '../../database/pool.js';
+
+const require=createRequire(import.meta.url);
+const pdfmake=require('pdfmake-rtl');
+const cairoFonts=require('pdfmake-rtl/fonts/Cairo');
+pdfmake.addFonts(cairoFonts);
+
+export function maskCampaignPhone(value){
+  const raw=String(value??'').trim();
+  const digits=raw.replace(/\D/g,'');
+  if(digits.length<=6)return digits;
+  const start=Math.floor((digits.length-3)/2);
+  return (raw.startsWith('+')?'+':'')+digits.slice(0,start)+'***'+digits.slice(start+3);
+}
+export function formatCampaignSequence(value){
+  const sequence=Number(value);
+  if(!Number.isSafeInteger(sequence)||sequence<1)throw new TypeError('شماره ترتیبی کد معتبر نیست.');
+  return sequence.toLocaleString('fa-IR',{useGrouping:false});
+}
+export async function getCampaignParticipantDirectory(campaignId,{executor=pool}={}){
+  const id=Number(campaignId);
+  if(!Number.isSafeInteger(id)||id<1)throw new TypeError('شناسه کمپین معتبر نیست.');
+  const [[campaign]]=await executor.execute('SELECT id,title FROM campaigns WHERE id=?',[id]);
+  if(!campaign)throw new Error('کمپین پیدا نشد.');
+  const [rows]=await executor.execute(
+    "SELECT cc.sequence_number,p.phone,p.full_name FROM campaign_codes cc JOIN campaign_entries e ON e.id=cc.campaign_entry_id AND e.campaign_id=cc.campaign_id JOIN participants p ON p.id=e.participant_id WHERE cc.campaign_id=? AND cc.status='active' AND e.status='eligible' ORDER BY cc.sequence_number ASC,cc.id ASC",
+    [id]
+  );
+  return {campaign,rows};
+}
+export async function buildCampaignParticipantsPdf({campaignId,executor=pool}={}){
+  const {campaign,rows}=await getCampaignParticipantDirectory(campaignId,{executor});
+  if(rows.length>50000)throw new RangeError('تعداد کدها برای ساخت یک فایل PDF بیش از حد مجاز است؛ با پشتیبانی تماس بگیرید.');
+  const body=[
+    [
+      {text:'نام و نام خانوادگی',bold:true,color:'#FFFFFF',alignment:'right'},
+      {text:'شماره تلفن',bold:true,color:'#FFFFFF',alignment:'center'},
+      {text:'کد قرعه‌کشی',bold:true,color:'#FFFFFF',alignment:'center'}
+    ],
+    ...rows.map(row=>[
+      {text:String(row.full_name||''),alignment:'right'},
+      {text:maskCampaignPhone(row.phone),alignment:'center',fontSize:9},
+      {text:formatCampaignSequence(row.sequence_number),alignment:'center',fontSize:9}
+    ])
+  ];
+  const documentDefinition={
+    pageSize:'A4',
+    pageOrientation:'portrait',
+    pageMargins:[32,42,32,48],
+    rtl:true,
+    defaultStyle:{font:'Cairo',fontSize:10},
+    content:[
+      {text:String(campaign.title),fontSize:16,bold:true,alignment:'center',margin:[0,0,0,6]},
+      {text:'فهرست اسامی و کدهای قرعه‌کشی',fontSize:11,alignment:'center',color:'#475569',margin:[0,0,0,14]},
+      {text:'تعداد کدهای فعال: '+rows.length.toLocaleString('fa-IR'),fontSize:9,alignment:'right',margin:[0,0,0,8]},
+      {
+        table:{headerRows:1,keepWithHeaderRows:1,widths:['*',125,90],body},
+        layout:{
+          fillColor:rowIndex=>rowIndex===0?'#5147DF':rowIndex%2===0?'#EEF0FF':null,
+          hLineColor:()=> '#D9DDF8',
+          vLineColor:()=> '#D9DDF8',
+          hLineWidth:()=>0.6,
+          vLineWidth:()=>0.6,
+          paddingLeft:()=>7,
+          paddingRight:()=>7,
+          paddingTop:()=>6,
+          paddingBottom:()=>6
+        }
+      }
+    ],
+    footer:(currentPage,pageCount)=>({
+      text:[{text:'صفحه '},{text:String(currentPage)},{text:' از '},{text:String(pageCount)}],
+      alignment:'center',fontSize:8,color:'#64748B',margin:[0,14,0,0]
+    }),
+    info:{title:'اسامی و کدهای قرعه‌کشی '+campaign.title,subject:'فهرست مدیریتی شرکت‌کنندگان',creator:'UStore Telegram Bot'}
+  };
+  const pdf=pdfmake.createPdf(documentDefinition);
+  const directory=await mkdtemp(join(tmpdir(),'ustore-campaign-pdf-'));
+  const output=join(directory,'campaign-participants.pdf');
+  try{
+    await pdf.write(output);
+    return {buffer:await readFile(output),campaignTitle:campaign.title,rowCount:rows.length};
+  }finally{
+    await rm(directory,{recursive:true,force:true});
+  }
+}
