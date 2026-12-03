@@ -9,6 +9,7 @@ import {isOlderAdminWizardReplay,isExpiredAdminWizardSession,advanceAdminWizard}
 import {createOrGetOrder,getUserCampaignCodeAllowance,submitReceipt,isRetryablePaymentReceiptError,listUserOrders,countUserOrders,getUserOrder,listPendingReceipts,reviewReceipt,getPaymentSettings,updatePaymentSettings,recordPaymentCardDelivery} from '../../modules/payments/payment.service.js';
 import {formatTehranDateTime} from '../../shared/datetime.js';
 import {screenReply} from '../helpers/screen-reply.js';
+import {assertCampaignChannelMembership,CampaignMembershipRequiredError,CampaignMembershipUnavailableError} from '../../modules/campaigns/campaign-membership.service.js';
 const can=async(ctx,permission)=>hasPermission(ctx.from?.id,permission);
 const money=n=>Number(n||0).toLocaleString('fa-IR');
 const QUANTITY_PAGE_SIZE=10;
@@ -230,6 +231,12 @@ export function registerPaymentHandlers(bot){
   const [[campaign]]=await pool.execute("SELECT codes_per_entry,status,participation_type FROM campaigns WHERE id=?",[campaignId]);
   if(!campaign||campaign.status!=='open'||campaign.participation_type!=='paid'){
     return ctx.answerCbQuery('کمپین برای سفارش پولی در دسترس نیست.',{show_alert:true});
+  }
+  try{await assertCampaignChannelMembership({telegram:ctx.telegram,telegramUserId:ctx.from.id});}
+  catch(error){
+   if(error instanceof CampaignMembershipRequiredError){await ctx.answerCbQuery();return screenReply(ctx,'برای سفارش و شرکت در این کمپین ابتدا عضو کانال رسمی شوید.',Markup.inlineKeyboard([[Markup.button.url('📢 عضویت در کانال',error.channelUrl)],[Markup.button.callback('🔄 بررسی عضویت مجدد','payment:start:'+campaignId)],[Markup.button.callback('🏠 منوی اصلی','user:home')]]));}
+   if(error instanceof CampaignMembershipUnavailableError)return ctx.answerCbQuery(error.message,{show_alert:true});
+   throw error;
   }
   const allowance=await getUserCampaignCodeAllowance({telegramUserId:ctx.from.id,campaignId});
   if(allowance.remaining<1){
