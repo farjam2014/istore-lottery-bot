@@ -55,6 +55,7 @@ This change set is isolated from production. It must not alter production runtim
 - Implemented: persistent custom user-menu button CRUD, ordering, activation state, and same-message responses.
 - Implemented: durable broadcast/forward drafts, explicit confirmation, recipient snapshots, pause/resume/cancel, status reporting, and conservative uncertain-delivery handling. Forward mode preserves attribution; copy mode does not.
 - Implemented: admin-only Persian RTL participant PDF export, sequential-code-only display, middle-three phone masking, pagination, and audit logging. Existing CSV exports remain separate and unchanged.
-- Pending: latest-head CI, integration validation of all three migrations and broadcast delivery state transitions, and a complete review of the final diff. This PR must remain Draft until those checks pass.
+- Latest-head CI passed on `6e4029a591ce912378f108f24e5af6dd08130b81`, including `npm ci`, `npm audit --audit-level=high`, the full `npm test` suite with isolated MySQL integration fixtures, JavaScript syntax checks, and shell syntax checks.
+- Remaining before merge: real Telegram staging validation (channel membership permissions, forward/copy semantics, controlled broadcast, pause/resume/cancel, and blocked-recipient handling), plus final operational review. Keep this PR Draft until those checks pass.
 
 The PDF generator uses the Cairo font under SIL OFL 1.1; the font license is included at `licenses/Cairo-OFL.txt`.
