@@ -48,3 +48,11 @@ This change set is isolated from production. It must not alter production runtim
 - Broadcast/copy sends without source attribution.
 - Campaign participant PDF is accessible to administrators only.
 - Existing CSV exports must remain as-is.
+
+
+## Implementation progress (draft)
+- Implemented: fail-closed mandatory channel membership checks for free registration and paid receipt approval, plus super-admin channel configuration and bot-admin-access validation.
+- Implemented: persistent custom user-menu button CRUD, ordering, activation state, and same-message responses.
+- Implemented: durable broadcast/forward drafts, explicit confirmation, recipient snapshots, pause/resume/cancel, status reporting, and conservative uncertain-delivery handling. Forward mode preserves attribution; copy mode does not.
+- Implemented: admin-only Persian RTL participant PDF export, sequential-code-only display, middle-three phone masking, pagination, and audit logging. Existing CSV exports remain separate and unchanged.
+- Pending: latest-head CI, integration validation of all three migrations and broadcast delivery state transitions, and a complete review of the final diff. This PR must remain Draft until those checks pass.
