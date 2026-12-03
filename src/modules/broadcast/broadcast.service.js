@@ -23,7 +23,7 @@ export async function confirmBroadcastJob({jobId,adminTelegramId}={}){
     if(!job||job.status!=='draft'||String(job.created_by)!==adminId)throw new Error('ارسال پیش‌نویس پیدا نشد یا دیگر قابل تأیید نیست.');
     await c.execute("INSERT IGNORE INTO broadcast_recipients(job_id,chat_id) SELECT ?,telegram_user_id FROM participants WHERE status='active'",[id]);
     const [[count]]=await c.execute('SELECT COUNT(*) AS total FROM broadcast_recipients WHERE job_id=?',[id]);
-    await c.execute("UPDATE broadcast_jobs SET status='queued',total_recipients=? WHERE id=? AND status='draft'",[Number(count.total),id]);
+    await c.execute("UPDATE broadcast_jobs SET status=?,total_recipients=?,completed_at=IF(?=0,UTC_TIMESTAMP(),NULL) WHERE id=? AND status='draft'",[Number(count.total)===0?'completed':'queued',Number(count.total),Number(count.total),id]);
     await audit(c,adminId,'broadcast.confirmed',id,{recipientCount:Number(count.total)});
     await c.commit();return {jobId:id,totalRecipients:Number(count.total)};
   }catch(error){try{await c.rollback();}catch{}throw error;}finally{c.release();}
