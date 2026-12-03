@@ -50,7 +50,7 @@ export function registerBroadcastAdminHandlers(bot){
   bot.action(/^admin:message-center:(pause|resume|cancel):(\d+)$/,async ctx=>{if(!allowed(ctx))return denied(ctx);try{await setBroadcastJobState({jobId:Number(ctx.match[2]),action:ctx.match[1],adminTelegramId:ctx.from.id});await ctx.answerCbQuery('وضعیت ارسال به‌روزرسانی شد.');return showJob(ctx,Number(ctx.match[2]));}catch(error){return ctx.answerCbQuery(error.message||'تغییر وضعیت ناموفق بود.',{show_alert:true});}});
   bot.on('message',async(ctx,next)=>{
     if(!allowed(ctx))return next();
-    const [[session]]=await pool.execute('SELECT mode,last_update_id,updated_at FROM broadcast_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
+    const [[session]]=await pool.execute('SELECT mode,last_update_id,updated_at FROM broadcast_admin_sessions WHERE telegram_user_id=? AND updated_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)',[String(ctx.from.id)]);
     if(!session)return next();
     const updateId=Number(ctx.update?.update_id);
     if(!Number.isSafeInteger(updateId)||updateId<=Number(session.last_update_id))return respond(ctx,'این پیام قدیمی یا تکراری است. لطفاً پیام منبع را دوباره ارسال کنید.');
