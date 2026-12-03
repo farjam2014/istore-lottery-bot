@@ -35,16 +35,26 @@ export async function createBotMenuButton({title,responseText,adminTelegramId}={
 export async function updateBotMenuButton({id,title,responseText,adminTelegramId}={}){
   const buttonId=Number(id),value=normalizeButton({title,responseText}),actor=actorId(adminTelegramId);
   if(!Number.isSafeInteger(buttonId)||buttonId<1)throw new TypeError('شناسه کلید معتبر نیست.');
-  const [result]=await pool.execute('UPDATE bot_menu_buttons SET title=?,response_text=?,updated_by=? WHERE id=?',[value.title,value.responseText,actor,buttonId]);
-  if(!result.affectedRows)throw new Error('کلید موردنظر پیدا نشد.');
-  await audit(pool,actor,'bot_menu_button.updated',buttonId,{title:value.title});
+  const c=await pool.getConnection();
+  try{
+    await c.beginTransaction();
+    const [result]=await c.execute('UPDATE bot_menu_buttons SET title=?,response_text=?,updated_by=? WHERE id=?',[value.title,value.responseText,actor,buttonId]);
+    if(!result.affectedRows)throw new Error('کلید موردنظر پیدا نشد.');
+    await audit(c,actor,'bot_menu_button.updated',buttonId,{title:value.title});
+    await c.commit();
+  }catch(error){try{await c.rollback();}catch{}throw error;}finally{c.release();}
 }
 export async function setBotMenuButtonActive({id,active,adminTelegramId}={}){
   const buttonId=Number(id),actor=actorId(adminTelegramId);
   if(!Number.isSafeInteger(buttonId)||buttonId<1||typeof active!=='boolean')throw new TypeError('وضعیت کلید معتبر نیست.');
-  const [result]=await pool.execute('UPDATE bot_menu_buttons SET is_active=?,updated_by=? WHERE id=?',[active?1:0,actor,buttonId]);
-  if(!result.affectedRows)throw new Error('کلید موردنظر پیدا نشد.');
-  await audit(pool,actor,active?'bot_menu_button.activated':'bot_menu_button.deactivated',buttonId);
+  const c=await pool.getConnection();
+  try{
+    await c.beginTransaction();
+    const [result]=await c.execute('UPDATE bot_menu_buttons SET is_active=?,updated_by=? WHERE id=?',[active?1:0,actor,buttonId]);
+    if(!result.affectedRows)throw new Error('کلید موردنظر پیدا نشد.');
+    await audit(c,actor,active?'bot_menu_button.activated':'bot_menu_button.deactivated',buttonId);
+    await c.commit();
+  }catch(error){try{await c.rollback();}catch{}throw error;}finally{c.release();}
 }
 export async function deleteBotMenuButton({id,adminTelegramId}={}){
   const buttonId=Number(id),actor=actorId(adminTelegramId);
