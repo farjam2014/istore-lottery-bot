@@ -103,6 +103,35 @@ export async function assertPaidCodeQuantityBackfillSafe(connection){
   if(missingCodes)throw new Error('Approved legacy payment order '+missingCodes.id+' has no issued codes; reconcile it before paid code quantity migration.');
 }
 async function migrationStatementAlreadyApplied(connection,file,index){
+  if(file==='20261203_001_admin_engagement_tools.sql'){
+    if(index===0)return allSchemaChecks(connection,[
+      hasTable(connection,'bot_menu_buttons'),
+      hasColumn(connection,'bot_menu_buttons','title'),
+      hasColumn(connection,'bot_menu_buttons','response_text'),
+      hasColumn(connection,'bot_menu_buttons','is_active'),
+      hasColumn(connection,'bot_menu_buttons','display_order'),
+      hasIndex(connection,'bot_menu_buttons','idx_bot_menu_buttons_active_order')
+    ],'Incompatible or partial bot_menu_buttons schema. Inspect before migration recovery.');
+    if(index===1)return allSchemaChecks(connection,[
+      hasTable(connection,'broadcast_jobs'),
+      hasColumn(connection,'broadcast_jobs','mode'),
+      hasColumn(connection,'broadcast_jobs','source_chat_id'),
+      hasColumn(connection,'broadcast_jobs','source_message_id'),
+      hasColumn(connection,'broadcast_jobs','status'),
+      hasIndex(connection,'broadcast_jobs','idx_broadcast_jobs_status_created')
+    ],'Incompatible or partial broadcast_jobs schema. Inspect before migration recovery.');
+    if(index===2)return allSchemaChecks(connection,[
+      hasTable(connection,'broadcast_recipients'),
+      hasColumn(connection,'broadcast_recipients','job_id'),
+      hasColumn(connection,'broadcast_recipients','chat_id'),
+      hasColumn(connection,'broadcast_recipients','status'),
+      hasColumn(connection,'broadcast_recipients','lease_token'),
+      hasIndex(connection,'broadcast_recipients','uq_broadcast_recipient'),
+      hasIndex(connection,'broadcast_recipients','idx_broadcast_recipient_delivery'),
+      hasForeignKey(connection,'broadcast_recipients','fk_broadcast_recipient_job')
+    ],'Incompatible or partial broadcast_recipients schema. Inspect before migration recovery.');
+    throw new Error('Unexpected statement index in 20261203_001_admin_engagement_tools.sql.');
+  }
   if(file==='20261202_001_payment_card_posters.sql'){
     if(index===0)return hasNullableVarcharColumn(connection,'payment_bank_cards','poster_file_id',1024);
     if(index===1)return hasNullableVarcharColumn(connection,'payment_orders','card_poster_file_id',1024);
