@@ -18,11 +18,11 @@ Requires Node.js 22+, MySQL 8+, and a Telegram bot token.
 
 - Polling startup detects and removes a stale Telegram webhook without discarding pending updates.
 - Telegram update IDs are claimed idempotently through a durable inbox; database-backed per-user rate limits are applied to text, callback and other updates.
-- After the current privacy notice is accepted, inbox payloads contain the Telegram Update needed for durable replay. Before acceptance, only the update ID is persisted; the current request is processed in memory and must be resent after consent if a crash prevents completion. Completed payloads are retained for three days; pending, failed and stale-processing payloads are purged after thirty days. These operational retention windows require business/legal approval.
+- Every Telegram Update is persisted in the durable inbox for replay and recovery, including updates received before registration. Completed payloads are retained for three days; pending, failed and stale-processing payloads are purged after thirty days.
 - Correlation IDs are carried through async logs, processed-update rows, payment events, audit records and queued notifications.
 - Notification delivery uses a leased outbox with bounded automatic retries. Failed and uncertain deliveries can be retried manually from the super-admin health screen; uncertain retries explicitly warn that duplicates are possible.
 - Bank-card details are snapshotted per order, and successful presentation to a participant is recorded in the payment event history using only the card's last four digits.
-- Production requires a published HTTPS privacy notice and explicit acceptance before collecting participant data.
+- Registration starts directly from the bot; the participant flow collects a name, a Telegram-shared phone contact, and an Instagram handle.
 
 See docs/COMPLETION_SCOPE.md for product invariants, docs/VERIFIABLE_DRAWS.md for the proof format and limitations, docs/PRIVACY_AND_RETENTION.md for data handling, and docs/RELEASE_READINESS.md for release gates and rollback.
 

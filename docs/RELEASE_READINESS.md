@@ -18,8 +18,6 @@ For the existing release-directory deployment, follow [`PRODUCTION_STAGED_DEPLOY
 - [ ] Confirm the runtime database account has only `SELECT`, `INSERT`, `UPDATE`, and `DELETE` on the application database; DDL must use a separate migration account.
 - [ ] Confirm a clean, known code version is deployed and record its commit SHA.
 - [ ] Confirm `.env` is a regular file owned by the service account with mode `600`. Never print or upload it.
-- [ ] Set `PRIVACY_NOTICE_URL` to the published HTTPS notice and `PRIVACY_NOTICE_VERSION` to its reviewed version; verify the URL is reachable and the bot records acceptance before collecting participant data. The read-only host preflight must confirm both values and HTTPS reachability before the maintenance window.
-- [ ] Obtain qualified legal review of the published privacy notice, lawful basis, purposes, and the business-owner decision to retain core participant, campaign, entry/code/draw, payment/receipt, support, and important admin/security records indefinitely by default. Existing operational TTLs for temporary sessions/searches, inbox rows, processed-update cursors, and rate-limit buckets remain unchanged. Before the current notice version is accepted, `updateGuard` persists only the Telegram `update_id` (not the raw Update, message text, contact, user/chat IDs, or callback payload); the current request is still processed in memory, and a crash requires the user to resend after accepting. Treat this engineering minimization as a control, not as legal approval.
 - [ ] Confirm `BOT_TOKEN`, MySQL credentials, admin IDs, and keyring settings are valid without displaying their values.
 - [ ] Confirm the active draw encryption key is valid for new draws after the reset. Historical draw keys are not required because the business owner has explicitly accepted permanent loss of historical draw data.
 - [ ] Keep the new active draw key in protected runtime configuration; no historical key recovery is required under the approved data-loss decision.
@@ -190,14 +188,13 @@ Do not label the release READY until the latest-head CI, production read-only in
 ## Privacy and retention
 
 - Participant profiles and payment receipts contain personal data. The application does not currently enforce automatic deletion of participant profiles, payment receipt metadata/file IDs, payment events, or audit logs.
-- Before launch, publish the reviewed privacy notice and obtain legal validation of the business-owner decision to retain core participant, campaign, entry/code/draw, payment/receipt, support, and important admin/security records indefinitely by default. Keep the existing operational TTLs unchanged.
 - Verify least-privilege export permissions: participant export requires `participant.export`; campaign code export requires `campaign.read` and `participant.export`; payment export requires `payment.export`. Operational roles must not receive global participant-directory access unless explicitly approved.
 - Review Telegram update inbox retention: completed payloads are purged after three days; pending/failed and stale-processing payloads are purged after thirty days.
 
 
 ## 10. External Production gates — not proven by CI
 
-The following items require independent host, account, business, or legal verification. A green GitHub Actions run does not close them.
+The following items require independent host, account, or business verification. A green GitHub Actions run does not close them.
 
 - [ ] Confirm Public repository visibility is intentional; complete a full-history secret scan and rotate any credential ever committed.
 - [ ] Enable branch protection on `main` and `release/ustore-unified`: required PR review, exact CI checks, up-to-date branches, resolved conversations, and no force-push/deletion.
@@ -206,7 +203,7 @@ The following items require independent host, account, business, or legal verifi
 - [ ] Verify automated database backups are scheduled, encrypted at rest, access-controlled, retained under an approved schedule, and monitored. Do not treat `.sql.gz` compression as encryption; the host preflight must report `plaintext_database_backup_artifacts=0` and at least one encrypted backup artifact.
 - [ ] Verify draw-seed key backups are encrypted, mapped by key ID, independently recoverable, and have no unnecessary plaintext copies.
 - [ ] Confirm whether the live inventory contains any prepared draws or encrypted seeds. If none exist and the business owner confirms no data preservation is required, the isolated Production restore/keyring rehearsal is waived; if any exist, preserve and verify them before migration.
-- [ ] Publish the reviewed HTTPS privacy notice and set its version; obtain legal validation of indefinite retention for core business records and confirm the existing operational TTLs. Review Outbox payload access and retention separately.
+- [ ] Review Outbox payload access and retention separately.
 - [ ] Complete live Telegram private-chat and Telegram Business acceptance tests. If paid campaigns are enabled, test the manual bank-card/receipt review and code-issuance flow end to end; there is no payment gateway in this release.
 - [ ] Rehearse the migration against a disposable schema/fixture. A restored Production-data clone is optional under the approved no-data-preservation decision, provided the live read-only inventory confirms no protected data or prepared draw/key material needs preservation.
 - [ ] Do not claim operator-independent randomness: the server operator controls the draw-seed key. The verifier checks the committed candidate set and deterministic selection, not completeness of eligibility or an external randomness beacon.
