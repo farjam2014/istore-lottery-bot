@@ -56,6 +56,7 @@ export async function setBroadcastJobState({jobId,action,adminTelegramId}={}){
       if(['completed','cancelled','failed'].includes(job.status))throw new Error('این ارسال قبلاً پایان یافته است.');
       await c.execute("UPDATE broadcast_jobs SET status='cancelled' WHERE id=?",[id]);
       await c.execute("UPDATE broadcast_recipients SET status='failed',error_code='cancelled_by_admin',locked_at=NULL,lease_token=NULL WHERE job_id=? AND status='pending'",[id]);
+      await refreshJobCounters(c,id);
     }
     await audit(c,adminId,'broadcast.'+action,id);
     await c.commit();return getBroadcastJob(id);
