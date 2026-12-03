@@ -53,7 +53,7 @@ export function registerCustomButtonAdminHandlers(bot){
   bot.action('admin:custom-button:cancel',async ctx=>{if(!validAdmin(ctx))return denied(ctx);await pool.execute('DELETE FROM bot_menu_button_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);await ctx.answerCbQuery('لغو شد.');return showList(ctx);});
   bot.on('text',async(ctx,next)=>{
     if(!validAdmin(ctx))return next();
-    const [[session]]=await pool.execute('SELECT step,button_id,payload,last_update_id,updated_at FROM bot_menu_button_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
+    const [[session]]=await pool.execute('SELECT step,button_id,payload,last_update_id,updated_at FROM bot_menu_button_admin_sessions WHERE telegram_user_id=? AND updated_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)',[String(ctx.from.id)]);
     if(!session)return next();
     const updateId=Number(ctx.update?.update_id);
     if(!Number.isSafeInteger(updateId)||updateId<=Number(session.last_update_id))return respond(ctx,'این پیام قدیمی یا تکراری است؛ مرحله فعلی را از فهرست کلیدها ادامه دهید.');
