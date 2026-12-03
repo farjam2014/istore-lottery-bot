@@ -24,6 +24,8 @@ export async function createBotMenuButton({title,responseText,adminTelegramId}={
   const c=await pool.getConnection();
   try{
     await c.beginTransaction();
+    const [existing]=await c.execute('SELECT id FROM bot_menu_buttons FOR UPDATE');
+    if(existing.length>=20)throw new Error('حداکثر ۲۰ کلید سفارشی قابل تعریف است.');
     const [result]=await c.execute('INSERT INTO bot_menu_buttons(title,response_text,is_active,display_order,created_by,updated_by) VALUES(?,?,1,0,?,?)',[value.title,value.responseText,actor,actor]);
     await c.execute('UPDATE bot_menu_buttons SET display_order=? WHERE id=?',[Number(result.insertId),result.insertId]);
     await audit(c,actor,'bot_menu_button.created',result.insertId,{title:value.title});
