@@ -103,6 +103,15 @@ export async function assertPaidCodeQuantityBackfillSafe(connection){
   if(missingCodes)throw new Error('Approved legacy payment order '+missingCodes.id+' has no issued codes; reconcile it before paid code quantity migration.');
 }
 async function migrationStatementAlreadyApplied(connection,file,index){
+  if(file==='20261203_003_broadcast_admin_sessions.sql'){
+    if(index!==0)throw new Error('Unexpected statement index in 20261203_003_broadcast_admin_sessions.sql.');
+    return allSchemaChecks(connection,[
+      hasTable(connection,'broadcast_admin_sessions'),
+      hasColumn(connection,'broadcast_admin_sessions','mode'),
+      hasColumn(connection,'broadcast_admin_sessions','last_update_id'),
+      hasIndex(connection,'broadcast_admin_sessions','idx_broadcast_admin_session_updated')
+    ],'Incompatible or partial broadcast_admin_sessions schema. Inspect before migration recovery.');
+  }
   if(file==='20261203_002_custom_button_admin_sessions.sql'){
     if(index!==0)throw new Error('Unexpected statement index in 20261203_002_custom_button_admin_sessions.sql.');
     return allSchemaChecks(connection,[
