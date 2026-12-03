@@ -3,6 +3,7 @@ import {pingDatabase,pool,adminLockPool} from './database/pool.js';
 import {logger} from './shared/logger.js';
 import {expirePendingOrders} from './modules/payments/payment.service.js';
 import {processNotificationOutbox} from './modules/notifications/outbox.worker.js';
+import {processBroadcastQueue} from './modules/broadcast/broadcast.service.js';
 import {processUpdateInbox} from './bot/update-inbox.worker.js';
 import {cleanupExpiredRetentionRows} from './modules/privacy/retention-cleanup.worker.js';
 import {processCampaignSchedule} from './modules/campaigns/campaign-scheduler.js';
@@ -32,7 +33,7 @@ async function main(){
   logger.warn({webhookConfigured:true},'A stale webhook was found; removing it before long polling. Pending updates are preserved.');
   await bot.telegram.deleteWebhook({drop_pending_updates:false});
  }
- let expiryRunning=false,outboxRunning=false,campaignScheduleRunning=false,updateInboxRunning=false,retentionCleanupRunning=false;
+ let expiryRunning=false,outboxRunning=false,broadcastRunning=false,campaignScheduleRunning=false,updateInboxRunning=false,retentionCleanupRunning=false;
  const expiryTimer=setInterval(async()=>{
   if(expiryRunning)return;expiryRunning=true;
   try{const count=await expirePendingOrders();if(count)logger.info({count},'Expired payment orders and released reservations');}
@@ -57,6 +58,12 @@ async function main(){
   catch(error){logger.error({err:error},'Notification outbox worker failed');}
   finally{outboxRunning=false;}
  },15_000);
+ const broadcastTimer=setInterval(async()=>{
+  if(broadcastRunning)return;broadcastRunning=true;
+  try{const result=await processBroadcastQueue(bot.telegram,{limit:10});if(result.claimed)logger.info(result,'Broadcast delivery worker processed recipients');}
+  catch(error){logger.error({reason:'broadcast_worker_failed',...safeErrorContext(error)},'Broadcast delivery worker failed');}
+  finally{broadcastRunning=false;}
+ },5_000);
  const runRetentionCleanup=async()=>{
   if(retentionCleanupRunning)return;retentionCleanupRunning=true;
   try{const result=await cleanupExpiredRetentionRows();if(result.deleted||result.redacted)logger.info(result,'Retention cleanup completed');}
@@ -71,10 +78,10 @@ async function main(){
  }else{
   logger.warn({enabled:false},'Retention cleanup is disabled pending explicit business/legal approval');
  }
- expiryTimer.unref?.();outboxTimer.unref?.();campaignScheduleTimer.unref?.();updateInboxTimer.unref?.();
+ expiryTimer.unref?.();outboxTimer.unref?.();broadcastTimer.unref?.();campaignScheduleTimer.unref?.();updateInboxTimer.unref?.();
  const shutdown=async signal=>{
   logger.info({signal},'Shutting down');
-  clearInterval(expiryTimer);clearInterval(outboxTimer);clearInterval(campaignScheduleTimer);clearInterval(updateInboxTimer);clearInterval(retentionCleanupTimer);
+  clearInterval(expiryTimer);clearInterval(outboxTimer);clearInterval(broadcastTimer);clearInterval(campaignScheduleTimer);clearInterval(updateInboxTimer);clearInterval(retentionCleanupTimer);
   try{bot.stop(signal);}catch{}
   await Promise.all([pool.end(),adminLockPool.end()]);
   process.exit(0);
