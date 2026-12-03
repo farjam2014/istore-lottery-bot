@@ -148,6 +148,13 @@ jobs:
           GRANT ALL PRIVILEGES ON draw_restore_fixture_ci.* TO 'ustore_ci_restore'@'%';
           GRANT SET_USER_ID ON *.* TO 'ustore_ci_restore'@'%';
           SQL
+      - name: Generate dependency lock for RTL PDF library
+        run: npm install --package-lock-only --ignore-scripts
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: generated-package-lock
+          path: package-lock.json
+          retention-days: 1
       - run: npm ci
       - run: npm audit --audit-level=high
       - run: npm test
