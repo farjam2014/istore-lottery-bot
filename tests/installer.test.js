@@ -62,13 +62,11 @@ test('production migration preflight includes campaign-edit wizard migration and
 });
 
 
-test('fresh installation requires and writes a published privacy notice',()=>{
+test('fresh installation does not require notice configuration',()=>{
   const script=readFileSync(installerPath,'utf8');
-  assert.match(script,/Published HTTPS privacy notice URL/);
-  assert.match(script,/PRIVACY_NOTICE_URL=\$PRIVACY_NOTICE_URL/);
-  assert.match(script,/PRIVACY_NOTICE_VERSION=\$PRIVACY_NOTICE_VERSION/);
-  assert.match(script,/PRIVACY_NOTICE_URL must be a published, non-placeholder HTTPS URL/);
-  assert.match(script,/PRIVACY_NOTICE_VERSION in \.env is missing or invalid/);
+  assert.doesNotMatch(script,/PRIVACY_NOTICE_URL|PRIVACY_NOTICE_VERSION|Published HTTPS privacy notice URL/);
+  assert.match(script,/BOT_ADMIN_IDS=\$ADMIN_ID/);
+  assert.match(script,/DRAW_SEED_ENCRYPTION_KEY=\$DRAW_SEED_KEY/);
 });
 
 test('installer keeps DDL privileges on a separate root-protected migration account',()=>{
