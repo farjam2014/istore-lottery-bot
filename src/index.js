@@ -9,6 +9,17 @@ import {processCampaignSchedule} from './modules/campaigns/campaign-scheduler.js
 import {loadDrawKeyring} from './modules/draw/draw-keyring.js';
 import {config} from './config/env.js';
 import {assertRuntimeCredentialsSeparated} from './database/migration-credentials.js';
+
+function safeErrorContext(error){
+ const context={};
+ if(error&&typeof error==='object'){
+  if(typeof error.name==='string'&&/^[A-Za-z][A-Za-z0-9]{0,63}$/.test(error.name))context.errorName=error.name;
+  if(typeof error.code==='string'&&/^[A-Z0-9_]{1,64}$/.test(error.code))context.errorCode=error.code;
+  if(Number.isSafeInteger(error.errno))context.errorNumber=error.errno;
+ }
+ return context;
+}
+
 async function main(){
  assertRuntimeCredentialsSeparated(config);
  const drawKeyringConfigured=Boolean(config.DRAW_SEED_ENCRYPTION_KEYS||config.DRAW_SEED_ENCRYPTION_KEY);
@@ -37,7 +48,7 @@ async function main(){
  const updateInboxTimer=setInterval(async()=>{
   if(updateInboxRunning)return;updateInboxRunning=true;
   try{const result=await processUpdateInbox(bot,{limit:10});if(result.scanned)logger.info(result,'Durable Telegram update inbox recovery scanned');}
-  catch{logger.error({reason:'update_inbox_worker_failed'},'Durable Telegram update inbox recovery failed');}
+  catch(error){logger.error({reason:'update_inbox_worker_failed',...safeErrorContext(error)},'Durable Telegram update inbox recovery failed');}
   finally{updateInboxRunning=false;}
  },15_000);
  const outboxTimer=setInterval(async()=>{
