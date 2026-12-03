@@ -236,6 +236,7 @@ async function showBotSettingsMenu(ctx){
   const s=await getBotSettings();
   return respond(ctx,'⚙️ تنظیمات ربات\n\nمتن فعلی دکمه «کمپین‌ها»: '+s.campaignsMenuButtonText,Markup.inlineKeyboard([
     [Markup.button.callback('✏️ ویرایش متن دکمه «کمپین‌ها»','admin:bot-settings:campaigns-button')],
+    [Markup.button.callback('🔘 کلیدهای سفارشی منوی کاربران','admin:custom-buttons')],
     [Markup.button.callback('📢 عضویت اجباری کانال','admin:bot-settings:membership')],
     [Markup.button.callback('🖼 مدیریت پوسترها','admin:bot-settings:posters')],
     [Markup.button.callback('↩️ بازگشت به مدیریت','admin:home')]
