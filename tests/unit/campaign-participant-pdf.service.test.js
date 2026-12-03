@@ -32,3 +32,18 @@ test('campaign participant PDF is generated with campaign-scoped sequential rows
   assert.equal(result.buffer.subarray(0,5).toString('ascii'),'%PDF-');
   assert.ok(calls.some(call=>call.sql.startsWith('INSERT INTO admin_audit_log')));
 });
+
+
+test('campaign participant PDF rejects oversized exports without recording a successful export audit',async()=>{
+  const calls=[];
+  const executor={execute:async(sql)=>{
+    calls.push(sql);
+    if(sql.startsWith('SELECT id,title FROM campaigns'))return [[{id:12,title:'کمپین آزمایشی'}]];
+    if(sql.startsWith('SELECT cc.sequence_number,p.phone,p.full_name'))return [Array.from({length:50001},(_,index)=>({sequence_number:index+1,phone:'09126906908',full_name:'نام نمونه'}))];
+    if(sql.startsWith('INSERT INTO admin_audit_log'))return [{affectedRows:1}];
+    throw new Error('Unexpected SQL in oversized PDF test: '+sql);
+  }};
+  const {buildCampaignParticipantsPdf}=await import('../../src/modules/campaigns/campaign-participant-pdf.service.js');
+  await assert.rejects(buildCampaignParticipantsPdf({campaignId:12,adminTelegramId:123456789,executor}),RangeError);
+  assert.equal(calls.some(sql=>sql.startsWith('INSERT INTO admin_audit_log')),false);
+});
