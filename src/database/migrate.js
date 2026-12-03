@@ -103,6 +103,18 @@ export async function assertPaidCodeQuantityBackfillSafe(connection){
   if(missingCodes)throw new Error('Approved legacy payment order '+missingCodes.id+' has no issued codes; reconcile it before paid code quantity migration.');
 }
 async function migrationStatementAlreadyApplied(connection,file,index){
+  if(file==='20261203_002_custom_button_admin_sessions.sql'){
+    if(index!==0)throw new Error('Unexpected statement index in 20261203_002_custom_button_admin_sessions.sql.');
+    return allSchemaChecks(connection,[
+      hasTable(connection,'bot_menu_button_admin_sessions'),
+      hasColumn(connection,'bot_menu_button_admin_sessions','step'),
+      hasColumn(connection,'bot_menu_button_admin_sessions','button_id'),
+      hasColumn(connection,'bot_menu_button_admin_sessions','payload'),
+      hasColumn(connection,'bot_menu_button_admin_sessions','last_update_id'),
+      hasIndex(connection,'bot_menu_button_admin_sessions','idx_bot_menu_button_session_updated'),
+      hasForeignKey(connection,'bot_menu_button_admin_sessions','fk_bot_menu_button_session_button')
+    ],'Incompatible or partial bot_menu_button_admin_sessions schema. Inspect before migration recovery.');
+  }
   if(file==='20261203_001_admin_engagement_tools.sql'){
     if(index===0)return allSchemaChecks(connection,[
       hasTable(connection,'bot_menu_buttons'),
