@@ -135,7 +135,7 @@ async function showUserCampaignCodes(ctx,campaignId){
 }
 
 export function registerUserHandlers(bot){
-  bot.action(/^user:custom:(\\d+)$/,async ctx=>{await ctx.answerCbQuery();const button=await getBotMenuButton(Number(ctx.match[1]),{activeOnly:true});if(!button)return screenReply(ctx,'این گزینه دیگر فعال نیست.',Markup.inlineKeyboard([[Markup.button.callback('🏠 منوی اصلی','user:home')]]));return screenReply(ctx,button.response_text,Markup.inlineKeyboard([[Markup.button.callback('🏠 منوی اصلی','user:home')]]));});
+  bot.action(/^user:custom:(\d+)$/,async ctx=>{await ctx.answerCbQuery();const button=await getBotMenuButton(Number(ctx.match[1]),{activeOnly:true});if(!button)return screenReply(ctx,'این گزینه دیگر فعال نیست.',Markup.inlineKeyboard([[Markup.button.callback('🏠 منوی اصلی','user:home')]]));return screenReply(ctx,button.response_text,Markup.inlineKeyboard([[Markup.button.callback('🏠 منوی اصلی','user:home')]]));});
   bot.action('user:home',async ctx=>{await ctx.answerCbQuery();return showUserMenu(ctx,'منوی اصلی حساب کاربری:',{screenReply});});
   bot.action('user:campaigns',async ctx=>{await ctx.answerCbQuery();return showCampaignPage(ctx,0);});
   bot.action(/^user:campaigns:page:(\d+)$/,async ctx=>{await ctx.answerCbQuery();return showCampaignPage(ctx,Number(ctx.match[1]));});
