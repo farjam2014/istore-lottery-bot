@@ -38,7 +38,6 @@ export async function buildCampaignParticipantsPdf({campaignId,adminTelegramId,e
   const adminId=String(adminTelegramId??'');
   if(!/^\d{5,20}$/.test(adminId))throw new TypeError('شناسه مدیر معتبر نیست.');
   const {campaign,rows}=await getCampaignParticipantDirectory(campaignId,{executor});
-  await executor.execute('INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?,?)',[adminId,getCorrelationId(),'campaign.participants_pdf_exported','campaign',Number(campaignId),JSON.stringify({count:rows.length,format:'pdf',limit:50000})]);
   if(rows.length>50000)throw new RangeError('تعداد کدها برای ساخت یک فایل PDF بیش از حد مجاز است؛ با پشتیبانی تماس بگیرید.');
   const body=[
     [
@@ -88,7 +87,9 @@ export async function buildCampaignParticipantsPdf({campaignId,adminTelegramId,e
   const output=join(directory,'campaign-participants.pdf');
   try{
     await pdf.write(output);
-    return {buffer:await readFile(output),campaignTitle:campaign.title,rowCount:rows.length};
+    const buffer=await readFile(output);
+    await executor.execute('INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?,?)',[adminId,getCorrelationId(),'campaign.participants_pdf_exported','campaign',Number(campaignId),JSON.stringify({count:rows.length,format:'pdf',limit:50000})]);
+    return {buffer,campaignTitle:campaign.title,rowCount:rows.length};
   }finally{
     await rm(directory,{recursive:true,force:true});
   }
