@@ -24,8 +24,8 @@ export async function createBotMenuButton({title,responseText,adminTelegramId}={
   const c=await pool.getConnection();
   try{
     await c.beginTransaction();
-    const [[order]]=await c.execute('SELECT COALESCE(MAX(display_order),0)+1 AS next_order FROM bot_menu_buttons FOR UPDATE');
-    const [result]=await c.execute('INSERT INTO bot_menu_buttons(title,response_text,is_active,display_order,created_by,updated_by) VALUES(?,?,1,?,?,?)',[value.title,value.responseText,Number(order.next_order),actor,actor]);
+    const [result]=await c.execute('INSERT INTO bot_menu_buttons(title,response_text,is_active,display_order,created_by,updated_by) VALUES(?,?,1,0,?,?)',[value.title,value.responseText,actor,actor]);
+    await c.execute('UPDATE bot_menu_buttons SET display_order=? WHERE id=?',[Number(result.insertId),result.insertId]);
     await audit(c,actor,'bot_menu_button.created',result.insertId,{title:value.title});
     await c.commit();return Number(result.insertId);
   }catch(error){await c.rollback();throw error;}finally{c.release();}
