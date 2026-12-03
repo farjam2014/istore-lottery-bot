@@ -13,9 +13,10 @@ pdfmake.addFonts(cairoFonts);
 export function maskCampaignPhone(value){
   const raw=String(value??'').trim();
   const digits=raw.replace(/\D/g,'');
-  if(digits.length<=6)return digits;
+  if(digits.length<=6)return digits.replace(/[0-9]/g,digit=>'۰۱۲۳۴۵۶۷۸۹'[Number(digit)]);
   const start=digits.startsWith('98')&&digits.length>=12?5:Math.floor((digits.length-3)/2);
-  return (raw.startsWith('+')?'+':'')+digits.slice(0,start)+'***'+digits.slice(start+3);
+  const masked=(raw.startsWith('+')?'+':'')+digits.slice(0,start)+'***'+digits.slice(start+3);
+  return masked.replace(/[0-9]/g,digit=>'۰۱۲۳۴۵۶۷۸۹'[Number(digit)]);
 }
 export function formatCampaignSequence(value){
   const sequence=Number(value);
