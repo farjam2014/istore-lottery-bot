@@ -63,6 +63,14 @@ export async function setBroadcastJobState({jobId,action,adminTelegramId}={}){
   }catch(error){try{await c.rollback();}catch{}throw error;}finally{c.release();}
 }
 
+export function classifyBroadcastDeliveryError(error){
+  const code=Number(error?.response?.error_code||error?.response?.errorCode||0);
+  const retryAfter=Number(error?.response?.parameters?.retry_after||error?.parameters?.retry_after||0);
+  if(code===429&&retryAfter>0)return {status:'pending',errorCode:'telegram_rate_limited',retryAfter};
+  if(code===400||code===403)return {status:'failed',errorCode:code===403?'recipient_unreachable':'telegram_bad_request',retryAfter:0};
+  return {status:'uncertain',errorCode:'delivery_outcome_unknown',retryAfter:0};
+}
+
 async function refreshJobCounters(executor,jobId){
   await executor.execute(
     "UPDATE broadcast_jobs b SET sent_count=(SELECT COUNT(*) FROM broadcast_recipients r WHERE r.job_id=b.id AND r.status='sent'),failed_count=(SELECT COUNT(*) FROM broadcast_recipients r WHERE r.job_id=b.id AND r.status='failed'),uncertain_count=(SELECT COUNT(*) FROM broadcast_recipients r WHERE r.job_id=b.id AND r.status='uncertain') WHERE b.id=?",
@@ -104,13 +112,12 @@ export async function processBroadcastQueue(telegram,{limit=15}={}){
       const [updated]=await pool.execute("UPDATE broadcast_recipients SET status='sent',sent_at=UTC_TIMESTAMP(),locked_at=NULL,lease_token=NULL,error_code=NULL WHERE id=? AND status='sending' AND lease_token=?",[job.recipient_id,job.lease]);
       if(updated.affectedRows)stats.sent++;else stats.uncertain++;
     }catch(error){
-      const code=Number(error?.response?.error_code||error?.response?.errorCode||0);
-      const retryAfter=Number(error?.response?.parameters?.retry_after||error?.parameters?.retry_after||0);
-      let status='uncertain',errorCode='delivery_outcome_unknown',availableAt=null;
-      if(code===429&&retryAfter>0){status='pending';errorCode='telegram_rate_limited';availableAt=new Date(Date.now()+retryAfter*1000);stats.retried++;}
-      else if(code===400||code===403){status='failed';errorCode=code===403?'recipient_unreachable':'telegram_bad_request';stats.failed++;}
+      const outcome=classifyBroadcastDeliveryError(error);
+      const availableAt=outcome.retryAfter?new Date(Date.now()+outcome.retryAfter*1000):null;
+      if(outcome.status==='pending')stats.retried++;
+      else if(outcome.status==='failed')stats.failed++;
       else stats.uncertain++;
-      await pool.execute('UPDATE broadcast_recipients SET status=?,error_code=?,available_at=COALESCE(?,available_at),locked_at=NULL,lease_token=NULL WHERE id=? AND status=\'sending\' AND lease_token=?',[status,errorCode,availableAt,job.recipient_id,job.lease]);
+      await pool.execute('UPDATE broadcast_recipients SET status=?,error_code=?,available_at=COALESCE(?,available_at),locked_at=NULL,lease_token=NULL WHERE id=? AND status=\'sending\' AND lease_token=?',[outcome.status,outcome.errorCode,availableAt,job.recipient_id,job.lease]);
     }
     await refreshJobCounters(pool,job.job_id);
   }
