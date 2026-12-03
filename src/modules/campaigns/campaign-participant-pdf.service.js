@@ -3,6 +3,7 @@ import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pool} from '../../database/pool.js';
+import {getCorrelationId} from '../../shared/request-context.js';
 
 const require=createRequire(import.meta.url);
 const pdfmake=require('pdfmake-rtl');
@@ -32,8 +33,11 @@ export async function getCampaignParticipantDirectory(campaignId,{executor=pool}
   );
   return {campaign,rows};
 }
-export async function buildCampaignParticipantsPdf({campaignId,executor=pool}={}){
+export async function buildCampaignParticipantsPdf({campaignId,adminTelegramId,executor=pool}={}){
+  const adminId=String(adminTelegramId??'');
+  if(!/^\\d{5,20}$/.test(adminId))throw new TypeError('شناسه مدیر معتبر نیست.');
   const {campaign,rows}=await getCampaignParticipantDirectory(campaignId,{executor});
+  await executor.execute('INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?,?)',[adminId,getCorrelationId(),'campaign.participants_pdf_exported','campaign',Number(campaignId),JSON.stringify({count:rows.length,format:'pdf',limit:50000})]);
   if(rows.length>50000)throw new RangeError('تعداد کدها برای ساخت یک فایل PDF بیش از حد مجاز است؛ با پشتیبانی تماس بگیرید.');
   const body=[
     [
