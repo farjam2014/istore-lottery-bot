@@ -77,7 +77,7 @@ test('post-migration integrity SQL executes after all versioned migrations are a
   try{
     await migrate();
     const [[history]]=await pool.execute('SELECT COUNT(*) AS total FROM schema_migrations');
-    assert.ok(Number(history.total)>=34,'Expected all 35 release migrations to be recorded before post-migration checks.');
+    assert.ok(Number(history.total)>=35,'Expected all 35 release migrations to be recorded before post-migration checks.');
     const integrity=readFileSync(new URL('../../scripts/post-migration-integrity-check.sql',import.meta.url),'utf8');
     const statements=splitSql(integrity);
     assert.equal(statements.length,4);
