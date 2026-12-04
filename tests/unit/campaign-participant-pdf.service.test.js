@@ -14,8 +14,8 @@ test('campaign PDF masks exactly the three central phone digits',()=>{
 });
 
 test('PDF LTR isolation uses boundary marks without embedding controls',()=>{
-  assert.equal(isolateLtrForPdf('۰۹۱۲***۷۱۳۱'),'\\u200E۰۹۱۲***۷۱۳۱\\u200E');
-  assert.equal(isolateLtrForPdf('۱۰۶۰۸'),'\\u200E۱۰۶۰۸\\u200E');
+  assert.equal(isolateLtrForPdf('۰۹۱۲***۷۱۳۱'),'\u200E۰۹۱۲***۷۱۳۱\u200E');
+  assert.equal(isolateLtrForPdf('۱۰۶۰۸'),'\u200E۱۰۶۰۸\u200E');
 });
 
 test('campaign PDF displays only the sequential campaign code in Persian digits',()=>{
