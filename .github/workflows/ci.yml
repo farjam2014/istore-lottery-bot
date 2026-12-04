@@ -20,6 +20,7 @@ on:
       - 'remediation/**'
       - ux/unified-navigation-six-phase
       - ux/production-base-ed490
+      - fix/pdf-b-yekan-and-menu-position
   pull_request:
     branches:
       - rebuild/telegram-native-v1
