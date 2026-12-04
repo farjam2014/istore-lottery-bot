@@ -1,7 +1,7 @@
 import {Markup} from 'telegraf';
 import {pool} from '../../database/pool.js';
 import {isConfiguredSuperAdmin} from '../../modules/admin/admin-role.service.js';
-import {listBotMenuButtons,getBotMenuButton,createBotMenuButton,updateBotMenuButton,setBotMenuButtonActive,deleteBotMenuButton,moveBotMenuButton} from '../../modules/bot-menu-buttons/bot-menu-buttons.service.js';
+import {listBotMenuButtons,getBotMenuButton,createBotMenuButton,updateBotMenuButton,setBotMenuButtonActive,deleteBotMenuButton,moveBotMenuButton,setBotMenuButtonPlacement} from '../../modules/bot-menu-buttons/bot-menu-buttons.service.js';
 
 async function respond(ctx,text,keyboard){
   const message=ctx.callbackQuery?.message;
@@ -17,7 +17,7 @@ const denied=ctx=>ctx.answerCbQuery('فقط مدیر کل به این بخش د�
 function validAdmin(ctx){return Boolean(ctx.from?.id&&isConfiguredSuperAdmin(ctx.from.id));}
 async function showList(ctx){
   const rows=await listBotMenuButtons();
-  const buttons=rows.map(row=>[Markup.button.callback((Number(row.is_active)?'🟢 ':'⚫ ')+row.title+' | ترتیب '+row.display_order,'admin:custom-button:view:'+row.id)]);
+  const buttons=rows.map(row=>[Markup.button.callback((Number(row.is_active)?'🟢 ':'⚫ ')+row.title+' | '+(row.placement==='bottom'?'پایین منو':'زیر کمپین‌ها')+' | ترتیب '+row.display_order,'admin:custom-button:view:'+row.id)]);
   buttons.push([Markup.button.callback('➕ افزودن کلید','admin:custom-button:add')]);
   buttons.push([Markup.button.callback('↩️ بازگشت به تنظیمات ربات','admin:bot-settings')]);
   return respond(ctx,'🔘 مدیریت کلیدهای سفارشی\n\nتعداد کلیدها: '+rows.length+'\nکلیدهای فعال در منوی اصلی کاربران نمایش داده می‌شوند.',Markup.inlineKeyboard(buttons));
@@ -29,6 +29,7 @@ async function showDetail(ctx,id){
     [Markup.button.callback('✏️ ویرایش عنوان','admin:custom-button:edit-title:'+id)],
     [Markup.button.callback('📝 ویرایش پاسخ','admin:custom-button:edit-response:'+id)],
     [Markup.button.callback(Number(button.is_active)?'🔴 غیرفعال‌سازی':'🟢 فعال‌سازی','admin:custom-button:toggle:'+id)],
+    [Markup.button.callback('📍 انتقال به '+(button.placement==='bottom'?'زیر شرکت در قرعه‌کشی':'پایین منو'),'admin:custom-button:placement:'+id)],
     [Markup.button.callback('⬆️ جابه‌جایی به بالا','admin:custom-button:up:'+id),Markup.button.callback('⬇️ جابه‌جایی به پایین','admin:custom-button:down:'+id)],
     [Markup.button.callback('🗑 حذف کلید','admin:custom-button:delete:'+id)],
     [Markup.button.callback('↩️ بازگشت به فهرست','admin:custom-buttons')]
@@ -43,6 +44,8 @@ async function beginSession(ctx,step,buttonId=null,payload={}){
 export function registerCustomButtonAdminHandlers(bot){
   bot.action('admin:custom-buttons',async ctx=>{if(!validAdmin(ctx))return denied(ctx);await ctx.answerCbQuery();return showList(ctx);});
   bot.action('admin:custom-button:add',async ctx=>{if(!validAdmin(ctx))return denied(ctx);await beginSession(ctx,'create_title');await ctx.answerCbQuery();return respond(ctx,'عنوان کلید جدید را ارسال کنید (حداکثر ۶۴ نویسه).',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:custom-button:cancel')]]));});
+  bot.action(/^admin:custom-button:placement:(\d+)$/,async ctx=>{if(!validAdmin(ctx))return denied(ctx);const button=await getBotMenuButton(Number(ctx.match[1]));if(!button)return ctx.answerCbQuery('کلید پیدا نشد.',{show_alert:true});const placement=button.placement==='bottom'?'after_lottery':'bottom';await setBotMenuButtonPlacement({id:button.id,placement,adminTelegramId:ctx.from.id});await ctx.answerCbQuery('جایگاه کلید تغییر کرد.');return showDetail(ctx,button.id);});
+  bot.action(/^admin:custom-button:create-placement:(after_lottery|bottom)$/,async ctx=>{if(!validAdmin(ctx))return denied(ctx);const [[session]]=await pool.execute("SELECT step,payload,last_update_id FROM bot_menu_button_admin_sessions WHERE telegram_user_id=? AND updated_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)",[String(ctx.from.id)]);if(!session||session.step!=='create_placement')return ctx.answerCbQuery('مرحله ساخت کلید منقضی شده است.',{show_alert:true});const payload=typeof session.payload==='string'?JSON.parse(session.payload):session.payload;await createBotMenuButton({title:payload.title,responseText:payload.responseText,placement:ctx.match[1],adminTelegramId:ctx.from.id});await pool.execute('DELETE FROM bot_menu_button_admin_sessions WHERE telegram_user_id=? AND last_update_id=?',[String(ctx.from.id),session.last_update_id]);await ctx.answerCbQuery('کلید ساخته شد.');return showList(ctx);});
   bot.action(/^admin:custom-button:view:(\d+)$/,async ctx=>{if(!validAdmin(ctx))return denied(ctx);await ctx.answerCbQuery();return showDetail(ctx,Number(ctx.match[1]));});
   bot.action(/^admin:custom-button:edit-title:(\d+)$/,async ctx=>{if(!validAdmin(ctx))return denied(ctx);const button=await getBotMenuButton(Number(ctx.match[1]));if(!button)return ctx.answerCbQuery('کلید پیدا نشد.',{show_alert:true});await beginSession(ctx,'edit_title',button.id,{responseText:button.response_text});await ctx.answerCbQuery();return respond(ctx,'عنوان جدید را ارسال کنید.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:custom-button:cancel')]]));});
   bot.action(/^admin:custom-button:edit-response:(\d+)$/,async ctx=>{if(!validAdmin(ctx))return denied(ctx);const button=await getBotMenuButton(Number(ctx.match[1]));if(!button)return ctx.answerCbQuery('کلید پیدا نشد.',{show_alert:true});await beginSession(ctx,'edit_response',button.id,{title:button.title});await ctx.answerCbQuery();return respond(ctx,'متن پاسخ جدید را ارسال کنید (حداکثر ۴۰۰۰ نویسه).',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:custom-button:cancel')]]));});
@@ -71,7 +74,8 @@ export function registerCustomButtonAdminHandlers(bot){
     }else if(session.step==='create_response'){
       if(!raw||raw.length>4000)return respond(ctx,'متن پاسخ باید بین ۱ تا ۴۰۰۰ نویسه باشد.');
       const payload=typeof session.payload==='string'?JSON.parse(session.payload):session.payload;
-      await createBotMenuButton({title:payload.title,responseText:raw,adminTelegramId:ctx.from.id});
+      await pool.execute("UPDATE bot_menu_button_admin_sessions SET step='create_placement',payload=?,last_update_id=?,updated_at=UTC_TIMESTAMP() WHERE telegram_user_id=? AND step='create_response' AND last_update_id=?",[JSON.stringify({title:payload.title,responseText:raw}),updateId,String(ctx.from.id),session.last_update_id]);
+      return respond(ctx,'جایگاه نمایش کلید را انتخاب کنید.',Markup.inlineKeyboard([[Markup.button.callback('زیر دکمه شرکت در قرعه‌کشی','admin:custom-button:create-placement:after_lottery')],[Markup.button.callback('پایین همه کلیدهای منو','admin:custom-button:create-placement:bottom')],[Markup.button.callback('✖️ لغو','admin:custom-button:cancel')]]));
     }else if(session.step==='edit_response'){
       if(!raw||raw.length>4000)return respond(ctx,'متن پاسخ باید بین ۱ تا ۴۰۰۰ نویسه باشد.');
       const payload=typeof session.payload==='string'?JSON.parse(session.payload):session.payload;
