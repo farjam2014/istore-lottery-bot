@@ -95,7 +95,9 @@ export async function moveBotMenuButton({id,direction,adminTelegramId}={}){
   const c=await pool.getConnection();
   try{
     await c.beginTransaction();
-    const [rows]=await c.execute('SELECT id,display_order FROM bot_menu_buttons WHERE placement=(SELECT placement FROM bot_menu_buttons WHERE id=?) ORDER BY display_order,id FOR UPDATE',[buttonId]);
+    const [[selected]]=await c.execute('SELECT placement FROM bot_menu_buttons WHERE id=? FOR UPDATE',[buttonId]);
+    if(!selected){await c.rollback();throw new Error('کلید موردنظر پیدا نشد.');}
+    const [rows]=await c.execute('SELECT id,display_order FROM bot_menu_buttons WHERE placement=? ORDER BY display_order,id FOR UPDATE',[selected.placement]);
     const index=rows.findIndex(row=>Number(row.id)===buttonId),otherIndex=index+(direction==='up'?-1:1);
     if(index<0){await c.rollback();throw new Error('کلید موردنظر پیدا نشد.');}
     if(otherIndex<0||otherIndex>=rows.length){await c.rollback();return false;}

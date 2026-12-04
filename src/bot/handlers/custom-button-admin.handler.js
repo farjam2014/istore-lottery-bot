@@ -34,7 +34,7 @@ async function showDetail(ctx,id){
     [Markup.button.callback('🗑 حذف کلید','admin:custom-button:delete:'+id)],
     [Markup.button.callback('↩️ بازگشت به فهرست','admin:custom-buttons')]
   ];
-  return respond(ctx,'🔘 '+button.title+'\nوضعیت: '+(Number(button.is_active)?'فعال':'غیرفعال')+'\nترتیب: '+button.display_order+'\n\nپاسخ فعلی:\n'+button.response_text,Markup.inlineKeyboard(rows));
+  return respond(ctx,'🔘 '+button.title+'\nوضعیت: '+(Number(button.is_active)?'فعال':'غیرفعال')+'\nجایگاه: '+(button.placement==='bottom'?'پایین همه کلیدها':'زیر دکمه کمپین‌ها')+'\nترتیب در جایگاه: '+button.display_order+'\n\nپاسخ فعلی:\n'+button.response_text,Markup.inlineKeyboard(rows));
 }
 async function beginSession(ctx,step,buttonId=null,payload={}){
   const updateId=Number(ctx.update?.update_id);
