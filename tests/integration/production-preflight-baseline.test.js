@@ -5,6 +5,7 @@ import mysql from 'mysql2/promise';
 
 const enabled=process.env.RUN_MYSQL_TESTS==='1'&&Boolean(process.env.MYSQL_TEST_ADMIN_USER);
 const splitSql=source=>source.split(/;\s*(?:\n|$)/).map(statement=>statement.trim()).filter(Boolean);
+const expectedMigrationVersions=["20261114_001_payment_expiry_reference.sql","20261114_002_campaign_details.sql","20261114_003_support_tickets.sql","20261114_004_admin_roles.sql","20261114_005_payment_admin_sessions.sql","20261114_006_admin_search_and_rate_limits.sql","20261114_007_profile_change_sessions.sql","20261114_008_outbox_uncertain_delivery.sql","20261115-payment-bank-cards.sql","20261115_009_correlation_and_delivery_history.sql","20261117_001_campaign_code_sequence.sql","20261117_002_admin_campaign_code_search.sql","20261117_003_verifiable_campaign_draws.sql","20261117_004_draw_commitment_publication.sql","20261117_005_draw_seed_keyring.sql","20261117_006_draw_relational_integrity.sql","20261118_001_participant_search_state.sql","20261118_002_paid_code_quantity.sql","20261119_001_campaign_edit_wizard_step.sql","20261119_002_telegram_update_inbox.sql","20261124_001_admin_action_idempotency.sql","20261124_002_privacy_consent.sql","20261124_003_registration_session_replay.sql","20261124_004_admin_wizard_replay.sql","20261125_001_support_reply_replay.sql","20261125_002_admin_search_replay.sql","20261125_003_participant_session_replay.sql","20261125_004_admin_audit_append_only.sql","20261130_001_bot_settings.sql","20261202_001_payment_card_posters.sql","20261203_001_admin_engagement_tools.sql","20261203_002_custom_button_admin_sessions.sql","20261203_003_broadcast_admin_sessions.sql","20261204_001_custom_button_placement.sql"];
 const quoteIdentifier=value=>String.fromCharCode(96)+String(value).replaceAll(String.fromCharCode(96),String.fromCharCode(96)+String.fromCharCode(96))+String.fromCharCode(96);
 async function clearFixtureSchema(connection,database){
   const [objects]=await connection.execute('SELECT TABLE_NAME,TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA=?',[database]);
@@ -45,6 +46,12 @@ test('read-only production preflight executes against the legacy base schema wit
       error=>error.code==='ER_TABLEACCESS_DENIED_ERROR'
     );
     const preflight=readFileSync(new URL('../../scripts/production-migration-preflight.sql',import.meta.url),'utf8');
+    const expectedListMatch=preflight.match(/FROM \(\s*([\s\S]*?)\s*\) expected/);
+    assert.ok(expectedListMatch,'Preflight must contain the explicit expected migration list.');
+    const listedMigrationVersions=[...expectedListMatch[1].matchAll(/SELECT '([^']+\\.sql)'/g)].map(match=>match[1]);
+    assert.deepEqual(listedMigrationVersions,expectedMigrationVersions,'Preflight migration list must exactly match all 34 source migrations in order.');
+    assert.match(preflight,/SELECT COUNT\\(\\*\\) AS prepared_draw_count\\s+FROM campaign_draws\\s+WHERE status='prepared'/i,'Prepared draw inventory must expose aggregate counts only.');
+    assert.doesNotMatch(preflight,/SELECT id, campaign_id, status, algorithm, seed_hash, created_at\\s+FROM campaign_draws/i,'Preflight must not emit prepared draw identifiers or hashes.');
     const resultSets=[];
     for(const statement of splitSql(preflight)){
       const [result]=await readOnlyConnection.query(statement);
