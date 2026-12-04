@@ -16,10 +16,26 @@ export function maskCampaignPhone(value){
   else if(digits.startsWith('98')&&digits.length===12)digits='0'+digits.slice(2);
   else if(digits.length===10&&digits.startsWith('9'))digits='0'+digits;
   if(digits.length!==11)return '*'.repeat(digits.length);
-  return toPersianDigits(digits.slice(0,4))+'***'+toPersianDigits(digits.slice(-4));
+  return toPersianDigits(digits.slice(0,4))+'xxx'+toPersianDigits(digits.slice(-4));
 }
 export function isolateLtrForPdf(value){
   return '\u200E'+String(value??'')+'\u200E';
+}
+export function reversePersianNumbersForPdf(value){
+  const text=String(value??'');
+  if(/^[۰-۹]+xxx[۰-۹]+$/.test(text))return Array.from(text).reverse().join('');
+  return text.replace(/[۰-۹]+/g,digits=>Array.from(digits).reverse().join(''));
+}
+function normalizePdfTextNodes(node){
+  if(Array.isArray(node)){
+    for(const item of node)normalizePdfTextNodes(item);
+    return;
+  }
+  if(!node||typeof node!=='object')return;
+  for(const [key,value] of Object.entries(node)){
+    if(key==='text'&&typeof value==='string')node[key]=reversePersianNumbersForPdf(value);
+    else normalizePdfTextNodes(value);
+  }
 }
 export function formatCampaignSequence(value){
   const sequence=Number(value);
@@ -50,8 +66,8 @@ export async function buildCampaignParticipantsPdf({campaignId,adminTelegramId,e
     ],
     ...rows.map(row=>[
       {text:String(row.full_name||''),alignment:'right'},
-      {text:isolateLtrForPdf(maskCampaignPhone(row.phone)),alignment:'center',fontSize:9},
-      {text:isolateLtrForPdf(formatCampaignSequence(row.sequence_number)),alignment:'center',fontSize:9}
+      {text:maskCampaignPhone(row.phone),alignment:'center',fontSize:9},
+      {text:formatCampaignSequence(row.sequence_number),alignment:'center',fontSize:9}
     ])
   ];
   const documentDefinition={
@@ -80,11 +96,12 @@ export async function buildCampaignParticipantsPdf({campaignId,adminTelegramId,e
       }
     ],
     footer:(currentPage,pageCount)=>({
-      text:[{text:'صفحه '},{text:String(currentPage)},{text:' از '},{text:String(pageCount)}],
+      text:[{text:'صفحه '},{text:toPersianDigits(currentPage)},{text:' از '},{text:toPersianDigits(pageCount)}],
       alignment:'center',fontSize:8,color:'#64748B',margin:[0,14,0,0]
     }),
     info:{title:'اسامی و کدهای قرعه‌کشی '+campaign.title,subject:'فهرست مدیریتی شرکت‌کنندگان',creator:'UStore Telegram Bot'}
   };
+  normalizePdfTextNodes(documentDefinition);
   const directory=await mkdtemp(join(tmpdir(),'ustore-campaign-pdf-'));
   const output=join(directory,'campaign-participants.pdf');
   try{
