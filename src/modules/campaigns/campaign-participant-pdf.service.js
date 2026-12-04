@@ -1,6 +1,5 @@
 import {createRequire} from 'node:module';
 import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
-import {gunzipSync} from 'node:zlib';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pool} from '../../database/pool.js';
@@ -19,7 +18,6 @@ export function maskCampaignPhone(value){
   if(digits.length!==11)return '*'.repeat(digits.length);
   return toPersianDigits(digits.slice(0,4))+'***'+toPersianDigits(digits.slice(-4));
 }
-function isolatePhoneForPdf(value){return '\u2066'+value+'\u2069';}
 export function formatCampaignSequence(value){
   const sequence=Number(value);
   if(!Number.isSafeInteger(sequence)||sequence<1)throw new TypeError('شماره ترتیبی کد معتبر نیست.');
@@ -49,7 +47,7 @@ export async function buildCampaignParticipantsPdf({campaignId,adminTelegramId,e
     ],
     ...rows.map(row=>[
       {text:String(row.full_name||''),alignment:'right'},
-      {text:isolatePhoneForPdf(maskCampaignPhone(row.phone)),alignment:'center',fontSize:9},
+      {text:maskCampaignPhone(row.phone),alignment:'center',fontSize:9},
       {text:formatCampaignSequence(row.sequence_number),alignment:'center',fontSize:9}
     ])
   ];
@@ -58,7 +56,7 @@ export async function buildCampaignParticipantsPdf({campaignId,adminTelegramId,e
     pageOrientation:'portrait',
     pageMargins:[32,42,32,48],
     rtl:true,
-    defaultStyle:{font:'BYekan',fontSize:10},
+    defaultStyle:{font:'Vazirmatn',fontSize:10},
     content:[
       {text:String(campaign.title),fontSize:16,alignment:'center',margin:[0,0,0,6]},
       {text:'فهرست اسامی و کدهای قرعه‌کشی',fontSize:11,alignment:'center',color:'#475569',margin:[0,0,0,14]},
@@ -87,10 +85,13 @@ export async function buildCampaignParticipantsPdf({campaignId,adminTelegramId,e
   const directory=await mkdtemp(join(tmpdir(),'ustore-campaign-pdf-'));
   const output=join(directory,'campaign-participants.pdf');
   try{
-    const compressedFont=await readFile(new URL('../../assets/fonts/BYekan-Regular.ttf.gz',import.meta.url));
-    const fontPath=join(directory,'BYekan-Regular.ttf');
-    await writeFile(fontPath,gunzipSync(compressedFont));
-    pdfmake.addFonts({BYekan:{normal:fontPath,bold:fontPath,italics:fontPath,bolditalics:fontPath}});
+    const regularFont=await readFile(new URL('../../assets/fonts/Vazirmatn-Regular.ttf',import.meta.url));
+    const boldFont=await readFile(new URL('../../assets/fonts/Vazirmatn-Bold.ttf',import.meta.url));
+    const regularFontPath=join(directory,'Vazirmatn-Regular.ttf');
+    const boldFontPath=join(directory,'Vazirmatn-Bold.ttf');
+    await writeFile(regularFontPath,regularFont);
+    await writeFile(boldFontPath,boldFont);
+    pdfmake.addFonts({Vazirmatn:{normal:regularFontPath,bold:boldFontPath,italics:regularFontPath,bolditalics:boldFontPath}});
     const pdf=pdfmake.createPdf(documentDefinition);
     await pdf.write(output);
     const buffer=await readFile(output);
