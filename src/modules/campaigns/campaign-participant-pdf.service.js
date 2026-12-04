@@ -16,7 +16,7 @@ export function maskCampaignPhone(value){
   if(digits.startsWith('0098')&&digits.length===14)digits='0'+digits.slice(4);
   else if(digits.startsWith('98')&&digits.length===12)digits='0'+digits.slice(2);
   else if(digits.length===10&&digits.startsWith('9'))digits='0'+digits;
-  if(digits.length<=8)return '*'.repeat(digits.length);
+  if(digits.length!==11)return '*'.repeat(digits.length);
   return toPersianDigits(digits.slice(0,4))+'***'+toPersianDigits(digits.slice(-4));
 }
 function isolatePhoneForPdf(value){return '\u2066'+value+'\u2069';}
