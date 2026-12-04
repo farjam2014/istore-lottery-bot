@@ -81,16 +81,15 @@ SELECT 'draw_rows_blocking_migration_006' AS check_name,
        (SELECT COUNT(*) FROM draw_candidates) AS candidate_rows,
        (SELECT COUNT(*) FROM draw_winners) AS winner_rows;
 
--- Prepared draws on the baseline schema only expose seed_hash and metadata.
+-- Prepared draws are inventoried by aggregate count only; no draw identifiers or hashes are emitted.
 SELECT status, COUNT(*) AS draw_count
 FROM campaign_draws
 GROUP BY status
 ORDER BY status;
 
-SELECT id, campaign_id, status, algorithm, seed_hash, created_at
+SELECT COUNT(*) AS prepared_draw_count
 FROM campaign_draws
-WHERE status='prepared'
-ORDER BY id;
+WHERE status='prepared';
 
 -- Migration history and presence of all 34 release migrations.
 SELECT version, checksum, applied_at
