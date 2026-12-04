@@ -1,5 +1,6 @@
 import {createRequire} from 'node:module';
-import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
+import {gunzipSync} from 'node:zlib';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pool} from '../../database/pool.js';
@@ -7,13 +8,11 @@ import {getCorrelationId} from '../../shared/request-context.js';
 
 const require=createRequire(import.meta.url);
 const pdfmake=require('pdfmake-rtl');
-const cairoFonts=require('pdfmake-rtl/fonts/Cairo');
-pdfmake.addFonts(cairoFonts);
 
 const persianDigits='۰۱۲۳۴۵۶۷۸۹';
 function toPersianDigits(value){return String(value).replace(/[0-9]/g,digit=>persianDigits[Number(digit)]);}
 export function maskCampaignPhone(value){
-  let digits=String(value??'').replace(/\\D/g,'');
+  let digits=String(value??'').replace(/[۰-۹٠-٩]/g,digit=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)>=0?'۰۱۲۳۴۵۶۷۸۹'.indexOf(digit):'٠١٢٣٤٥٦٧٨٩'.indexOf(digit))).replace(/\\D/g,'');
   if(digits.startsWith('0098')&&digits.length===14)digits='0'+digits.slice(4);
   else if(digits.startsWith('98')&&digits.length===12)digits='0'+digits.slice(2);
   else if(digits.length===10&&digits.startsWith('9'))digits='0'+digits;
@@ -44,9 +43,9 @@ export async function buildCampaignParticipantsPdf({campaignId,adminTelegramId,e
   if(rows.length>50000)throw new RangeError('تعداد کدها برای ساخت یک فایل PDF بیش از حد مجاز است؛ با پشتیبانی تماس بگیرید.');
   const body=[
     [
-      {text:'نام و نام خانوادگی',bold:true,color:'#FFFFFF',alignment:'right'},
-      {text:'شماره تلفن',bold:true,color:'#FFFFFF',alignment:'center'},
-      {text:'کد قرعه‌کشی',bold:true,color:'#FFFFFF',alignment:'center'}
+      {text:'نام و نام خانوادگی',color:'#FFFFFF',alignment:'right'},
+      {text:'شماره تلفن',color:'#FFFFFF',alignment:'center'},
+      {text:'کد قرعه‌کشی',color:'#FFFFFF',alignment:'center'}
     ],
     ...rows.map(row=>[
       {text:String(row.full_name||''),alignment:'right'},
@@ -59,9 +58,9 @@ export async function buildCampaignParticipantsPdf({campaignId,adminTelegramId,e
     pageOrientation:'portrait',
     pageMargins:[32,42,32,48],
     rtl:true,
-    defaultStyle:{font:'Cairo',fontSize:10},
+    defaultStyle:{font:'BYekan',fontSize:10},
     content:[
-      {text:String(campaign.title),fontSize:16,bold:true,alignment:'center',margin:[0,0,0,6]},
+      {text:String(campaign.title),fontSize:16,alignment:'center',margin:[0,0,0,6]},
       {text:'فهرست اسامی و کدهای قرعه‌کشی',fontSize:11,alignment:'center',color:'#475569',margin:[0,0,0,14]},
       {text:'تعداد کدهای فعال: '+rows.length.toLocaleString('fa-IR'),fontSize:9,alignment:'right',margin:[0,0,0,8]},
       {
@@ -85,10 +84,14 @@ export async function buildCampaignParticipantsPdf({campaignId,adminTelegramId,e
     }),
     info:{title:'اسامی و کدهای قرعه‌کشی '+campaign.title,subject:'فهرست مدیریتی شرکت‌کنندگان',creator:'UStore Telegram Bot'}
   };
-  const pdf=pdfmake.createPdf(documentDefinition);
   const directory=await mkdtemp(join(tmpdir(),'ustore-campaign-pdf-'));
   const output=join(directory,'campaign-participants.pdf');
   try{
+    const compressedFont=await readFile(new URL('../../assets/fonts/BYekan-Regular.ttf.gz',import.meta.url));
+    const fontPath=join(directory,'BYekan-Regular.ttf');
+    await writeFile(fontPath,gunzipSync(compressedFont));
+    pdfmake.addFonts({BYekan:{normal:fontPath,bold:fontPath,italics:fontPath,bolditalics:fontPath}});
+    const pdf=pdfmake.createPdf(documentDefinition);
     await pdf.write(output);
     const buffer=await readFile(output);
     await executor.execute('INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?,?)',[adminId,getCorrelationId(),'campaign.participants_pdf_exported','campaign',Number(campaignId),JSON.stringify({count:rows.length,format:'pdf',limit:50000})]);
