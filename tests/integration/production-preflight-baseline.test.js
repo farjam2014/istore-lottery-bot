@@ -55,7 +55,7 @@ test('read-only production preflight executes against the legacy base schema wit
     const pendingOutboxErrorChecks=resultSets.filter(row=>row?.metric==='telegram_notification_outbox_legacy_error_rows'&&row?.check_status==='PENDING_OR_MISSING_COLUMN');
     assert.equal(pendingOutboxErrorChecks.length,1,'Legacy baseline must report the Outbox error column as pending without querying it.');
     const historyRows=resultSets.filter(row=>row?.migration_status==='MISSING');
-    assert.equal(historyRows.length,30,'Preflight must report all 30 release migrations as pending on a legacy baseline.');
+    assert.equal(historyRows.length,34,'Preflight must report all 34 release migrations as pending on a legacy baseline.');
   }finally{
     if(readOnlyConnection)await readOnlyConnection.end();
     if(baseConnection)await baseConnection.end();
@@ -70,7 +70,7 @@ test('post-migration integrity SQL executes after all versioned migrations are a
   try{
     await migrate();
     const [[history]]=await pool.execute('SELECT COUNT(*) AS total FROM schema_migrations');
-    assert.ok(Number(history.total)>=30,'Expected all 30 release migrations to be recorded before post-migration checks.');
+    assert.ok(Number(history.total)>=34,'Expected all 34 release migrations to be recorded before post-migration checks.');
     const integrity=readFileSync(new URL('../../scripts/post-migration-integrity-check.sql',import.meta.url),'utf8');
     const statements=splitSql(integrity);
     assert.equal(statements.length,4);
