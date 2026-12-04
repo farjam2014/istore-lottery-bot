@@ -18,6 +18,9 @@ export function maskCampaignPhone(value){
   if(digits.length!==11)return '*'.repeat(digits.length);
   return toPersianDigits(digits.slice(0,4))+'***'+toPersianDigits(digits.slice(-4));
 }
+export function isolateLtrForPdf(value){
+  return '\\u200E'+String(value??'')+'\\u200E';
+}
 export function formatCampaignSequence(value){
   const sequence=Number(value);
   if(!Number.isSafeInteger(sequence)||sequence<1)throw new TypeError('شماره ترتیبی کد معتبر نیست.');
@@ -47,8 +50,8 @@ export async function buildCampaignParticipantsPdf({campaignId,adminTelegramId,e
     ],
     ...rows.map(row=>[
       {text:String(row.full_name||''),alignment:'right'},
-      {text:maskCampaignPhone(row.phone),alignment:'center',fontSize:9},
-      {text:formatCampaignSequence(row.sequence_number),alignment:'center',fontSize:9}
+      {text:isolateLtrForPdf(maskCampaignPhone(row.phone)),alignment:'center',fontSize:9},
+      {text:isolateLtrForPdf(formatCampaignSequence(row.sequence_number)),alignment:'center',fontSize:9}
     ])
   ];
   const documentDefinition={
