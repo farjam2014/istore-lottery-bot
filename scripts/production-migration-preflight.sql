@@ -135,6 +135,7 @@ FROM (
   UNION ALL SELECT '20261203_002_custom_button_admin_sessions.sql'
   UNION ALL SELECT '20261203_003_broadcast_admin_sessions.sql'
   UNION ALL SELECT '20261204_001_custom_button_placement.sql'
+  UNION ALL SELECT '20261204_002_custom_button_placement_session_step.sql'
 ) expected
 LEFT JOIN schema_migrations actual ON actual.version=expected.version
 ORDER BY expected.version;
