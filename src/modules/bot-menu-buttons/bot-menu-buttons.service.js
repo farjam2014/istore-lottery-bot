@@ -12,7 +12,7 @@ function normalizePlacement(value='after_lottery'){
   if(!placements.has(value))throw new TypeError('جایگاه کلید معتبر نیست.');
   return value;
 }
-function actorId(value){const id=String(value??'');if(!/^\\d{5,20}$/.test(id))throw new TypeError('شناسه مدیر معتبر نیست.');return id;}
+export function normalizeActorId(value){const id=String(value??'');if(!/^\d{5,20}$/.test(id))throw new TypeError('شناسه مدیر معتبر نیست.');return id;}
 async function audit(executor,actor,action,id,details={}){
   await executor.execute('INSERT INTO admin_audit_log(admin_telegram_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?)',[actor,action,'bot_menu_button',id,JSON.stringify(details)]);
 }
@@ -25,7 +25,7 @@ export async function getBotMenuButton(id,{activeOnly=false,executor=pool}={}){
   return rows[0]??null;
 }
 export async function createBotMenuButton({title,responseText,placement='after_lottery',adminTelegramId}={}){
-  const value=normalizeButton({title,responseText}),position=normalizePlacement(placement),actor=actorId(adminTelegramId);
+  const value=normalizeButton({title,responseText}),position=normalizePlacement(placement),actor=normalizeActorId(adminTelegramId);
   const c=await pool.getConnection();
   try{
     await c.beginTransaction();
@@ -38,7 +38,7 @@ export async function createBotMenuButton({title,responseText,placement='after_l
   }catch(error){await c.rollback();throw error;}finally{c.release();}
 }
 export async function updateBotMenuButton({id,title,responseText,adminTelegramId}={}){
-  const buttonId=Number(id),value=normalizeButton({title,responseText}),actor=actorId(adminTelegramId);
+  const buttonId=Number(id),value=normalizeButton({title,responseText}),actor=normalizeActorId(adminTelegramId);
   if(!Number.isSafeInteger(buttonId)||buttonId<1)throw new TypeError('شناسه کلید معتبر نیست.');
   const c=await pool.getConnection();
   try{
@@ -50,7 +50,7 @@ export async function updateBotMenuButton({id,title,responseText,adminTelegramId
   }catch(error){try{await c.rollback();}catch{}throw error;}finally{c.release();}
 }
 export async function setBotMenuButtonPlacement({id,placement,adminTelegramId}={}){
-  const buttonId=Number(id),position=normalizePlacement(placement),actor=actorId(adminTelegramId);
+  const buttonId=Number(id),position=normalizePlacement(placement),actor=normalizeActorId(adminTelegramId);
   if(!Number.isSafeInteger(buttonId)||buttonId<1)throw new TypeError('شناسه کلید معتبر نیست.');
   const c=await pool.getConnection();
   try{
@@ -65,7 +65,7 @@ export async function setBotMenuButtonPlacement({id,placement,adminTelegramId}={
   }catch(error){try{await c.rollback();}catch{}throw error;}finally{c.release();}
 }
 export async function setBotMenuButtonActive({id,active,adminTelegramId}={}){
-  const buttonId=Number(id),actor=actorId(adminTelegramId);
+  const buttonId=Number(id),actor=normalizeActorId(adminTelegramId);
   if(!Number.isSafeInteger(buttonId)||buttonId<1||typeof active!=='boolean')throw new TypeError('وضعیت کلید معتبر نیست.');
   const c=await pool.getConnection();
   try{
@@ -77,7 +77,7 @@ export async function setBotMenuButtonActive({id,active,adminTelegramId}={}){
   }catch(error){try{await c.rollback();}catch{}throw error;}finally{c.release();}
 }
 export async function deleteBotMenuButton({id,adminTelegramId}={}){
-  const buttonId=Number(id),actor=actorId(adminTelegramId);
+  const buttonId=Number(id),actor=normalizeActorId(adminTelegramId);
   if(!Number.isSafeInteger(buttonId)||buttonId<1)throw new TypeError('شناسه کلید معتبر نیست.');
   const c=await pool.getConnection();
   try{
@@ -90,7 +90,7 @@ export async function deleteBotMenuButton({id,adminTelegramId}={}){
   }catch(error){try{await c.rollback();}catch{}throw error;}finally{c.release();}
 }
 export async function moveBotMenuButton({id,direction,adminTelegramId}={}){
-  const buttonId=Number(id),actor=actorId(adminTelegramId);
+  const buttonId=Number(id),actor=normalizeActorId(adminTelegramId);
   if(!Number.isSafeInteger(buttonId)||buttonId<1||!['up','down'].includes(direction))throw new TypeError('درخواست جابه‌جایی معتبر نیست.');
   const c=await pool.getConnection();
   try{
