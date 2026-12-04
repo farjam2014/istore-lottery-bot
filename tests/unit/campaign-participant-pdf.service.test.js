@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {maskCampaignPhone,formatCampaignSequence} from '../../src/modules/campaigns/campaign-participant-pdf.service.js';
+import {maskCampaignPhone,formatCampaignSequence,isolateLtrForPdf} from '../../src/modules/campaigns/campaign-participant-pdf.service.js';
 
 test('campaign PDF masks exactly the three central phone digits',()=>{
   assert.equal(maskCampaignPhone('09126906908'),'۰۹۱۲***۶۹۰۸');
@@ -11,6 +11,11 @@ test('campaign PDF masks exactly the three central phone digits',()=>{
   assert.equal(maskCampaignPhone('٠٩١٢٦٩٠٦٩٠٨'),'۰۹۱۲***۶۹۰۸');
   assert.equal(maskCampaignPhone('123456'),'******');
   assert.equal(maskCampaignPhone('12345'),'*****');
+});
+
+test('PDF LTR isolation uses boundary marks without embedding controls',()=>{
+  assert.equal(isolateLtrForPdf('۰۹۱۲***۷۱۳۱'),'\\u200E۰۹۱۲***۷۱۳۱\\u200E');
+  assert.equal(isolateLtrForPdf('۱۰۶۰۸'),'\\u200E۱۰۶۰۸\\u200E');
 });
 
 test('campaign PDF displays only the sequential campaign code in Persian digits',()=>{
