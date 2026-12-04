@@ -36,6 +36,7 @@ test('campaign participant PDF is generated with campaign-scoped sequential rows
   assert.equal(result.campaignTitle,'کمپین آزمایشی');
   assert.equal(result.rowCount,2);
   assert.equal(result.buffer.subarray(0,5).toString('ascii'),'%PDF-');
+  assert.ok(result.buffer.includes(Buffer.from('BYekan')),'PDF must embed the B Yekan font family');
   assert.ok(calls.some(call=>call.sql.startsWith('INSERT INTO admin_audit_log')));
 });
 
