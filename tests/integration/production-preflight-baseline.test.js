@@ -48,10 +48,10 @@ test('read-only production preflight executes against the legacy base schema wit
     const preflight=readFileSync(new URL('../../scripts/production-migration-preflight.sql',import.meta.url),'utf8');
     const expectedListMatch=preflight.match(/FROM \(\s*([\s\S]*?)\s*\) expected/);
     assert.ok(expectedListMatch,'Preflight must contain the explicit expected migration list.');
-    const listedMigrationVersions=[...expectedListMatch[1].matchAll(/SELECT '([^']+\\.sql)'/g)].map(match=>match[1]);
+    const listedMigrationVersions=[...expectedListMatch[1].matchAll(/SELECT '([^']+\.sql)'/g)].map(match=>match[1]);
     assert.deepEqual(listedMigrationVersions,expectedMigrationVersions,'Preflight migration list must exactly match all 34 source migrations in order.');
-    assert.match(preflight,/SELECT COUNT\\(\\*\\) AS prepared_draw_count\\s+FROM campaign_draws\\s+WHERE status='prepared'/i,'Prepared draw inventory must expose aggregate counts only.');
-    assert.doesNotMatch(preflight,/SELECT id, campaign_id, status, algorithm, seed_hash, created_at\\s+FROM campaign_draws/i,'Preflight must not emit prepared draw identifiers or hashes.');
+    assert.match(preflight,/SELECT COUNT\(\*\) AS prepared_draw_count\s+FROM campaign_draws\s+WHERE status='prepared'/i,'Prepared draw inventory must expose aggregate counts only.');
+    assert.doesNotMatch(preflight,/SELECT id, campaign_id, status, algorithm, seed_hash, created_at\s+FROM campaign_draws/i,'Preflight must not emit prepared draw identifiers or hashes.');
     const resultSets=[];
     for(const statement of splitSql(preflight)){
       const [result]=await readOnlyConnection.query(statement);
