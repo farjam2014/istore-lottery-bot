@@ -92,7 +92,7 @@ FROM campaign_draws
 WHERE status='prepared'
 ORDER BY id;
 
--- Migration history and presence of all 30 release migrations.
+-- Migration history and presence of all 34 release migrations.
 SELECT version, checksum, applied_at
 FROM schema_migrations
 ORDER BY version;
@@ -132,6 +132,10 @@ FROM (
   UNION ALL SELECT '20261125_004_admin_audit_append_only.sql'
   UNION ALL SELECT '20261130_001_bot_settings.sql'
   UNION ALL SELECT '20261202_001_payment_card_posters.sql'
+  UNION ALL SELECT '20261203_001_admin_engagement_tools.sql'
+  UNION ALL SELECT '20261203_002_custom_button_admin_sessions.sql'
+  UNION ALL SELECT '20261203_003_broadcast_admin_sessions.sql'
+  UNION ALL SELECT '20261204_001_custom_button_placement.sql'
 ) expected
 LEFT JOIN schema_migrations actual ON actual.version=expected.version
 ORDER BY expected.version;
