@@ -1,20 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {maskCampaignPhone,formatCampaignSequence,isolateLtrForPdf} from '../../src/modules/campaigns/campaign-participant-pdf.service.js';
+import {maskCampaignPhone,formatCampaignSequence,isolateLtrForPdf,reversePersianNumbersForPdf} from '../../src/modules/campaigns/campaign-participant-pdf.service.js';
 
 test('campaign PDF masks exactly the three central phone digits',()=>{
-  assert.equal(maskCampaignPhone('09126906908'),'۰۹۱۲***۶۹۰۸');
-  assert.equal(maskCampaignPhone('+989126906908'),'۰۹۱۲***۶۹۰۸');
-  assert.equal(maskCampaignPhone('00989126906908'),'۰۹۱۲***۶۹۰۸');
-  assert.equal(maskCampaignPhone('9126906908'),'۰۹۱۲***۶۹۰۸');
-  assert.equal(maskCampaignPhone('۰۹۱۲۶۹۰۶۹۰۸'),'۰۹۱۲***۶۹۰۸');
-  assert.equal(maskCampaignPhone('٠٩١٢٦٩٠٦٩٠٨'),'۰۹۱۲***۶۹۰۸');
-  assert.equal(maskCampaignPhone('123456'),'******');
-  assert.equal(maskCampaignPhone('12345'),'*****');
+  assert.equal(maskCampaignPhone('09126906908'),'۰۹۱۲xxx۶۹۰۸');
+  assert.equal(maskCampaignPhone('+989126906908'),'۰۹۱۲xxx۶۹۰۸');
+  assert.equal(maskCampaignPhone('00989126906908'),'۰۹۱۲xxx۶۹۰۸');
+  assert.equal(maskCampaignPhone('9126906908'),'۰۹۱۲xxx۶۹۰۸');
+  assert.equal(maskCampaignPhone('۰۹۱۲۶۹۰۶۹۰۸'),'۰۹۱۲xxx۶۹۰۸');
+  assert.equal(maskCampaignPhone('٠٩١٢٦٩٠٦٩٠٨'),'۰۹۱۲xxx۶۹۰۸');
+  assert.equal(maskCampaignPhone('123456'),'xxxxxx');
+  assert.equal(maskCampaignPhone('12345'),'xxx**');
 });
 
 test('PDF LTR isolation uses boundary marks without embedding controls',()=>{
-  assert.equal(isolateLtrForPdf('۰۹۱۲***۷۱۳۱'),'\u200E۰۹۱۲***۷۱۳۱\u200E');
+  assert.equal(isolateLtrForPdf('۰۹۱۲xxx۷۱۳۱'),'\u200E۰۹۱۲xxx۷۱۳۱\u200E');
   assert.equal(isolateLtrForPdf('۱۰۶۰۸'),'\u200E۱۰۶۰۸\u200E');
 });
 
@@ -22,6 +22,16 @@ test('campaign PDF displays only the sequential campaign code in Persian digits'
   assert.equal(formatCampaignSequence(10608),'۱۰۶۰۸');
   assert.throws(()=>formatCampaignSequence(0));
   assert.throws(()=>formatCampaignSequence('invalid'));
+});
+
+
+test('PDF reverses Persian numeral runs to preserve their visual order in RTL rendering',()=>{
+  assert.equal(reversePersianNumbersForPdf('۱۲۳۴۵'),'۵۴۳۲۱');
+  assert.equal(reversePersianNumbersForPdf('صفحه ۱۲ از ۳۴'),'صفحه ۲۱ از ۴۳');
+  assert.equal(reversePersianNumbersForPdf('کمپین ۱۴۰۵ - کد ۱۲۳'),'کمپین ۵۰۴۱ - کد ۳۲۱');
+  assert.equal(reversePersianNumbersForPdf('۰۹۱۲xxx۷۱۳۱'),'۱۳۱۷xxx۲۱۹۰');
+  assert.equal(reversePersianNumbersForPdf('نام فارسی ۱۲۳ ABC ۴۵۶'),'نام فارسی ۳۲۱ ABC ۶۵۴');
+  assert.equal(reversePersianNumbersForPdf('تنها ۷'),'تنها ۷');
 });
 
 test('campaign participant PDF is generated with campaign-scoped sequential rows',async()=>{
