@@ -9,8 +9,8 @@ test('campaign PDF masks exactly the three central phone digits',()=>{
   assert.equal(maskCampaignPhone('9126906908'),'۰۹۱۲xxx۶۹۰۸');
   assert.equal(maskCampaignPhone('۰۹۱۲۶۹۰۶۹۰۸'),'۰۹۱۲xxx۶۹۰۸');
   assert.equal(maskCampaignPhone('٠٩١٢٦٩٠٦٩٠٨'),'۰۹۱۲xxx۶۹۰۸');
-  assert.equal(maskCampaignPhone('123456'),'xxxxxx');
-  assert.equal(maskCampaignPhone('12345'),'xxx**');
+  assert.equal(maskCampaignPhone('123456'),'******');
+  assert.equal(maskCampaignPhone('12345'),'*****');
 });
 
 test('PDF LTR isolation uses boundary marks without embedding controls',()=>{
