@@ -34,11 +34,16 @@ const expectedReleaseMigrations=[
   '20261125_003_participant_session_replay.sql',
   '20261125_004_admin_audit_append_only.sql',
   '20261130_001_bot_settings.sql',
-  '20261202_001_payment_card_posters.sql'
+  '20261202_001_payment_card_posters.sql',
+  '20261203_001_admin_engagement_tools.sql',
+  '20261203_002_custom_button_admin_sessions.sql',
+  '20261203_003_broadcast_admin_sessions.sql',
+  '20261204_001_custom_button_placement.sql',
+  '20261204_002_custom_button_placement_session_step.sql'
 ];
 
 test('production migration preflight enumerates every release migration in order',()=>{
-  assert.equal(expectedReleaseMigrations.length,30);
+  assert.equal(expectedReleaseMigrations.length,35);
   for(const migration of expectedReleaseMigrations){
     assert.ok(preflight.includes(migration),`preflight is missing ${migration}`);
   }
@@ -125,7 +130,7 @@ test('release readiness inventory lists every SQL migration in the repository',(
     .filter(name=>name.endsWith('.sql'))
     .sort();
   const readiness=readFileSync(new URL('../../docs/RELEASE_READINESS.md',import.meta.url),'utf8');
-  assert.equal(migrations.length,34,'Update the release-readiness inventory when adding or removing migrations.');
+  assert.equal(migrations.length,35,'Update the release-readiness inventory when adding or removing migrations.');
   for(const migration of migrations){
     assert.ok(readiness.includes('`'+migration+'`'),'Release readiness inventory is missing '+migration);
   }
