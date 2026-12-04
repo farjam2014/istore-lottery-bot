@@ -1,5 +1,6 @@
 import {pool} from '../../database/pool.js';
 
+const placements=new Set(['after_lottery','bottom']);
 function normalizeButton({title,responseText}={}){
   const normalizedTitle=String(title??'').trim();
   const normalizedResponse=String(responseText??'').trim();
@@ -7,28 +8,32 @@ function normalizeButton({title,responseText}={}){
   if(!normalizedResponse||normalizedResponse.length>4000)throw new TypeError('متن پاسخ باید بین ۱ تا ۴۰۰۰ نویسه باشد.');
   return {title:normalizedTitle,responseText:normalizedResponse};
 }
-function actorId(value){const id=String(value??'');if(!/^\d{5,20}$/.test(id))throw new TypeError('شناسه مدیر معتبر نیست.');return id;}
+function normalizePlacement(value='after_lottery'){
+  if(!placements.has(value))throw new TypeError('جایگاه کلید معتبر نیست.');
+  return value;
+}
+function actorId(value){const id=String(value??'');if(!/^\\d{5,20}$/.test(id))throw new TypeError('شناسه مدیر معتبر نیست.');return id;}
 async function audit(executor,actor,action,id,details={}){
   await executor.execute('INSERT INTO admin_audit_log(admin_telegram_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?)',[actor,action,'bot_menu_button',id,JSON.stringify(details)]);
 }
 export async function listBotMenuButtons({activeOnly=false,executor=pool}={}){
-  const [rows]=await executor.execute('SELECT id,title,response_text,is_active,display_order FROM bot_menu_buttons '+(activeOnly?'WHERE is_active=1 ':'')+'ORDER BY display_order,id');
+  const [rows]=await executor.execute("SELECT id,title,response_text,is_active,display_order,placement FROM bot_menu_buttons "+(activeOnly?'WHERE is_active=1 ':'')+"ORDER BY CASE placement WHEN 'after_lottery' THEN 0 ELSE 1 END,display_order,id");
   return rows;
 }
 export async function getBotMenuButton(id,{activeOnly=false,executor=pool}={}){
-  const [rows]=await executor.execute('SELECT id,title,response_text,is_active,display_order FROM bot_menu_buttons WHERE id=?'+(activeOnly?' AND is_active=1':''),[id]);
+  const [rows]=await executor.execute('SELECT id,title,response_text,is_active,display_order,placement FROM bot_menu_buttons WHERE id=?'+(activeOnly?' AND is_active=1':''),[id]);
   return rows[0]??null;
 }
-export async function createBotMenuButton({title,responseText,adminTelegramId}={}){
-  const value=normalizeButton({title,responseText}),actor=actorId(adminTelegramId);
+export async function createBotMenuButton({title,responseText,placement='after_lottery',adminTelegramId}={}){
+  const value=normalizeButton({title,responseText}),position=normalizePlacement(placement),actor=actorId(adminTelegramId);
   const c=await pool.getConnection();
   try{
     await c.beginTransaction();
     const [existing]=await c.execute('SELECT id FROM bot_menu_buttons FOR UPDATE');
     if(existing.length>=20)throw new Error('حداکثر ۲۰ کلید سفارشی قابل تعریف است.');
-    const [result]=await c.execute('INSERT INTO bot_menu_buttons(title,response_text,is_active,display_order,created_by,updated_by) VALUES(?,?,1,0,?,?)',[value.title,value.responseText,actor,actor]);
-    await c.execute('UPDATE bot_menu_buttons SET display_order=? WHERE id=?',[Number(result.insertId),result.insertId]);
-    await audit(c,actor,'bot_menu_button.created',result.insertId,{title:value.title});
+    const [[order]]=await c.execute('SELECT COALESCE(MAX(display_order),0)+1 next_order FROM bot_menu_buttons WHERE placement=?',[position]);
+    const [result]=await c.execute('INSERT INTO bot_menu_buttons(title,response_text,is_active,display_order,placement,created_by,updated_by) VALUES(?,?,1,?,?,?,?)',[value.title,value.responseText,Number(order.next_order),position,actor,actor]);
+    await audit(c,actor,'bot_menu_button.created',result.insertId,{title:value.title,placement:position});
     await c.commit();return Number(result.insertId);
   }catch(error){await c.rollback();throw error;}finally{c.release();}
 }
@@ -42,6 +47,21 @@ export async function updateBotMenuButton({id,title,responseText,adminTelegramId
     if(!result.affectedRows)throw new Error('کلید موردنظر پیدا نشد.');
     await audit(c,actor,'bot_menu_button.updated',buttonId,{title:value.title});
     await c.commit();
+  }catch(error){try{await c.rollback();}catch{}throw error;}finally{c.release();}
+}
+export async function setBotMenuButtonPlacement({id,placement,adminTelegramId}={}){
+  const buttonId=Number(id),position=normalizePlacement(placement),actor=actorId(adminTelegramId);
+  if(!Number.isSafeInteger(buttonId)||buttonId<1)throw new TypeError('شناسه کلید معتبر نیست.');
+  const c=await pool.getConnection();
+  try{
+    await c.beginTransaction();
+    const [[button]]=await c.execute('SELECT id,placement FROM bot_menu_buttons WHERE id=? FOR UPDATE',[buttonId]);
+    if(!button)throw new Error('کلید موردنظر پیدا نشد.');
+    if(button.placement===position){await c.commit();return false;}
+    const [[order]]=await c.execute('SELECT COALESCE(MAX(display_order),0)+1 next_order FROM bot_menu_buttons WHERE placement=?',[position]);
+    await c.execute('UPDATE bot_menu_buttons SET placement=?,display_order=?,updated_by=? WHERE id=?',[position,Number(order.next_order),actor,buttonId]);
+    await audit(c,actor,'bot_menu_button.placement_changed',buttonId,{from:button.placement,to:position});
+    await c.commit();return true;
   }catch(error){try{await c.rollback();}catch{}throw error;}finally{c.release();}
 }
 export async function setBotMenuButtonActive({id,active,adminTelegramId}={}){
@@ -62,10 +82,10 @@ export async function deleteBotMenuButton({id,adminTelegramId}={}){
   const c=await pool.getConnection();
   try{
     await c.beginTransaction();
-    const [[button]]=await c.execute('SELECT title FROM bot_menu_buttons WHERE id=? FOR UPDATE',[buttonId]);
+    const [[button]]=await c.execute('SELECT title,placement FROM bot_menu_buttons WHERE id=? FOR UPDATE',[buttonId]);
     if(!button){await c.rollback();throw new Error('کلید موردنظر پیدا نشد.');}
     await c.execute('DELETE FROM bot_menu_buttons WHERE id=?',[buttonId]);
-    await audit(c,actor,'bot_menu_button.deleted',buttonId,{title:button.title});
+    await audit(c,actor,'bot_menu_button.deleted',buttonId,{title:button.title,placement:button.placement});
     await c.commit();
   }catch(error){try{await c.rollback();}catch{}throw error;}finally{c.release();}
 }
@@ -75,7 +95,7 @@ export async function moveBotMenuButton({id,direction,adminTelegramId}={}){
   const c=await pool.getConnection();
   try{
     await c.beginTransaction();
-    const [rows]=await c.execute('SELECT id,display_order FROM bot_menu_buttons ORDER BY display_order,id FOR UPDATE');
+    const [rows]=await c.execute('SELECT id,display_order FROM bot_menu_buttons WHERE placement=(SELECT placement FROM bot_menu_buttons WHERE id=?) ORDER BY display_order,id FOR UPDATE',[buttonId]);
     const index=rows.findIndex(row=>Number(row.id)===buttonId),otherIndex=index+(direction==='up'?-1:1);
     if(index<0){await c.rollback();throw new Error('کلید موردنظر پیدا نشد.');}
     if(otherIndex<0||otherIndex>=rows.length){await c.rollback();return false;}
