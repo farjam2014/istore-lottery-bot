@@ -12,14 +12,14 @@ const pdfmake=require('pdfmake-rtl');
 const persianDigits='۰۱۲۳۴۵۶۷۸۹';
 function toPersianDigits(value){return String(value).replace(/[0-9]/g,digit=>persianDigits[Number(digit)]);}
 export function maskCampaignPhone(value){
-  let digits=String(value??'').replace(/[۰-۹٠-٩]/g,digit=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)>=0?'۰۱۲۳۴۵۶۷۸۹'.indexOf(digit):'٠١٢٣٤٥٦٧٨٩'.indexOf(digit))).replace(/\\D/g,'');
+  let digits=String(value??'').replace(/[۰-۹٠-٩]/g,digit=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)>=0?'۰۱۲۳۴۵۶۷۸۹'.indexOf(digit):'٠١٢٣٤٥٦٧٨٩'.indexOf(digit))).replace(/\D/g,'');
   if(digits.startsWith('0098')&&digits.length===14)digits='0'+digits.slice(4);
   else if(digits.startsWith('98')&&digits.length===12)digits='0'+digits.slice(2);
   else if(digits.length===10&&digits.startsWith('9'))digits='0'+digits;
   if(digits.length<=8)return '*'.repeat(digits.length);
   return toPersianDigits(digits.slice(0,4))+'***'+toPersianDigits(digits.slice(-4));
 }
-function isolatePhoneForPdf(value){return '\\u2066'+value+'\\u2069';}
+function isolatePhoneForPdf(value){return '\u2066'+value+'\u2069';}
 export function formatCampaignSequence(value){
   const sequence=Number(value);
   if(!Number.isSafeInteger(sequence)||sequence<1)throw new TypeError('شماره ترتیبی کد معتبر نیست.');
