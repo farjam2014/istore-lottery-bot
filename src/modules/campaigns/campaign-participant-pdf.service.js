@@ -19,7 +19,7 @@ export function maskCampaignPhone(value){
   return toPersianDigits(digits.slice(0,4))+'***'+toPersianDigits(digits.slice(-4));
 }
 export function isolateLtrForPdf(value){
-  return '\\u200E'+String(value??'')+'\\u200E';
+  return '\u200E'+String(value??'')+'\u200E';
 }
 export function formatCampaignSequence(value){
   const sequence=Number(value);
