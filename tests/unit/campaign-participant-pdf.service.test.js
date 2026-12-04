@@ -7,6 +7,8 @@ test('campaign PDF masks exactly the three central phone digits',()=>{
   assert.equal(maskCampaignPhone('+989126906908'),'۰۹۱۲***۶۹۰۸');
   assert.equal(maskCampaignPhone('00989126906908'),'۰۹۱۲***۶۹۰۸');
   assert.equal(maskCampaignPhone('9126906908'),'۰۹۱۲***۶۹۰۸');
+  assert.equal(maskCampaignPhone('۰۹۱۲۶۹۰۶۹۰۸'),'۰۹۱۲***۶۹۰۸');
+  assert.equal(maskCampaignPhone('٠٩١٢٦٩٠٦٩٠٨'),'۰۹۱۲***۶۹۰۸');
   assert.equal(maskCampaignPhone('123456'),'******');
   assert.equal(maskCampaignPhone('12345'),'*****');
 });
