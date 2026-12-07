@@ -55,10 +55,12 @@ async function showCampaigns(ctx){
   );
   const buttons=[];
   for(const row of rows){
-    buttons.push([
+    const actions=[
       Markup.button.callback('#'+row.id+' | '+String(row.title).slice(0,25)+' | '+row.status+' | '+Number(row.participant_count),'admin:campaign-broadcast:campaign:'+row.id),
       Markup.button.callback('📊 گزارش','admin:campaign-broadcast:report:'+row.id)
-    ]);
+    ];
+    if(['drawn','archived'].includes(row.status))actions.push(Markup.button.callback('📨 اطلاع‌رسانی نتیجه','admin:campaign-broadcast:result:'+row.id));
+    buttons.push(actions);
   }
   buttons.push([Markup.button.callback('↩️ بازگشت به مرکز پیام','admin:message-center')]);
   return respond(ctx,'📣 پیام‌رسانی کمپین\n\nکمپین موردنظر را برای ارسال پیام انتخاب کنید یا گزارش عملکرد بازاریابی آن را ببینید.',Markup.inlineKeyboard(buttons));
