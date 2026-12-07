@@ -1,12 +1,3 @@
-CREATE TABLE IF NOT EXISTS participant_marketing_preferences (
-  participant_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
-  marketing_opt_in TINYINT(1) NOT NULL DEFAULT 0,
-  opted_in_at DATETIME NULL,
-  opted_out_at DATETIME NULL,
-  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  CONSTRAINT fk_marketing_preference_participant FOREIGN KEY(participant_id) REFERENCES participants(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 CREATE TABLE IF NOT EXISTS campaign_broadcast_targets (
   job_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
   campaign_id BIGINT UNSIGNED NOT NULL,
@@ -117,6 +108,3 @@ CREATE TABLE IF NOT EXISTS discount_admin_sessions (
   KEY idx_discount_admin_session_updated(updated_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-ALTER TABLE telegram_notification_outbox
-  ADD COLUMN marketing_participant_id BIGINT UNSIGNED NULL,
-  ADD KEY idx_outbox_marketing_participant(status,marketing_participant_id,available_at);

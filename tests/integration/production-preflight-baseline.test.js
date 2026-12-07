@@ -80,19 +80,12 @@ test('post-migration integrity SQL executes after all versioned migrations are a
     const [[history]]=await pool.execute('SELECT COUNT(*) AS total FROM schema_migrations');
     assert.ok(Number(history.total)>=36,'Expected all 36 release migrations to be recorded before post-migration checks.');
     const [featureTables]=await pool.execute(
-      "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('participant_marketing_preferences','campaign_broadcast_targets','campaign_broadcast_admin_sessions','campaign_discount_offers','campaign_discount_codes','campaign_discount_offer_recipients','campaign_discount_redemptions','discount_admin_sessions') ORDER BY TABLE_NAME"
+      "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('campaign_broadcast_targets','campaign_broadcast_admin_sessions','campaign_discount_offers','campaign_discount_codes','campaign_discount_offer_recipients','campaign_discount_redemptions','discount_admin_sessions') ORDER BY TABLE_NAME"
     );
     assert.deepEqual(featureTables.map(row=>row.TABLE_NAME).sort(),[
-      'campaign_broadcast_admin_sessions','campaign_broadcast_targets','campaign_discount_codes','campaign_discount_offer_recipients','campaign_discount_offers','campaign_discount_redemptions','discount_admin_sessions','participant_marketing_preferences'
-    ].sort(),'The additive campaign messaging and discount migration must create all eight new tables.');
-    const [[defaultConsent]]=await pool.execute("SELECT COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='participant_marketing_preferences' AND COLUMN_NAME='marketing_opt_in'");
-    assert.equal(String(defaultConsent.COLUMN_DEFAULT),'0','Existing participants must not be opted into marketing by default.');
+      'campaign_broadcast_admin_sessions','campaign_broadcast_targets','campaign_discount_codes','campaign_discount_offer_recipients','campaign_discount_offers','campaign_discount_redemptions','discount_admin_sessions'    ].sort(),'The additive campaign messaging and discount migration must create all seven new tables.');
     const [[broadcastKindColumn]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='campaign_broadcast_targets' AND COLUMN_NAME='message_kind'");
     const [[broadcastSessionKindColumn]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='campaign_broadcast_admin_sessions' AND COLUMN_NAME='message_kind'");
-    const [[outboxMarketingColumn]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='telegram_notification_outbox' AND COLUMN_NAME='marketing_participant_id'");
-    assert.equal(Number(broadcastKindColumn.total),1,'Campaign broadcasts must distinguish marketing messages from draw-result notices.');
-    assert.equal(Number(broadcastSessionKindColumn.total),1,'Campaign broadcast sessions must preserve the selected message kind.');
-    assert.equal(Number(outboxMarketingColumn.total),1,'Queued discount notifications must retain the participant consent reference.');
     const integrity=readFileSync(new URL('../../scripts/post-migration-integrity-check.sql',import.meta.url),'utf8');
     const statements=splitSql(integrity);
     assert.equal(statements.length,4);

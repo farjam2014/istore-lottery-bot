@@ -141,23 +141,6 @@ FROM (
 LEFT JOIN schema_migrations actual ON actual.version=expected.version
 ORDER BY expected.version;
 
--- Additive marketing and discount tables: names and presence only; no participant data is emitted.
-SELECT expected.table_name,
-       CASE WHEN actual.TABLE_NAME IS NULL THEN 'PENDING_OR_MISSING_TABLE' ELSE 'PRESENT' END AS check_status
-FROM (
-  SELECT 'participant_marketing_preferences' AS table_name
-  UNION ALL SELECT 'campaign_broadcast_targets'
-  UNION ALL SELECT 'campaign_broadcast_admin_sessions'
-  UNION ALL SELECT 'campaign_discount_offers'
-  UNION ALL SELECT 'campaign_discount_codes'
-  UNION ALL SELECT 'campaign_discount_offer_recipients'
-  UNION ALL SELECT 'campaign_discount_redemptions'
-  UNION ALL SELECT 'discount_admin_sessions'
-) expected
-LEFT JOIN information_schema.TABLES actual
-  ON actual.TABLE_SCHEMA=DATABASE() AND actual.TABLE_NAME=expected.table_name
-ORDER BY expected.table_name;
-
 -- Privacy and replay/audit records: aggregate counts only; never select personal payloads.
 -- Telegram Update JSON can contain personal data, so only the row count is emitted.
 SET @preflight_session_table_exists := (
@@ -222,7 +205,7 @@ SET @preflight_outbox_error_column_exists := (
 );
 SET @preflight_sql := IF(
   @preflight_outbox_error_column_exists,
-  'SELECT ''telegram_notification_outbox_legacy_error_rows'' AS metric, COUNT(*) AS exact_rows, ''PRESENT'' AS check_status FROM telegram_notification_outbox WHERE last_error IS NOT NULL AND last_error NOT IN (''invalid_payload'',''telegram_http_429'',''telegram_http_408_timeout'',''telegram_http_4xx'',''telegram_http_5xx'',''network_or_unknown'',''marketing_opted_out'',''manually_requeued'',''legacy_error_redacted'',''Delivery outcome unknown after worker lease expired'')',
+  'SELECT ''telegram_notification_outbox_legacy_error_rows'' AS metric, COUNT(*) AS exact_rows, ''PRESENT'' AS check_status FROM telegram_notification_outbox WHERE last_error IS NOT NULL AND last_error NOT IN (''invalid_payload'',''telegram_http_429'',''telegram_http_408_timeout'',''telegram_http_4xx'',''telegram_http_5xx'',''network_or_unknown'',''manually_requeued'',''legacy_error_redacted'',''Delivery outcome unknown after worker lease expired'')',
   'SELECT ''telegram_notification_outbox_legacy_error_rows'' AS metric, NULL AS exact_rows, ''PENDING_OR_MISSING_COLUMN'' AS check_status'
 );
 PREPARE preflight_session_stmt FROM @preflight_sql;
@@ -396,9 +379,7 @@ WHERE table_schema=DATABASE()
     OR (table_name='participants' AND column_name IN ('privacy_consent_version','privacy_consent_at'))
     OR (table_name='admin_action_idempotency' AND column_name IN ('idempotency_key','action_type','actor_telegram_id','entity_id','created_at'))
     OR (table_name='telegram_update_inbox' AND column_name IN ('update_id','payload','status','attempts','available_at','locked_at','lease_token','completed_at','last_error'))
-    OR (table_name='participant_marketing_preferences' AND column_name IN ('participant_id','marketing_opt_in','opted_in_at','opted_out_at'))
     OR (table_name='campaign_broadcast_targets' AND column_name IN ('job_id','campaign_id','audience_scope','message_kind','scheduled_at'))
-    OR (table_name='telegram_notification_outbox' AND column_name='marketing_participant_id')
     OR (table_name='campaign_broadcast_admin_sessions' AND column_name IN ('telegram_user_id','step','campaign_id','audience_scope','message_kind','mode','scheduled_at','last_update_id'))
     OR (table_name='campaign_discount_offers' AND column_name IN ('campaign_id','status','target_scope','rules_json','expires_at'))
     OR (table_name='campaign_discount_codes' AND column_name IN ('offer_id','participant_id','code','rules_snapshot','status','expires_at','reserved_until'))

@@ -104,18 +104,7 @@ export async function assertPaidCodeQuantityBackfillSafe(connection){
 }
 async function migrationStatementAlreadyApplied(connection,file,index){
   if(file==='20261207_001_campaign_marketing_discounts.sql'){
-    if(index===8)return allSchemaChecks(connection,[
-      hasColumn(connection,'telegram_notification_outbox','marketing_participant_id'),
-      hasIndex(connection,'telegram_notification_outbox','idx_outbox_marketing_participant')
-    ],'Incompatible or partial notification Outbox marketing-consent guard. Inspect before migration recovery.');
     const checks=[
-      [
-        hasTable(connection,'participant_marketing_preferences'),
-        hasColumn(connection,'participant_marketing_preferences','marketing_opt_in'),
-        hasColumn(connection,'participant_marketing_preferences','opted_in_at'),
-        hasColumn(connection,'participant_marketing_preferences','opted_out_at'),
-        hasForeignKey(connection,'participant_marketing_preferences','fk_marketing_preference_participant')
-      ],
       [
         hasTable(connection,'campaign_broadcast_targets'),
         hasColumn(connection,'campaign_broadcast_targets','campaign_id'),
@@ -177,7 +166,6 @@ async function migrationStatementAlreadyApplied(connection,file,index){
     ];
     if(index<0||index>=checks.length)throw new Error('Unexpected statement index in 20261207_001_campaign_marketing_discounts.sql.');
     return allSchemaChecks(connection,checks[index],'Incompatible or partial schema in 20261207_001_campaign_marketing_discounts.sql statement '+(index+1)+'. Inspect the affected table before migration recovery.');
-
   }
   if(file==='20261203_003_broadcast_admin_sessions.sql'){
     if(index!==0)throw new Error('Unexpected statement index in 20261203_003_broadcast_admin_sessions.sql.');

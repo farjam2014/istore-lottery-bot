@@ -63,11 +63,9 @@ test('production migration preflight checks current privacy and replay schema ca
     "table_name='payment_admin_sessions' AND column_name='last_update_id'",
     "table_name='admin_role_sessions' AND column_name='last_update_id'",
     "table_name='admin_action_idempotency' AND column_name IN ('idempotency_key','action_type','actor_telegram_id','entity_id','created_at')",
-    "table_name='participant_marketing_preferences' AND column_name IN ('participant_id','marketing_opt_in','opted_in_at','opted_out_at')",
     "table_name='campaign_broadcast_targets' AND column_name IN ('job_id','campaign_id','audience_scope','message_kind','scheduled_at')",
     "table_name='campaign_broadcast_admin_sessions' AND column_name IN ('telegram_user_id','step','campaign_id','audience_scope','message_kind','mode','scheduled_at','last_update_id')",
     "table_name='campaign_discount_codes' AND column_name IN ('offer_id','participant_id','code','rules_snapshot','status','expires_at','reserved_until')",
-    "table_name='telegram_notification_outbox' AND column_name='marketing_participant_id'"
   ]){
     assert.ok(preflight.includes(fragment),`preflight is missing schema capability check: ${fragment}`);
   }
@@ -81,7 +79,7 @@ test('production preflight reports privacy, Telegram inbox, notification Outbox,
     "SELECT ''admin_action_idempotency'' AS table_name, COUNT(*) AS exact_rows",
     "SELECT status, COUNT(*) AS exact_rows, COALESCE(SUM(OCTET_LENGTH(payload)),0) AS payload_bytes",
     "SELECT ''telegram_notification_outbox_legacy_error_rows'' AS metric, COUNT(*) AS exact_rows",
-    "last_error NOT IN (''invalid_payload'',''telegram_http_429'',''telegram_http_408_timeout'',''telegram_http_4xx'',''telegram_http_5xx'',''network_or_unknown'',''marketing_opted_out'',''manually_requeued'',''legacy_error_redacted'",
+    "last_error NOT IN (''invalid_payload'',''telegram_http_429'',''telegram_http_408_timeout'',''telegram_http_4xx'',''telegram_http_5xx'',''network_or_unknown'',''manually_requeued'',''legacy_error_redacted'",
     "SUM(privacy_consent_at IS NULL) AS missing_acceptance_timestamp_count",
     "PENDING_MIGRATION_002",
     "PENDING_OR_MISSING_TABLE"
