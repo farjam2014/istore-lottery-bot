@@ -39,7 +39,7 @@ After all migrations and integrity checks pass, configure and verify encrypted s
 
 ## 3. Migration order and behavior
 
-The migration runner sorts SQL files lexicographically by filename. The current source contains 36 migrations, applied in this order:
+The migration runner sorts SQL files lexicographically by filename. The current source contains 37 migrations, applied in this order:
 
 1. `20261114_001_payment_expiry_reference.sql` — removes the one-order-per-entry restriction, adds unique payment references, expiry metadata, and outbox delivery metadata.
 2. `20261114_002_campaign_details.sql` — adds campaign poster, prize, draw, terms, and payment-method fields and expands the campaign wizard.
@@ -77,6 +77,7 @@ The migration runner sorts SQL files lexicographically by filename. The current 
 34. `20261204_001_custom_button_placement.sql` — adds the `after_lottery` and `bottom` placement groups and an index for active custom-button ordering.
 35. `20261204_002_custom_button_placement_session_step.sql` — adds `create_placement` to the replay-aware custom-button admin session state enum.
 36. `20261207_001_campaign_marketing_discounts.sql` — adds campaign messaging/result-message targets, one-group/one-method discount offers and one-time codes, redemption confirmations, and replay-aware admin sessions.
+37. `20261208_001_remove_privacy_consent.sql` — removes obsolete participant consent metadata.
 
 Important migration properties:
 
