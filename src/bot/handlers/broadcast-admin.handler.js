@@ -18,19 +18,30 @@ async function showCenter(ctx){
   const rows=jobs.map(job=>[Markup.button.callback('#'+job.id+' | '+modeLabel[job.mode]+' | '+(stateLabel[job.status]||job.status)+' | '+job.sent_count+'/'+job.total_recipients,'admin:message-center:job:'+job.id)]);
   rows.unshift([Markup.button.callback('🎯 ارسال هدفمند به شرکت‌کنندگان کمپین','admin:message-center:targeted')]);
   rows.unshift([Markup.button.callback('🎫 مدیریت کدهای تخفیف','admin:discounts')]);
-  rows.unshift([Markup.button.callback('🎯 ارسال هدفمند به شرکت‌کنندگان کمپین','admin:message-center:targeted')]);
-  rows.unshift([Markup.button.callback('🎫 مدیریت کدهای تخفیف','admin:discounts')]);
   rows.unshift([Markup.button.callback('➕ فوروارد همگانی با حفظ مبدأ','admin:message-center:new:forward')]);
   rows.unshift([Markup.button.callback('➕ پیام همگانی بدون مبدأ','admin:message-center:new:copy')]);
   rows.push([Markup.button.callback('↩️ بازگشت به پنل مدیریت','admin:home')]);
-  return respond(ctx,'📣 مرکز پیام مدیریت\n\nفوروارد، مشخصات پیام منبع را حفظ می‌کند. پیام همگانی، محتوا را بدون نمایش منبع کپی می‌کند. مخاطبان فعلی: کاربران ثبت‌نام‌شده و فعال ربات.\n\nارسال هدفمند کمپین، مخاطبان کمپین‌های فعال و پایان‌یافته را بر اساس گروه انتخاب می‌کند و فقط به کاربران دارای رضایت تبلیغاتی می‌رسد.',Markup.inlineKeyboard(rows));
+  return respond(ctx,'📣 مرکز پیام مدیریت\n\nفوروارد و کپی همگانی مطابق رفتار فعلی به کاربران ثبت‌نام‌شده و فعال ارسال می‌شوند. ارسال هدفمند کمپین برای پیام‌های بازاریابی فقط به کاربران دارای رضایت ارسال می‌شود؛ اطلاع‌رسانی نتیجه قرعه‌کشی پس از تأیید مدیر به برندگان یا غیر برندگان می‌رسد.',Markup.inlineKeyboard(rows));
 }
 async function showJob(ctx,id){
   const job=await getBroadcastJob(id);
   if(!job)return showCenter(ctx);
-  const audienceLabels={all_participants:'تمام شرکت‌کنندگان',winners:'برندگان',non_winners:'غیر برندگان',codes_issued:'دریافت‌کنندگان کد قرعه‌کشی',payment_approved:'پرداخت تأییدشده',payment_pending:'سفارش پرداخت باز',discount_issued:'دارندگان کد تخفیف',discount_unused:'کد تخفیف استفاده‌نشده'};
-  const campaignDetails=job.campaign_id?'\nکمپین: '+job.campaign_title+' (#'+job.campaign_id+')\nمخاطبان: '+(audienceLabels[job.audience_scope]||job.audience_scope)+'\nزمان اجرا: '+(job.scheduled_at?formatTehranDateTime(job.scheduled_at):'فوری'):'';
-  const text='📣 ارسال #'+job.id+'\\nنوع: '+modeLabel[job.mode]+'\\nوضعیت: '+(stateLabel[job.status]||job.status)+campaignDetails+'\\nکل مخاطبان: '+job.total_recipients+'\\nموفق: '+job.sent_count+'\\nناموفق: '+job.failed_count+'\\nنامشخص: '+job.uncertain_count+'\\nایجاد: '+new Date(job.created_at).toLocaleString('fa-IR');
+  const audienceLabels={all_participants:'تمام شرکت‌کنندگان',winners:'برندگان',non_winners:'غیر برندگان'};
+  const kindLabel={marketing:'بازاریابی با رضایت کاربر',draw_result:'اطلاع‌رسانی نتیجه قرعه‌کشی'};
+  const campaignDetails=job.campaign_id
+    ?'\nکمپین: '+job.campaign_title+' (#'+job.campaign_id+')'+
+      '\nمخاطبان: '+(audienceLabels[job.audience_scope]||job.audience_scope)+
+      '\nنوع پیام: '+(kindLabel[job.message_kind]||job.message_kind)+
+      '\nزمان اجرا: '+(job.scheduled_at?formatTehranDateTime(job.scheduled_at):'فوری')
+    :'';
+  const text='📣 ارسال #'+job.id+
+    '\nنوع: '+modeLabel[job.mode]+
+    '\nوضعیت: '+(stateLabel[job.status]||job.status)+campaignDetails+
+    '\nکل مخاطبان: '+job.total_recipients+
+    '\nموفق: '+job.sent_count+
+    '\nناموفق: '+job.failed_count+
+    '\nنامشخص: '+job.uncertain_count+
+    '\nایجاد: '+new Date(job.created_at).toLocaleString('fa-IR');
   const rows=[];
   if(job.status==='draft')rows.push([Markup.button.callback('✅ تأیید و شروع ارسال','admin:message-center:confirm:'+job.id)]);
   if(['queued','running'].includes(job.status))rows.push([Markup.button.callback('⏸ توقف موقت','admin:message-center:pause:'+job.id)]);
@@ -39,6 +50,7 @@ async function showJob(ctx,id){
   rows.push([Markup.button.callback('↩️ بازگشت به مرکز پیام','admin:message-center')]);
   return respond(ctx,text,Markup.inlineKeyboard(rows));
 }
+
 async function beginCapture(ctx,mode){
   if(!allowed(ctx))return denied(ctx);
   const updateId=Number(ctx.update?.update_id);

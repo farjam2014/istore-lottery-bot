@@ -116,6 +116,7 @@ async function migrationStatementAlreadyApplied(connection,file,index){
         hasTable(connection,'campaign_broadcast_targets'),
         hasColumn(connection,'campaign_broadcast_targets','campaign_id'),
         hasColumn(connection,'campaign_broadcast_targets','audience_scope'),
+        hasColumn(connection,'campaign_broadcast_targets','message_kind'),
         hasColumn(connection,'campaign_broadcast_targets','scheduled_at'),
         hasForeignKey(connection,'campaign_broadcast_targets','fk_campaign_broadcast_target_job'),
         hasForeignKey(connection,'campaign_broadcast_targets','fk_campaign_broadcast_target_campaign'),
@@ -124,6 +125,7 @@ async function migrationStatementAlreadyApplied(connection,file,index){
       [
         hasTable(connection,'campaign_broadcast_admin_sessions'),
         hasColumn(connection,'campaign_broadcast_admin_sessions','step'),
+        hasColumn(connection,'campaign_broadcast_admin_sessions','message_kind'),
         hasColumn(connection,'campaign_broadcast_admin_sessions','last_update_id'),
         hasIndex(connection,'campaign_broadcast_admin_sessions','idx_campaign_broadcast_admin_session_updated')
       ],

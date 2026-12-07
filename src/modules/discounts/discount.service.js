@@ -6,8 +6,7 @@ import {formatTehranDateTime,parseUtcDateTime} from '../../shared/datetime.js';
 
 export const DISCOUNT_GROUPS=Object.freeze({
   phone:'گوشی موبایل',
-  accessories:'لوازم جانبی',
-  other:'سایر کالاها'
+  accessories:'لوازم جانبی'
 });
 
 const parseJson=value=>typeof value==='string'?JSON.parse(value):value;
@@ -22,32 +21,44 @@ const sqlDate=value=>{
 export function validateDiscountRules(rules){
   if(!rules||typeof rules!=='object'||Array.isArray(rules))throw new TypeError('قوانین تخفیف معتبر نیست.');
   const entries=Object.entries(rules);
-  if(!entries.length||entries.length>Object.keys(DISCOUNT_GROUPS).length)throw new Error('حداقل یک گروه کالایی باید تعریف شود.');
-  const normalized={};
-  for(const [key,rule] of entries){
-    if(!Object.hasOwn(DISCOUNT_GROUPS,key)||!rule||typeof rule!=='object')throw new Error('گروه کالایی تخفیف معتبر نیست.');
-    const mode=String(rule.mode||'');
-    if(!['percent','fixed','both'].includes(mode))throw new Error('روش تخفیف معتبر نیست.');
-    const percentBasisPoints=Number(rule.percentBasisPoints||0);
-    const fixedAmount=Number(rule.fixedAmount||0);
-    if(mode==='percent'&&(!Number.isSafeInteger(percentBasisPoints)||percentBasisPoints<1||percentBasisPoints>10000))throw new Error('درصد تخفیف باید بیشتر از صفر و حداکثر ۱۰۰ درصد باشد.');
-    if(mode==='fixed'&&(!Number.isSafeInteger(fixedAmount)||fixedAmount<1))throw new Error('مبلغ ثابت تخفیف باید عدد صحیح و مثبت باشد.');
-    if(mode==='both'&&(!Number.isSafeInteger(percentBasisPoints)||percentBasisPoints<1||percentBasisPoints>10000||!Number.isSafeInteger(fixedAmount)||fixedAmount<1))throw new Error('برای تخفیف ترکیبی، درصد و مبلغ ثابت معتبر الزامی است.');
-    normalized[key]={label:DISCOUNT_GROUPS[key],mode,percentBasisPoints:mode==='fixed'?0:percentBasisPoints,fixedAmount:mode==='percent'?0:fixedAmount};
-  }
-  return normalized;
+  if(entries.length!==1)throw new Error('برای هر کد فقط یک گروه کالایی انتخاب کنید: گوشی یا لوازم جانبی.');
+  const [key,rule]=entries[0];
+  if(!Object.hasOwn(DISCOUNT_GROUPS,key)||!rule||typeof rule!=='object')throw new Error('گروه کالایی تخفیف معتبر نیست.');
+  const mode=String(rule.mode||'');
+  if(!['percent','fixed'].includes(mode))throw new Error('روش تخفیف باید درصدی یا مبلغ ثابت باشد.');
+  const percentBasisPoints=Number(rule.percentBasisPoints||0);
+  const fixedAmount=Number(rule.fixedAmount||0);
+  if(mode==='percent'&&(!Number.isSafeInteger(percentBasisPoints)||percentBasisPoints<1||percentBasisPoints>10000))throw new Error('درصد تخفیف باید بیشتر از صفر و حداکثر ۱۰۰ درصد باشد.');
+  if(mode==='fixed'&&(!Number.isSafeInteger(fixedAmount)||fixedAmount<1))throw new Error('مبلغ ثابت تخفیف باید عدد صحیح و مثبت باشد.');
+  return {
+    [key]:{
+      label:DISCOUNT_GROUPS[key],
+      mode,
+      percentBasisPoints:mode==='fixed'?0:percentBasisPoints,
+      fixedAmount:mode==='percent'?0:fixedAmount
+    }
+  };
 }
 
 export function calculateDiscount({purchaseAmountToman,rule}={}){
   const amount=Number(purchaseAmountToman);
   if(!Number.isSafeInteger(amount)||amount<1)throw new RangeError('مبلغ خرید باید عدد صحیح و بیشتر از صفر باشد.');
-  if(!rule||!['percent','fixed','both'].includes(rule.mode))throw new TypeError('قانون تخفیف معتبر نیست.');
+  if(!rule||!['percent','fixed'].includes(rule.mode))throw new TypeError('قانون تخفیف معتبر نیست.');
   const percentBasisPoints=Number(rule.percentBasisPoints||0);
   const fixedAmount=Number(rule.fixedAmount||0);
-  const percentDiscount=rule.mode==='fixed'?0:Number((BigInt(amount)*BigInt(percentBasisPoints))/10000n);
-  const fixedDiscount=rule.mode==='percent'?0:fixedAmount;
-  const discountAmount=Math.min(amount,percentDiscount+fixedDiscount);
-  return {purchaseAmountToman:amount,percentBasisPoints,fixedDiscountToman:fixedDiscount,discountAmountToman:discountAmount,finalAmountToman:amount-discountAmount};
+  if(rule.mode==='percent'&&(!Number.isSafeInteger(percentBasisPoints)||percentBasisPoints<1||percentBasisPoints>10000))throw new TypeError('درصد تخفیف معتبر نیست.');
+  if(rule.mode==='fixed'&&(!Number.isSafeInteger(fixedAmount)||fixedAmount<1))throw new TypeError('مبلغ ثابت تخفیف معتبر نیست.');
+  const discountAmount=rule.mode==='percent'
+    ?Number((BigInt(amount)*BigInt(percentBasisPoints))/10000n)
+    :fixedAmount;
+  const boundedDiscount=Math.min(amount,discountAmount);
+  return {
+    purchaseAmountToman:amount,
+    percentBasisPoints:rule.mode==='percent'?percentBasisPoints:0,
+    fixedDiscountToman:rule.mode==='fixed'?fixedAmount:0,
+    discountAmountToman:boundedDiscount,
+    finalAmountToman:amount-boundedDiscount
+  };
 }
 
 export async function previewEligibleDiscountRecipients(campaignId){
@@ -95,14 +106,17 @@ export async function createCampaignDiscountOffer({campaignId,createdBy,rules,ex
 }
 
 function offerNotification({code,rules,expiresAt,campaignTitle}){
-  const lines=Object.entries(rules).map(([key,rule])=>{
-    const method=rule.mode==='percent'?'درصدی':rule.mode==='fixed'?'مبلغ ثابت':'درصدی + مبلغ ثابت';
-    const values=[];
-    if(rule.mode!=='fixed')values.push(Number(rule.percentBasisPoints)/100+'٪');
-    if(rule.mode!=='percent')values.push(money(rule.fixedAmount)+' تومان');
-    return '• '+rule.label+': '+method+' ('+values.join(' + ')+')';
-  });
-  return '🎁 پیشنهاد ویژه UStore\n\nکمپین: '+campaignTitle+'\nبرای همراهی شما در کمپین، یک کد تخفیف اختصاصی در نظر گرفته‌ایم.\n\nکد شما: '+code+'\n\nشرایط تخفیف:\n'+lines.join('\n')+'\n\nاعتبار تا: '+formatTehranDateTime(expiresAt)+'\n\nاین کد فقط یک‌بار و برای یکی از گروه‌های کالایی بالا قابل استفاده است. هنگام خرید، کد را به فروشنده اعلام کنید.';
+  const [key,rule]=Object.entries(rules)[0]||[];
+  const method=rule?.mode==='percent'
+    ?'درصدی ('+(Number(rule.percentBasisPoints)/100)+'٪)'
+    :'مبلغ ثابت ('+money(rule?.fixedAmount)+' تومان)';
+  return '🎁 پیشنهاد ویژه UStore\n\nکمپین: '+campaignTitle+
+    '\nبرای همراهی شما در کمپین، یک کد تخفیف اختصاصی در نظر گرفته‌ایم.'+
+    '\n\nکد شما: '+code+
+    '\n\nگروه کالایی: '+(DISCOUNT_GROUPS[key]||rule?.label)+
+    '\nروش تخفیف: '+method+
+    '\nاعتبار تا: '+formatTehranDateTime(expiresAt)+
+    '\n\nاین کد فقط یک‌بار و فقط برای گروه کالایی مشخص‌شده قابل استفاده است. هنگام خرید، کد را به فروشنده اعلام کنید.';
 }
 
 export async function processDiscountOfferIssuance({limit=25}={}){
@@ -174,6 +188,7 @@ export async function getDiscountCodeForRedemption(code){
 export async function createDiscountRedemption({codeId,adminTelegramId,productGroup,customerType,purchaseAmountToman}={}){
   const amount=Number(purchaseAmountToman);
   if(!Number.isSafeInteger(amount)||amount<1||amount>9000000000000000)throw new RangeError('مبلغ خرید باید به تومان و به‌صورت عدد صحیح معتبر وارد شود.');
+  if(!/^\d{5,20}$/.test(String(adminTelegramId??'')))throw new TypeError('شناسه مدیر معتبر نیست.');
   if(!['new','existing'].includes(customerType))throw new TypeError('نوع مشتری معتبر نیست.');
   if(!Object.hasOwn(DISCOUNT_GROUPS,productGroup))throw new TypeError('گروه کالایی معتبر نیست.');
   const c=await pool.getConnection();
@@ -186,7 +201,7 @@ export async function createDiscountRedemption({codeId,adminTelegramId,productGr
     if(!code||code.status!=='issued')throw new Error('کد تخفیف دیگر قابل استفاده نیست یا قبلاً رزرو شده است.');
     if(Number(code.is_expired)===1)throw new Error('اعتبار این کد تخفیف به پایان رسیده است.');
     const rules=parseJson(code.rules_snapshot),rule=rules[productGroup];
-    if(!rule)throw new Error('این کد برای گروه کالایی انتخاب‌شده تخفیف ندارد.');
+    if(!rule)throw new Error('این کد فقط برای '+Object.values(rules).map(x=>x.label).join('، ')+' معتبر است.');
     const calculation=calculateDiscount({purchaseAmountToman:amount,rule});
     const [insert]=await c.execute(
       "INSERT INTO campaign_discount_redemptions(discount_code_id,admin_telegram_id,customer_type,product_group,purchase_amount_toman,percent_basis_points,fixed_discount_toman,discount_amount_toman,final_amount_toman,status,confirmation_expires_at) VALUES(?,?,?,?,?,?,?,?,?,'pending_confirmation',LEAST(DATE_ADD(UTC_TIMESTAMP(),INTERVAL 10 MINUTE),(SELECT expires_at FROM campaign_discount_codes WHERE id=?)))",
@@ -196,7 +211,15 @@ export async function createDiscountRedemption({codeId,adminTelegramId,productGr
     const [reserved]=await c.execute("UPDATE campaign_discount_codes SET status='reserved',reserved_until=LEAST(DATE_ADD(UTC_TIMESTAMP(),INTERVAL 10 MINUTE),expires_at) WHERE id=? AND status='issued' AND expires_at>UTC_TIMESTAMP()",[code.id]);
     if(Number(reserved.affectedRows)!==1)throw new Error('کد هم‌زمان توسط فرایند دیگری رزرو شده است.');
     const customerTypeLabel=customerType==='new'?'مشتری جدید':'مشتری قدیمی';
-    const text='🧾 تأیید خرید با کد تخفیف UStore\n\nکد: '+code.code+'\nنوع خرید: '+DISCOUNT_GROUPS[productGroup]+'\nنوع مشتری ثبت‌شده: '+customerTypeLabel+'\nمبلغ خرید: '+money(amount)+' تومان\nتخفیف درصدی: '+(calculation.percentBasisPoints/100)+'٪\nتخفیف ثابت: '+money(calculation.fixedDiscountToman)+' تومان\nمجموع تخفیف: '+money(calculation.discountAmountToman)+' تومان\nمبلغ نهایی: '+money(calculation.finalAmountToman)+' تومان\n\nلطفاً اطلاعات خرید را بررسی و تأیید کنید. اگر اطلاعات نادرست است، آن را رد کنید تا فروشنده بررسی کند.';
+    const text='🧾 تأیید خرید با کد تخفیف UStore\n\nکد: '+code.code+
+      '\nگروه کالا: '+DISCOUNT_GROUPS[productGroup]+
+      '\nنوع مشتری ثبت‌شده: '+customerTypeLabel+
+      '\nمبلغ خرید: '+money(amount)+' تومان'+
+      '\nروش تخفیف: '+(rule.mode==='percent'?'درصدی ('+(calculation.percentBasisPoints/100)+'٪)':'مبلغ ثابت ('+money(calculation.fixedDiscountToman)+' تومان)')+
+      '\nمبلغ تخفیف: '+money(calculation.discountAmountToman)+' تومان'+
+      '\nمبلغ نهایی: '+money(calculation.finalAmountToman)+' تومان'+
+      '\nمهلت تأیید حداکثر ۱۰ دقیقه و حداکثر تا پایان اعتبار کد است.'+
+      '\n\nلطفاً اطلاعات خرید را بررسی و تأیید کنید. اگر اطلاعات نادرست است، آن را رد کنید تا فروشنده بررسی کند.';
     await enqueueTelegramNotification({
       chatId:code.telegram_user_id,
       text,
@@ -222,15 +245,21 @@ export async function decideDiscountRedemption({redemptionId,telegramUserId,deci
   try{
     await c.beginTransaction();
     const [[row]]=await c.execute(
-      'SELECT r.id,r.status,r.discount_code_id,r.confirmation_expires_at,(r.confirmation_expires_at<=UTC_TIMESTAMP()) AS confirmation_expired,d.participant_id,d.status code_status,d.expires_at,(d.expires_at<=UTC_TIMESTAMP()) AS code_expired,p.telegram_user_id FROM campaign_discount_redemptions r JOIN campaign_discount_codes d ON d.id=r.discount_code_id JOIN participants p ON p.id=d.participant_id WHERE r.id=? FOR UPDATE',
+      'SELECT r.id,r.status,r.discount_code_id,r.admin_telegram_id,r.customer_type,r.product_group,r.purchase_amount_toman,r.discount_amount_toman,r.final_amount_toman,r.confirmation_expires_at,(r.confirmation_expires_at<=UTC_TIMESTAMP()) AS confirmation_expired,d.code,d.campaign_id,d.participant_id,d.status code_status,d.expires_at,(d.expires_at<=UTC_TIMESTAMP()) AS code_expired,p.telegram_user_id,c.title campaign_title FROM campaign_discount_redemptions r JOIN campaign_discount_codes d ON d.id=r.discount_code_id JOIN participants p ON p.id=d.participant_id JOIN campaigns c ON c.id=d.campaign_id WHERE r.id=? FOR UPDATE',
       [redemptionId]
     );
     if(!row||String(row.telegram_user_id)!==String(telegramUserId))throw new Error('این تأییدیه متعلق به حساب شما نیست.');
     if(row.status!=='pending_confirmation')throw new Error(row.status==='confirmed'?'این خرید قبلاً تأیید شده است.':'این درخواست دیگر در انتظار تأیید نیست.');
+    const notifyAdmin=async message=>enqueueTelegramNotification({chatId:row.admin_telegram_id,text:message,options:{},executor:c});
     if(Number(row.confirmation_expired)===1||Number(row.code_expired)===1){
       await c.execute("UPDATE campaign_discount_redemptions SET status='expired' WHERE id=? AND status='pending_confirmation'",[redemptionId]);
       const codeStatus=Number(row.code_expired)===1?'expired':'issued';
       await c.execute('UPDATE campaign_discount_codes SET status=?,reserved_until=NULL WHERE id=? AND status=\'reserved\'',[codeStatus,row.discount_code_id]);
+      await notifyAdmin('⌛ مهلت تأیید خرید کد '+row.code+' برای کمپین «'+row.campaign_title+'» به پایان رسید. کد در صورت معتبر بودن دوباره قابل استفاده است.');
+      await c.execute(
+        'INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?,?)',
+        ['0',getCorrelationId(),'discount.redemption_expired','campaign_discount_redemption',redemptionId,JSON.stringify({telegramUserId:String(telegramUserId)})]
+      );
       await c.commit();
       return {status:'expired'};
     }
@@ -239,10 +268,12 @@ export async function decideDiscountRedemption({redemptionId,telegramUserId,deci
       await c.execute("UPDATE campaign_discount_redemptions SET status='confirmed',confirmed_at=UTC_TIMESTAMP() WHERE id=? AND status='pending_confirmation'",[redemptionId]);
       const [updated]=await c.execute("UPDATE campaign_discount_codes SET status='redeemed',redeemed_at=UTC_TIMESTAMP(),reserved_until=NULL WHERE id=? AND status='reserved'",[row.discount_code_id]);
       if(Number(updated.affectedRows)!==1)throw new Error('ثبت مصرف کد تخفیف ناموفق بود.');
+      await notifyAdmin('✅ مشتری خرید را تأیید کرد.\nکمپین: '+row.campaign_title+'\nکد: '+row.code+'\nگروه: '+DISCOUNT_GROUPS[row.product_group]+'\nمبلغ خرید: '+money(row.purchase_amount_toman)+' تومان\nمبلغ تخفیف: '+money(row.discount_amount_toman)+' تومان\nمبلغ نهایی: '+money(row.final_amount_toman)+' تومان');
     }else{
       await c.execute("UPDATE campaign_discount_redemptions SET status='rejected' WHERE id=? AND status='pending_confirmation'",[redemptionId]);
-      const codeStatus=new Date(String(row.expires_at).replace(' ','T')+'Z').getTime()<=Date.now()?'expired':'issued';
+      const codeStatus=Number(row.code_expired)===1?'expired':'issued';
       await c.execute('UPDATE campaign_discount_codes SET status=?,reserved_until=NULL WHERE id=? AND status=\'reserved\'',[codeStatus,row.discount_code_id]);
+      await notifyAdmin('⚠️ مشتری اطلاعات خرید را رد کرد.\nکمپین: '+row.campaign_title+'\nکد: '+row.code+'\nگروه: '+DISCOUNT_GROUPS[row.product_group]+'\nمبلغ خرید اعلام‌شده: '+money(row.purchase_amount_toman)+' تومان\nکد تا پایان اعتبار آزاد شد؛ لطفاً با مشتری بررسی کنید.');
     }
     await c.execute(
       'INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?,?)',
@@ -258,12 +289,23 @@ export async function expireDiscountRedemptions(){
   const c=await pool.getConnection();
   try{
     await c.beginTransaction();
-    const [expired]=await c.execute(
-      "UPDATE campaign_discount_redemptions r JOIN campaign_discount_codes d ON d.id=r.discount_code_id SET r.status='expired',d.status=IF(d.expires_at<=UTC_TIMESTAMP(),'expired','issued'),d.reserved_until=NULL WHERE r.status='pending_confirmation' AND r.confirmation_expires_at<=UTC_TIMESTAMP() AND d.status='reserved'"
+    const [expiredRows]=await c.execute(
+      "SELECT r.id,r.admin_telegram_id,r.purchase_amount_toman,d.id discount_code_id,d.code,d.expires_at,(d.expires_at<=UTC_TIMESTAMP()) AS code_expired,c.title campaign_title FROM campaign_discount_redemptions r JOIN campaign_discount_codes d ON d.id=r.discount_code_id JOIN campaigns c ON c.id=d.campaign_id WHERE r.status='pending_confirmation' AND r.confirmation_expires_at<=UTC_TIMESTAMP() AND d.status='reserved' ORDER BY r.id LIMIT 500 FOR UPDATE SKIP LOCKED"
     );
+    for(const row of expiredRows){
+      const codeStatus=Number(row.code_expired)===1?'expired':'issued';
+      await c.execute("UPDATE campaign_discount_redemptions SET status='expired' WHERE id=? AND status='pending_confirmation'",[row.id]);
+      await c.execute("UPDATE campaign_discount_codes SET status=?,reserved_until=NULL WHERE id=? AND status='reserved'",[codeStatus,row.discount_code_id]);
+      await enqueueTelegramNotification({
+        chatId:row.admin_telegram_id,
+        text:'⌛ مهلت تأیید خرید کد '+row.code+' برای کمپین «'+row.campaign_title+'» به پایان رسید. کد در صورت معتبر بودن دوباره قابل استفاده است.',
+        options:{},
+        executor:c
+      });
+    }
     const [codes]=await c.execute("UPDATE campaign_discount_codes SET status='expired',reserved_until=NULL WHERE status='issued' AND expires_at<=UTC_TIMESTAMP()");
     await c.commit();
-    return {redemptions:Number(expired.affectedRows||0),codes:Number(codes.affectedRows||0)};
+    return {redemptions:expiredRows.length,codes:Number(codes.affectedRows||0)};
   }catch(error){await c.rollback();throw error;}
   finally{c.release();}
 }
@@ -278,7 +320,11 @@ export async function getDiscountReport(campaignId){
     [campaignId]
   );
   const [[offer]]=await pool.execute('SELECT id,status,expires_at FROM campaign_discount_offers WHERE campaign_id=?',[campaignId]);
-  return {codes,sales,offer};
+  const [[recipients]]=await pool.execute(
+    "SELECT COUNT(*) total,SUM(status='pending') pending,SUM(status='issued') issued,SUM(status='failed') failed FROM campaign_discount_offer_recipients WHERE offer_id=?",
+    [offer?.id||0]
+  );
+  return {codes,sales,offer,recipients};
 }
 
 export async function listParticipantDiscountCodes(telegramUserId){

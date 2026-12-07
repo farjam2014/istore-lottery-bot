@@ -141,6 +141,23 @@ FROM (
 LEFT JOIN schema_migrations actual ON actual.version=expected.version
 ORDER BY expected.version;
 
+-- Additive marketing and discount tables: names and presence only; no participant data is emitted.
+SELECT expected.table_name,
+       CASE WHEN actual.TABLE_NAME IS NULL THEN 'PENDING_OR_MISSING_TABLE' ELSE 'PRESENT' END AS check_status
+FROM (
+  SELECT 'participant_marketing_preferences' AS table_name
+  UNION ALL SELECT 'campaign_broadcast_targets'
+  UNION ALL SELECT 'campaign_broadcast_admin_sessions'
+  UNION ALL SELECT 'campaign_discount_offers'
+  UNION ALL SELECT 'campaign_discount_codes'
+  UNION ALL SELECT 'campaign_discount_offer_recipients'
+  UNION ALL SELECT 'campaign_discount_redemptions'
+  UNION ALL SELECT 'discount_admin_sessions'
+) expected
+LEFT JOIN information_schema.TABLES actual
+  ON actual.TABLE_SCHEMA=DATABASE() AND actual.TABLE_NAME=expected.table_name
+ORDER BY expected.table_name;
+
 -- Privacy and replay/audit records: aggregate counts only; never select personal payloads.
 -- Telegram Update JSON can contain personal data, so only the row count is emitted.
 SET @preflight_session_table_exists := (
@@ -379,6 +396,14 @@ WHERE table_schema=DATABASE()
     OR (table_name='participants' AND column_name IN ('privacy_consent_version','privacy_consent_at'))
     OR (table_name='admin_action_idempotency' AND column_name IN ('idempotency_key','action_type','actor_telegram_id','entity_id','created_at'))
     OR (table_name='telegram_update_inbox' AND column_name IN ('update_id','payload','status','attempts','available_at','locked_at','lease_token','completed_at','last_error'))
+    OR (table_name='participant_marketing_preferences' AND column_name IN ('participant_id','marketing_opt_in','opted_in_at','opted_out_at'))
+    OR (table_name='campaign_broadcast_targets' AND column_name IN ('job_id','campaign_id','audience_scope','message_kind','scheduled_at'))
+    OR (table_name='campaign_broadcast_admin_sessions' AND column_name IN ('telegram_user_id','step','campaign_id','audience_scope','message_kind','mode','scheduled_at','last_update_id'))
+    OR (table_name='campaign_discount_offers' AND column_name IN ('campaign_id','status','target_scope','rules_json','expires_at'))
+    OR (table_name='campaign_discount_codes' AND column_name IN ('offer_id','participant_id','code','rules_snapshot','status','expires_at','reserved_until'))
+    OR (table_name='campaign_discount_offer_recipients' AND column_name IN ('offer_id','participant_id','chat_id','status','discount_code_id'))
+    OR (table_name='campaign_discount_redemptions' AND column_name IN ('discount_code_id','customer_type','product_group','purchase_amount_toman','discount_amount_toman','final_amount_toman','status','confirmation_expires_at'))
+    OR (table_name='discount_admin_sessions' AND column_name IN ('telegram_user_id','step','campaign_id','discount_code_id','payload','last_update_id'))
   )
 ORDER BY table_name, ordinal_position;
 

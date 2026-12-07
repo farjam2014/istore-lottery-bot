@@ -10,7 +10,8 @@ CREATE TABLE IF NOT EXISTS participant_marketing_preferences (
 CREATE TABLE IF NOT EXISTS campaign_broadcast_targets (
   job_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
   campaign_id BIGINT UNSIGNED NOT NULL,
-  audience_scope ENUM('all_participants','winners','non_winners','codes_issued','payment_approved','payment_pending','discount_issued','discount_unused') NOT NULL,
+  audience_scope ENUM('all_participants','winners','non_winners') NOT NULL,
+  message_kind ENUM('marketing','draw_result') NOT NULL DEFAULT 'marketing',
   scheduled_at DATETIME NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY idx_campaign_broadcast_target_schedule(scheduled_at,campaign_id,audience_scope),
@@ -22,7 +23,8 @@ CREATE TABLE IF NOT EXISTS campaign_broadcast_admin_sessions (
   telegram_user_id BIGINT NOT NULL PRIMARY KEY,
   step ENUM('campaign','audience','mode','schedule','schedule_input','source') NOT NULL,
   campaign_id BIGINT UNSIGNED NULL,
-  audience_scope ENUM('all_participants','winners','non_winners','codes_issued','payment_approved','payment_pending','discount_issued','discount_unused') NULL,
+  audience_scope ENUM('all_participants','winners','non_winners') NULL,
+  message_kind ENUM('marketing','draw_result') NOT NULL DEFAULT 'marketing',
   mode ENUM('forward','copy') NULL,
   scheduled_at DATETIME NULL,
   last_update_id BIGINT NOT NULL,
@@ -106,7 +108,7 @@ CREATE TABLE IF NOT EXISTS campaign_discount_redemptions (
 
 CREATE TABLE IF NOT EXISTS discount_admin_sessions (
   telegram_user_id BIGINT NOT NULL PRIMARY KEY,
-  step ENUM('offer_group','offer_mode','offer_values','offer_more','offer_expiry','offer_confirm','redeem_code','redeem_group','redeem_customer_type','redeem_amount') NOT NULL,
+  step ENUM('offer_group','offer_mode','offer_values','offer_expiry','offer_confirm','redeem_code','redeem_group','redeem_customer_type','redeem_amount') NOT NULL,
   campaign_id BIGINT UNSIGNED NULL,
   discount_code_id BIGINT UNSIGNED NULL,
   payload JSON NOT NULL,

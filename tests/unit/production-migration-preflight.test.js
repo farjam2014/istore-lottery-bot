@@ -62,7 +62,11 @@ test('production migration preflight checks current privacy and replay schema ca
     "table_name='admin_search_sessions' AND column_name='last_update_id'",
     "table_name='payment_admin_sessions' AND column_name='last_update_id'",
     "table_name='admin_role_sessions' AND column_name='last_update_id'",
-    "table_name='admin_action_idempotency' AND column_name IN ('idempotency_key','action_type','actor_telegram_id','entity_id','created_at')"
+    "table_name='admin_action_idempotency' AND column_name IN ('idempotency_key','action_type','actor_telegram_id','entity_id','created_at')",
+    "table_name='participant_marketing_preferences' AND column_name IN ('participant_id','marketing_opt_in','opted_in_at','opted_out_at')",
+    "table_name='campaign_broadcast_targets' AND column_name IN ('job_id','campaign_id','audience_scope','message_kind','scheduled_at')",
+    "table_name='campaign_broadcast_admin_sessions' AND column_name IN ('telegram_user_id','step','campaign_id','audience_scope','message_kind','mode','scheduled_at','last_update_id')",
+    "table_name='campaign_discount_codes' AND column_name IN ('offer_id','participant_id','code','rules_snapshot','status','expires_at','reserved_until')"
   ]){
     assert.ok(preflight.includes(fragment),`preflight is missing schema capability check: ${fragment}`);
   }

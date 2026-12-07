@@ -49,7 +49,7 @@ test('read-only production preflight executes against the legacy base schema wit
     const expectedListMatch=preflight.match(/FROM \(\s*([\s\S]*?)\s*\) expected/);
     assert.ok(expectedListMatch,'Preflight must contain the explicit expected migration list.');
     const listedMigrationVersions=[...expectedListMatch[1].matchAll(/SELECT '([^']+\.sql)'/g)].map(match=>match[1]);
-    assert.deepEqual(listedMigrationVersions,expectedMigrationVersions,'Preflight migration list must exactly match all 35 source migrations in order.');
+    assert.deepEqual(listedMigrationVersions,expectedMigrationVersions,'Preflight migration list must exactly match all 36 source migrations in order.');
     assert.match(preflight,/SELECT COUNT\(\*\) AS prepared_draw_count\s+FROM campaign_draws\s+WHERE status='prepared'/i,'Prepared draw inventory must expose aggregate counts only.');
     assert.doesNotMatch(preflight,/SELECT id, campaign_id, status, algorithm, seed_hash, created_at\s+FROM campaign_draws/i,'Preflight must not emit prepared draw identifiers or hashes.');
     const resultSets=[];
@@ -87,6 +87,10 @@ test('post-migration integrity SQL executes after all versioned migrations are a
     ].sort(),'The additive campaign messaging and discount migration must create all eight new tables.');
     const [[defaultConsent]]=await pool.execute("SELECT COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='participant_marketing_preferences' AND COLUMN_NAME='marketing_opt_in'");
     assert.equal(String(defaultConsent.COLUMN_DEFAULT),'0','Existing participants must not be opted into marketing by default.');
+    const [[broadcastKindColumn]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='campaign_broadcast_targets' AND COLUMN_NAME='message_kind'");
+    const [[broadcastSessionKindColumn]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='campaign_broadcast_admin_sessions' AND COLUMN_NAME='message_kind'");
+    assert.equal(Number(broadcastKindColumn.total),1,'Campaign broadcasts must distinguish marketing messages from draw-result notices.');
+    assert.equal(Number(broadcastSessionKindColumn.total),1,'Campaign broadcast sessions must preserve the selected message kind.');
     const integrity=readFileSync(new URL('../../scripts/post-migration-integrity-check.sql',import.meta.url),'utf8');
     const statements=splitSql(integrity);
     assert.equal(statements.length,4);

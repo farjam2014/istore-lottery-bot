@@ -458,8 +458,12 @@ export function registerAdminHandlers(bot){
     try{
       const result=await completeCampaignDraw({drawId,completedBy:ctx.from.id});
       await ctx.answerCbQuery('قرعه‌کشی تکمیل شد.');
-      const winners=result.winners.map(w=>'رتبه '+w.rank+': '+w.code+' | شناسه شرکت‌کننده: '+w.participantId).join('\n');
-      return respond(ctx,'🏆 نتیجه قرعه‌کشی کمپین #'+result.campaignId+'\n\nتعداد نامزدها: '+result.candidateCount+'\nالگوریتم: '+result.algorithm+'\nتعهد Seed:\n'+result.seedHash+'\nSeed افشاشده:\n'+result.revealedSeed+'\nHash Snapshot:\n'+result.candidateSnapshotHash+'\n\nبرندگان:\n'+winners+'\n\nبرای دریافت پرونده کامل و راستی‌آزمایی آفلاین، دکمه زیر را بزنید.',Markup.inlineKeyboard([[Markup.button.callback('📦 دریافت پرونده اثبات قرعه‌کشی','admin:campaign:draw:proof:'+drawId)],[Markup.button.callback('مشاهده کمپین','admin:campaign:detail:'+result.campaignId)],[Markup.button.callback('بازگشت به مدیریت','admin:home')]]));
+      const winners=result.winners.map(w=>'رتبه '+w.rank+': '+w.code+' | شناسه شرکت‌کننده: '+w.participantId).join('\\n');
+      const resultActions=[[Markup.button.callback('📦 دریافت پرونده اثبات قرعه‌کشی','admin:campaign:draw:proof:'+drawId)]];
+      if(isConfiguredSuperAdmin(ctx.from.id))resultActions.push([Markup.button.callback('📨 آماده‌سازی اطلاع‌رسانی نتیجه','admin:campaign-broadcast:result:'+result.campaignId)]);
+      resultActions.push([Markup.button.callback('مشاهده کمپین','admin:campaign:detail:'+result.campaignId)]);
+      resultActions.push([Markup.button.callback('بازگشت به مدیریت','admin:home')]);
+      return respond(ctx,'🏆 نتیجه قرعه‌کشی کمپین #'+result.campaignId+'\\n\\nتعداد نامزدها: '+result.candidateCount+'\\nالگوریتم: '+result.algorithm+'\\nتعهد Seed:\\n'+result.seedHash+'\\nSeed افشاشده:\\n'+result.revealedSeed+'\\nHash Snapshot:\\n'+result.candidateSnapshotHash+'\\n\\nبرندگان:\\n'+winners+'\\n\\nبرای دریافت پرونده کامل و راستی‌آزمایی آفلاین، دکمه زیر را بزنید.',Markup.inlineKeyboard(resultActions));
     }catch(error){
       logger.error({err:error,drawId,adminTelegramId:ctx.from?.id},'Campaign draw completion failed');
       return ctx.answerCbQuery(error.message||'اجرای قرعه‌کشی ناموفق بود.',{show_alert:true});

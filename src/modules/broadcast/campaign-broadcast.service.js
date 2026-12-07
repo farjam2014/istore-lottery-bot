@@ -5,23 +5,13 @@ import {parseUtcDateTime} from '../../shared/datetime.js';
 export const CAMPAIGN_AUDIENCE_LABELS=Object.freeze({
   all_participants:'تمام شرکت‌کنندگان واجد شرایط',
   winners:'فقط برندگان',
-  non_winners:'فقط غیر برندگان',
-  codes_issued:'دریافت‌کنندگان کد قرعه‌کشی',
-  payment_approved:'دارندگان پرداخت تأییدشده',
-  payment_pending:'سفارش‌های نیازمند تکمیل پرداخت',
-  discount_issued:'دارندگان کد تخفیف',
-  discount_unused:'کدهای تخفیف استفاده‌نشده'
+  non_winners:'فقط غیر برندگان'
 });
 
 const SCOPE_PREDICATES={
   all_participants:'1=1',
   winners:'EXISTS (SELECT 1 FROM draw_winners w WHERE w.campaign_id=e.campaign_id AND w.participant_id=e.participant_id)',
-  non_winners:'NOT EXISTS (SELECT 1 FROM draw_winners w WHERE w.campaign_id=e.campaign_id AND w.participant_id=e.participant_id)',
-  codes_issued:"EXISTS (SELECT 1 FROM campaign_codes cc WHERE cc.campaign_entry_id=e.id AND cc.status='active')",
-  payment_approved:"EXISTS (SELECT 1 FROM payment_orders po WHERE po.campaign_entry_id=e.id AND po.status='approved')",
-  payment_pending:"EXISTS (SELECT 1 FROM payment_orders po WHERE po.campaign_entry_id=e.id AND po.status IN ('awaiting_receipt','under_review','rejected'))",
-  discount_issued:"EXISTS (SELECT 1 FROM campaign_discount_codes dc WHERE dc.campaign_id=e.campaign_id AND dc.participant_id=e.participant_id)",
-  discount_unused:"EXISTS (SELECT 1 FROM campaign_discount_codes dc WHERE dc.campaign_id=e.campaign_id AND dc.participant_id=e.participant_id AND dc.status='issued')"
+  non_winners:'NOT EXISTS (SELECT 1 FROM draw_winners w WHERE w.campaign_id=e.campaign_id AND w.participant_id=e.participant_id)'
 };
 
 function actor(value){
@@ -43,30 +33,49 @@ function normalizeScheduledAt(value){
   const pad=n=>String(n).padStart(2,'0');
   return date.getUTCFullYear()+'-'+pad(date.getUTCMonth()+1)+'-'+pad(date.getUTCDate())+' '+pad(date.getUTCHours())+':'+pad(date.getUTCMinutes())+':'+pad(date.getUTCSeconds());
 }
+function messageKindValue(value){
+  const kind=String(value||'marketing');
+  if(!['marketing','draw_result'].includes(kind))throw new TypeError('نوع پیام کمپین معتبر نیست.');
+  return kind;
+}
 
-export async function previewCampaignAudience({campaignId,audienceScope}={}){
+export async function previewCampaignAudience({campaignId,audienceScope,messageKind='marketing'}={}){
   const predicate=SCOPE_PREDICATES[audienceScope];
+  const kind=messageKindValue(messageKind);
   if(!predicate)throw new TypeError('گروه مخاطبان معتبر نیست.');
+  if(kind==='draw_result'&&!['winners','non_winners'].includes(audienceScope))throw new Error('اطلاع‌رسانی نتیجه فقط برای برندگان یا غیر برندگان مجاز است.');
   const [[campaign]]=await pool.execute('SELECT id,title,status FROM campaigns WHERE id=?',[campaignId]);
   if(!campaign||!['open','paused','closed','drawn','archived'].includes(campaign.status))throw new Error('کمپین برای انتخاب مخاطب در دسترس نیست.');
   if(['winners','non_winners'].includes(audienceScope)){
     const [[draw]]=await pool.execute("SELECT id FROM campaign_draws WHERE campaign_id=? AND status='completed' ORDER BY id DESC LIMIT 1",[campaignId]);
     if(!draw)throw new Error('برای تفکیک برندگان و غیر برندگان، قرعه‌کشی کمپین باید تکمیل شده باشد.');
   }
+  const consentJoin=kind==='marketing'
+    ?"JOIN participant_marketing_preferences mp ON mp.participant_id=p.id AND mp.marketing_opt_in=1"
+    :'';
   const [[row]]=await pool.execute(
-    "SELECT COUNT(DISTINCT p.id) AS total FROM campaign_entries e JOIN participants p ON p.id=e.participant_id AND p.status='active' JOIN participant_marketing_preferences mp ON mp.participant_id=p.id AND mp.marketing_opt_in=1 WHERE e.campaign_id=? AND e.status IN ('eligible','pending_payment') AND "+predicate,
+    "SELECT COUNT(DISTINCT p.id) AS total FROM campaign_entries e JOIN participants p ON p.id=e.participant_id AND p.status='active' "+consentJoin+" WHERE e.campaign_id=? AND e.status IN ('eligible','pending_payment') AND "+predicate,
     [campaignId]
   );
-  return {campaignId:Number(campaign.id),campaignTitle:campaign.title,campaignStatus:campaign.status,audienceScope,count:Number(row?.total||0),marketingConsentRequired:true};
+  return {
+    campaignId:Number(campaign.id),
+    campaignTitle:campaign.title,
+    campaignStatus:campaign.status,
+    audienceScope,
+    messageKind:kind,
+    count:Number(row?.total||0),
+    marketingConsentRequired:kind==='marketing'
+  };
 }
 
-export async function createCampaignBroadcastDraft({adminTelegramId,mode,sourceChatId,sourceMessageId,campaignId,audienceScope,scheduledAt=null}={}){
+export async function createCampaignBroadcastDraft({adminTelegramId,mode,sourceChatId,sourceMessageId,campaignId,audienceScope,scheduledAt=null,messageKind='marketing'}={}){
   const adminId=actor(adminTelegramId);
+  const kind=messageKindValue(messageKind);
   if(!['forward','copy'].includes(mode))throw new TypeError('نوع ارسال معتبر نیست.');
   const {chat,message}=validSource(sourceChatId,sourceMessageId);
   const schedule=normalizeScheduledAt(scheduledAt);
-  const preview=await previewCampaignAudience({campaignId,audienceScope});
-  if(preview.count<1)throw new Error('در این گروه، مخاطب فعالی که دریافت پیام تبلیغاتی را فعال کرده باشد وجود ندارد.');
+  const preview=await previewCampaignAudience({campaignId,audienceScope,messageKind:kind});
+  if(preview.count<1)throw new Error('در این گروه مخاطب فعال و واجد شرایط وجود ندارد.');
   const c=await pool.getConnection();
   try{
     await c.beginTransaction();
@@ -82,15 +91,25 @@ export async function createCampaignBroadcastDraft({adminTelegramId,mode,sourceC
     );
     const jobId=Number(insert.insertId);
     await c.execute(
-      'INSERT INTO campaign_broadcast_targets(job_id,campaign_id,audience_scope,scheduled_at) VALUES(?,?,?,?)',
-      [jobId,campaignId,audienceScope,schedule]
+      'INSERT INTO campaign_broadcast_targets(job_id,campaign_id,audience_scope,message_kind,scheduled_at) VALUES(?,?,?,?,?)',
+      [jobId,campaignId,audienceScope,kind,schedule]
     );
     await c.execute(
       'INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?,?)',
-      [adminId,getCorrelationId(),'broadcast.campaign_draft_created','broadcast_job',jobId,JSON.stringify({campaignId:Number(campaignId),audienceScope,estimatedRecipients:preview.count,scheduledAt:schedule,mode})]
+      [adminId,getCorrelationId(),'broadcast.campaign_draft_created','broadcast_job',jobId,JSON.stringify({campaignId:Number(campaignId),audienceScope,messageKind:kind,marketingConsentRequired:kind==='marketing',estimatedRecipients:preview.count,scheduledAt:schedule,mode})]
     );
     await c.commit();
     return {jobId,campaignId:Number(campaignId),totalRecipients:preview.count,...preview,scheduledAt:schedule,mode};
   }catch(error){await c.rollback();throw error;}
   finally{c.release();}
+}
+
+export async function getCampaignBroadcastReport(campaignId){
+  const [[campaign]]=await pool.execute('SELECT id,title,status FROM campaigns WHERE id=?',[campaignId]);
+  if(!campaign)throw new Error('کمپین پیدا نشد.');
+  const [[messages]]=await pool.execute(
+    "SELECT COUNT(*) jobs,COALESCE(SUM(b.total_recipients),0) recipients,COALESCE(SUM(b.sent_count),0) sent,COALESCE(SUM(b.failed_count),0) failed,COALESCE(SUM(b.uncertain_count),0) uncertain,SUM(t.message_kind='marketing') marketing_jobs,SUM(t.message_kind='draw_result') result_jobs FROM campaign_broadcast_targets t JOIN broadcast_jobs b ON b.id=t.job_id WHERE t.campaign_id=? AND b.status<>'draft'",
+    [campaignId]
+  );
+  return {campaign,messages};
 }

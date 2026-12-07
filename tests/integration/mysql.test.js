@@ -304,7 +304,8 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
       '20261125_001_support_reply_replay.sql',
       '20261125_002_admin_search_replay.sql',
       '20261125_003_participant_session_replay.sql',
-      '20261125_004_admin_audit_append_only.sql'
+      '20261125_004_admin_audit_append_only.sql',
+      '20261207_001_campaign_marketing_discounts.sql'
     ]){
       const [[record]]=await pool.execute('SELECT checksum FROM schema_migrations WHERE version=?',[version]);
       assert.match(record?.checksum||'',/^[a-f0-9]{64}$/,'Missing migration history record: '+version);
@@ -330,7 +331,8 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
       '20261117_006_draw_relational_integrity.sql',
       '20261118_001_participant_search_state.sql',
       '20261118_002_paid_code_quantity.sql',
-      '20261119_001_campaign_edit_wizard_step.sql'
+      '20261119_001_campaign_edit_wizard_step.sql',
+      '20261207_001_campaign_marketing_discounts.sql'
     ]){
       let preCursorSessionUserId=null;
       let preCursorRegistrationUserId=null;

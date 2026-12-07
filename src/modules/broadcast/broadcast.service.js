@@ -21,22 +21,21 @@ export async function confirmBroadcastJob({jobId,adminTelegramId}={}){
     await c.beginTransaction();
     const [[job]]=await c.execute("SELECT id,status,created_by FROM broadcast_jobs WHERE id=? FOR UPDATE",[id]);
     if(!job||job.status!=='draft'||String(job.created_by)!==adminId)throw new Error('ارسال پیش‌نویس پیدا نشد یا دیگر قابل تأیید نیست.');
-    const [[target]]=await c.execute('SELECT campaign_id,audience_scope FROM campaign_broadcast_targets WHERE job_id=? FOR UPDATE',[id]);
+    const [[target]]=await c.execute('SELECT campaign_id,audience_scope,message_kind FROM campaign_broadcast_targets WHERE job_id=? FOR UPDATE',[id]);
     if(target){
       const predicates={
         all_participants:'1=1',
         winners:'EXISTS (SELECT 1 FROM draw_winners w WHERE w.campaign_id=e.campaign_id AND w.participant_id=e.participant_id)',
-        non_winners:'NOT EXISTS (SELECT 1 FROM draw_winners w WHERE w.campaign_id=e.campaign_id AND w.participant_id=e.participant_id)',
-        codes_issued:"EXISTS (SELECT 1 FROM campaign_codes cc WHERE cc.campaign_entry_id=e.id AND cc.status='active')",
-        payment_approved:"EXISTS (SELECT 1 FROM payment_orders po WHERE po.campaign_entry_id=e.id AND po.status='approved')",
-        payment_pending:"EXISTS (SELECT 1 FROM payment_orders po WHERE po.campaign_entry_id=e.id AND po.status IN ('awaiting_receipt','under_review','rejected'))",
-        discount_issued:"EXISTS (SELECT 1 FROM campaign_discount_codes dc WHERE dc.campaign_id=e.campaign_id AND dc.participant_id=e.participant_id)",
-        discount_unused:"EXISTS (SELECT 1 FROM campaign_discount_codes dc WHERE dc.campaign_id=e.campaign_id AND dc.participant_id=e.participant_id AND dc.status='issued')"
+        non_winners:'NOT EXISTS (SELECT 1 FROM draw_winners w WHERE w.campaign_id=e.campaign_id AND w.participant_id=e.participant_id)'
       };
       const predicate=predicates[target.audience_scope];
-      if(!predicate)throw new Error('گروه مخاطبان این ارسال معتبر نیست.');
+      if(!predicate||!['marketing','draw_result'].includes(target.message_kind))throw new Error('گروه مخاطبان یا نوع پیام این ارسال معتبر نیست.');
+      if(target.message_kind==='draw_result'&&!['winners','non_winners'].includes(target.audience_scope))throw new Error('اطلاع‌رسانی نتیجه فقط برای برندگان یا غیر برندگان مجاز است.');
+      const consentJoin=target.message_kind==='marketing'
+        ?"JOIN participant_marketing_preferences mp ON mp.participant_id=p.id AND mp.marketing_opt_in=1"
+        :'';
       await c.execute(
-        "INSERT IGNORE INTO broadcast_recipients(job_id,chat_id) SELECT ?,p.telegram_user_id FROM campaign_entries e JOIN participants p ON p.id=e.participant_id AND p.status='active' JOIN participant_marketing_preferences mp ON mp.participant_id=p.id AND mp.marketing_opt_in=1 WHERE e.campaign_id=? AND e.status IN ('eligible','pending_payment') AND "+predicate,
+        "INSERT IGNORE INTO broadcast_recipients(job_id,chat_id) SELECT ?,p.telegram_user_id FROM campaign_entries e JOIN participants p ON p.id=e.participant_id AND p.status='active' "+consentJoin+" WHERE e.campaign_id=? AND e.status IN ('eligible','pending_payment') AND "+predicate,
         [id,target.campaign_id]
       );
     }else{
@@ -50,12 +49,12 @@ export async function confirmBroadcastJob({jobId,adminTelegramId}={}){
 }
 
 export async function getBroadcastJob(jobId,executor=pool){
-  const [[row]]=await executor.execute('SELECT b.id,b.created_by,b.mode,b.status,b.total_recipients,b.sent_count,b.failed_count,b.uncertain_count,b.created_at,b.started_at,b.completed_at,t.campaign_id,t.audience_scope,t.scheduled_at,c.title campaign_title FROM broadcast_jobs b LEFT JOIN campaign_broadcast_targets t ON t.job_id=b.id LEFT JOIN campaigns c ON c.id=t.campaign_id WHERE b.id=?',[jobId]);
+  const [[row]]=await executor.execute('SELECT b.id,b.created_by,b.mode,b.status,b.total_recipients,b.sent_count,b.failed_count,b.uncertain_count,b.created_at,b.started_at,b.completed_at,t.campaign_id,t.audience_scope,t.message_kind,t.scheduled_at,c.title campaign_title FROM broadcast_jobs b LEFT JOIN campaign_broadcast_targets t ON t.job_id=b.id LEFT JOIN campaigns c ON c.id=t.campaign_id WHERE b.id=?',[jobId]);
   return row??null;
 }
 export async function listBroadcastJobs({limit=10,executor=pool}={}){
   const bounded=Math.max(1,Math.min(30,Number(limit)||10));
-  const [rows]=await executor.execute('SELECT b.id,b.mode,b.status,b.total_recipients,b.sent_count,b.failed_count,b.uncertain_count,b.created_at,b.completed_at,t.campaign_id,t.audience_scope,t.scheduled_at,c.title campaign_title FROM broadcast_jobs b LEFT JOIN campaign_broadcast_targets t ON t.job_id=b.id LEFT JOIN campaigns c ON c.id=t.campaign_id ORDER BY b.id DESC LIMIT ?',[bounded]);
+  const [rows]=await executor.execute('SELECT b.id,b.mode,b.status,b.total_recipients,b.sent_count,b.failed_count,b.uncertain_count,b.created_at,b.completed_at,t.campaign_id,t.audience_scope,t.message_kind,t.scheduled_at,c.title campaign_title FROM broadcast_jobs b LEFT JOIN campaign_broadcast_targets t ON t.job_id=b.id LEFT JOIN campaigns c ON c.id=t.campaign_id ORDER BY b.id DESC LIMIT ?',[bounded]);
   return rows;
 }
 export async function setBroadcastJobState({jobId,action,adminTelegramId}={}){
@@ -114,7 +113,7 @@ export async function processBroadcastQueue(telegram,{limit=15}={}){
     try{
       await c.beginTransaction();
       const [[row]]=await c.execute(
-        "SELECT r.id recipient_id,r.job_id,r.chat_id,b.mode,b.source_chat_id,b.source_message_id,t.campaign_id FROM broadcast_recipients r JOIN broadcast_jobs b ON b.id=r.job_id LEFT JOIN campaign_broadcast_targets t ON t.job_id=b.id WHERE r.status='pending' AND r.available_at<=UTC_TIMESTAMP() AND b.status IN ('queued','running') AND (t.job_id IS NULL OR t.scheduled_at IS NULL OR t.scheduled_at<=UTC_TIMESTAMP()) ORDER BY r.id LIMIT 1 FOR UPDATE SKIP LOCKED"
+        "SELECT r.id recipient_id,r.job_id,r.chat_id,b.mode,b.source_chat_id,b.source_message_id,t.campaign_id,t.message_kind FROM broadcast_recipients r JOIN broadcast_jobs b ON b.id=r.job_id LEFT JOIN campaign_broadcast_targets t ON t.job_id=b.id WHERE r.status='pending' AND r.available_at<=UTC_TIMESTAMP() AND b.status IN ('queued','running') AND (t.job_id IS NULL OR t.scheduled_at IS NULL OR t.scheduled_at<=UTC_TIMESTAMP()) ORDER BY r.id LIMIT 1 FOR UPDATE SKIP LOCKED"
       );
       if(!row){await c.commit();break;}
       const lease=randomUUID();
@@ -126,7 +125,7 @@ export async function processBroadcastQueue(telegram,{limit=15}={}){
     }catch(error){try{await c.rollback();}catch{}throw error;}finally{c.release();}
     if(!job)continue;
     stats.claimed++;
-    if(job.campaign_id!==null){
+    if(job.campaign_id!==null&&job.message_kind==='marketing'){
       const [[preference]]=await pool.execute(
         'SELECT p.status,COALESCE(mp.marketing_opt_in,0) marketing_opt_in FROM participants p LEFT JOIN participant_marketing_preferences mp ON mp.participant_id=p.id WHERE p.telegram_user_id=?',
         [String(job.chat_id)]
