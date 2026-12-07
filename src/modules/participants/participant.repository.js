@@ -31,6 +31,7 @@ export async function completeProfileFromSession({telegramUserId,username,fullNa
     }
     const cursor=session.last_update_id===null?null:Number(session.last_update_id);
     if(session.step!=='awaiting_instagram'||cursor!==expected||incoming<=cursor)throw new Error('مرحله ثبت‌نام تغییر کرده یا این پیام قدیمی/تکراری است؛ لطفاً مرحله فعلی را دوباره باز کنید.');
+    await c.execute('INSERT INTO participants(telegram_user_id,telegram_username,full_name,phone,instagram_handle) VALUES(?,?,?,?,?)',[userId,username||null,fullName,phone,instagramHandle]);
     const [removed]=await c.execute('DELETE FROM telegram_user_sessions WHERE telegram_user_id=? AND last_update_id=?',[userId,expected]);
     if(Number(removed?.affectedRows)!==1)throw new Error('نشست ثبت‌نام هم‌زمان تغییر کرد؛ لطفاً ثبت‌نام را دوباره باز کنید.');
     const [rows]=await c.execute('SELECT id,telegram_user_id,telegram_username,full_name,phone,instagram_handle,status,created_at FROM participants WHERE telegram_user_id=?',[userId]);
