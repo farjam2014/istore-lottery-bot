@@ -68,7 +68,7 @@ async function showDiscountHome(ctx){
   }
   if(canRedeem(ctx))buttons.unshift([Markup.button.callback('🔎 استعلام و اعمال کد تخفیف','admin:discount:redeem')]);
   buttons.push([Markup.button.callback('↩️ بازگشت به پنل مدیریت','admin:home')]);
-  return respond(ctx,'🎫 مدیریت تخفیف‌های کمپین\n\nپس از تکمیل قرعه‌کشی می‌توانید برای غیر برندگان واجد شرایطی که دریافت پیشنهادهای بازاریابی را فعال کرده‌اند، یک کد تخفیف اختصاصی صادر کنید.',Markup.inlineKeyboard(buttons));
+  return respond(ctx,'🎫 مدیریت تخفیف‌های کمپین\n\nپس از تکمیل قرعه‌کشی می‌توانید برای غیر برندگان واجد شرایط، یک کد تخفیف اختصاصی صادر کنید.',Markup.inlineKeyboard(buttons));
 }
 async function showOfferGroup(ctx,session){
   const buttons=Object.entries(DISCOUNT_GROUPS).map(([key,label])=>[
@@ -80,7 +80,7 @@ async function showOfferGroup(ctx,session){
 async function showOfferConfirmation(ctx,session){
   const [key,rule]=Object.entries(session.payload.rules||{})[0]||[];
   return respond(ctx,'پیش‌نمایش طرح تخفیف\n\nکمپین: #'+session.campaign_id+
-    '\nمخاطبان: غیر برندگان دارای رضایت بازاریابی'+
+    '\nمخاطبان: تمام غیر برندگان واجد شرایط'+
     '\nگروه کالا: '+DISCOUNT_GROUPS[key]+
     '\nروش تخفیف: '+ruleDescription(key,rule)+
     '\nاعتبار تا: '+formatTehranDateTime(session.payload.expiresAt)+
@@ -143,7 +143,7 @@ export function registerDiscountAdminHandlers(bot){
       await pool.execute('DELETE FROM campaign_broadcast_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
       await pool.execute('DELETE FROM broadcast_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
       const count=await previewEligibleDiscountRecipients(campaignId);
-      if(count<1)return ctx.answerCbQuery('شرکت‌کننده غیر برنده دارای رضایت بازاریابی وجود ندارد.',{show_alert:true});
+      if(count<1)return ctx.answerCbQuery('شرکت‌کننده غیر برنده واجد شرایط وجود ندارد.',{show_alert:true});
       const session=await saveSession(ctx,'offer_group',{campaign_id:campaignId,discount_code_id:null,payload:{}});
       await ctx.answerCbQuery();
       return showOfferGroup(ctx,session);

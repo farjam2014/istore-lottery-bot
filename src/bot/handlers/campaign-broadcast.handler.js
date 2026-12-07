@@ -79,8 +79,8 @@ async function showAudiences(ctx,session){
   }
   buttons.push([Markup.button.callback('↩️ انتخاب کمپین دیگر','admin:message-center:targeted')]);
   const notice=session.message_kind==='draw_result'
-    ?'این پیام، اطلاع‌رسانی نتیجه قرعه‌کشی است و پس از تأیید نهایی مدیر ارسال می‌شود؛ رضایت بازاریابی برای آن لازم نیست.'
-    :'این پیام بازاریابی است و فقط به کاربران فعال دارای رضایت دریافت پیام تبلیغاتی ارسال می‌شود.';
+    ?'این پیام اطلاع‌رسانی نتیجه قرعه‌کشی است و پس از تأیید نهایی مدیر ارسال می‌شود.'
+    :'این پیام به تمام کاربران فعال واجد شرایط در گروه انتخاب‌شده ارسال می‌شود.';
   return respond(ctx,'🎯 انتخاب گروه مخاطبان\n\n'+notice+'\n\nتعداد کنار هر گروه، برآورد فعلی است و فهرست نهایی هنگام تأیید ارسال دوباره بررسی می‌شود.',Markup.inlineKeyboard(buttons));
 }
 async function showModes(ctx,session){

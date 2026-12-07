@@ -50,11 +50,8 @@ export async function previewCampaignAudience({campaignId,audienceScope,messageK
     const [[draw]]=await pool.execute("SELECT id FROM campaign_draws WHERE campaign_id=? AND status='completed' ORDER BY id DESC LIMIT 1",[campaignId]);
     if(!draw)throw new Error('برای تفکیک برندگان و غیر برندگان، قرعه‌کشی کمپین باید تکمیل شده باشد.');
   }
-  const consentJoin=kind==='marketing'
-    ?"JOIN participant_marketing_preferences mp ON mp.participant_id=p.id AND mp.marketing_opt_in=1"
-    :'';
   const [[row]]=await pool.execute(
-    "SELECT COUNT(DISTINCT p.id) AS total FROM campaign_entries e JOIN participants p ON p.id=e.participant_id AND p.status='active' "+consentJoin+" WHERE e.campaign_id=? AND e.status IN ('eligible','pending_payment') AND "+predicate,
+    "SELECT COUNT(DISTINCT p.id) AS total FROM campaign_entries e JOIN participants p ON p.id=e.participant_id AND p.status='active' WHERE e.campaign_id=? AND e.status IN ('eligible','pending_payment') AND "+predicate,
     [campaignId]
   );
   return {
@@ -64,7 +61,6 @@ export async function previewCampaignAudience({campaignId,audienceScope,messageK
     audienceScope,
     messageKind:kind,
     count:Number(row?.total||0),
-    marketingConsentRequired:kind==='marketing'
   };
 }
 
@@ -96,7 +92,7 @@ export async function createCampaignBroadcastDraft({adminTelegramId,mode,sourceC
     );
     await c.execute(
       'INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?,?)',
-      [adminId,getCorrelationId(),'broadcast.campaign_draft_created','broadcast_job',jobId,JSON.stringify({campaignId:Number(campaignId),audienceScope,messageKind:kind,marketingConsentRequired:kind==='marketing',estimatedRecipients:preview.count,scheduledAt:schedule,mode})]
+      [adminId,getCorrelationId(),'broadcast.campaign_draft_created','broadcast_job',jobId,JSON.stringify({campaignId:Number(campaignId),audienceScope,messageKind:kind,estimatedRecipients:preview.count,scheduledAt:schedule,mode})]
     );
     await c.commit();
     return {jobId,campaignId:Number(campaignId),totalRecipients:preview.count,...preview,scheduledAt:schedule,mode};

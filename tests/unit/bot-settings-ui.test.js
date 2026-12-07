@@ -18,7 +18,7 @@ test('campaign menu label is configurable and featured above paired user menu bu
   assert.equal(buttons[0][0].text,'🎟 شرکت در قرعه‌کشی');
   assert.equal(buttons[0][0].callback_data,'user:campaigns');
   assert.deepEqual(buttons.slice(1).flat().map(button=>button.callback_data),[
-    'user:codes','user:orders','user:history','user:account','user:discount-codes','user:marketing','user:support'
+    'user:codes','user:orders','user:history','user:account','user:discount-codes','user:support'
   ]);
 });
 test('campaign pagination edits an existing poster message instead of sending duplicate photos',async()=>{

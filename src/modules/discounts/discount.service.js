@@ -63,7 +63,7 @@ export function calculateDiscount({purchaseAmountToman,rule}={}){
 
 export async function previewEligibleDiscountRecipients(campaignId){
   const [[row]]=await pool.execute(
-    "SELECT COUNT(*) AS total FROM campaign_entries e JOIN participants p ON p.id=e.participant_id AND p.status='active' JOIN participant_marketing_preferences mp ON mp.participant_id=p.id AND mp.marketing_opt_in=1 JOIN campaigns c ON c.id=e.campaign_id AND c.status IN ('drawn','archived') JOIN campaign_draws d ON d.campaign_id=c.id AND d.status='completed' WHERE e.campaign_id=? AND e.status='eligible' AND NOT EXISTS (SELECT 1 FROM draw_winners w WHERE w.campaign_id=e.campaign_id AND w.participant_id=e.participant_id)",
+    "SELECT COUNT(*) AS total FROM campaign_entries e JOIN participants p ON p.id=e.participant_id AND p.status='active' JOIN campaigns c ON c.id=e.campaign_id AND c.status IN ('drawn','archived') JOIN campaign_draws d ON d.campaign_id=c.id AND d.status='completed' WHERE e.campaign_id=? AND e.status='eligible' AND NOT EXISTS (SELECT 1 FROM draw_winners w WHERE w.campaign_id=e.campaign_id AND w.participant_id=e.participant_id)",
     [campaignId]
   );
   return Number(row?.total||0);
@@ -126,13 +126,13 @@ export async function processDiscountOfferIssuance({limit=25}={}){
   try{
     await c.beginTransaction();
     const [rows]=await c.execute(
-      "SELECT r.id,r.offer_id,r.participant_id,r.chat_id,o.campaign_id,o.rules_json,o.expires_at,c.title campaign_title,(o.expires_at<=UTC_TIMESTAMP()) AS offer_expired,p.status participant_status,COALESCE(mp.marketing_opt_in,0) marketing_opt_in FROM campaign_discount_offer_recipients r JOIN campaign_discount_offers o ON o.id=r.offer_id JOIN campaigns c ON c.id=o.campaign_id JOIN participants p ON p.id=r.participant_id LEFT JOIN participant_marketing_preferences mp ON mp.participant_id=p.id WHERE r.status='pending' AND o.status='issuing' ORDER BY r.id LIMIT ? FOR UPDATE SKIP LOCKED",
+      "SELECT r.id,r.offer_id,r.participant_id,r.chat_id,o.campaign_id,o.rules_json,o.expires_at,c.title campaign_title,(o.expires_at<=UTC_TIMESTAMP()) AS offer_expired,p.status participant_status FROM campaign_discount_offer_recipients r JOIN campaign_discount_offers o ON o.id=r.offer_id JOIN campaigns c ON c.id=o.campaign_id JOIN participants p ON p.id=r.participant_id WHERE r.status='pending' AND o.status='issuing' ORDER BY r.id LIMIT ? FOR UPDATE SKIP LOCKED",
       [bounded]
     );
     for(const row of rows){
       processed++;
-      if(Number(row.offer_expired)===1||row.participant_status!=='active'||Number(row.marketing_opt_in)!==1){
-        const errorCode=Number(row.offer_expired)===1?'offer_expired':row.participant_status!=='active'?'participant_inactive':'marketing_opted_out';
+      if(Number(row.offer_expired)===1||row.participant_status!=='active'){
+        const errorCode=Number(row.offer_expired)===1?'offer_expired':'participant_inactive';
         await c.execute("UPDATE campaign_discount_offer_recipients SET status='failed',error_code=? WHERE id=? AND status='pending'",[errorCode,row.id]);
         skipped++;
         continue;
@@ -148,7 +148,6 @@ export async function processDiscountOfferIssuance({limit=25}={}){
         chatId:row.chat_id,
         text:offerNotification({code,rules,expiresAt:row.expires_at,campaignTitle:row.campaign_title}),
         options:{},
-        marketingParticipantId:row.participant_id,
         executor:c
       });
       await c.execute(

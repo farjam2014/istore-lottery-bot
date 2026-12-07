@@ -2,35 +2,26 @@
 
 ## Scope
 
-This feature adds a small campaign marketing workflow to the existing Telegram bot. It does not add an online shop, cart, inventory, accounting, payment gateway, POS integration, or CRM. Existing campaign registration, raffle-code issuance, manual payment review, draw verification, support, and general broadcast behavior remain unchanged.
+This feature adds campaign-targeted messaging and discount workflows to the existing Telegram bot. It does not add an online shop, cart, inventory, accounting, payment gateway, POS integration, or CRM. Existing campaign registration, raffle-code issuance, manual payment review, draw verification, support, and general broadcast behavior remain unchanged.
 
-## Message types and consent
+## Message types and audiences
 
-Marketing consent is stored separately from the existing privacy-consent record.
+Campaign promotional messages and campaign result notices are controlled by the super-admin. Participants do not have a bot setting to enable or disable promotional messages.
 
-- Every participant starts with campaign marketing messages disabled. The migration does not opt in existing participants.
-- Participants can enable or disable marketing messages from the user menu.
-- Campaign marketing broadcasts and discount-code issuance include only active participants who opted in.
-- Consent is checked again immediately before a marketing broadcast is sent, before a discount code is issued, and immediately before its queued notification is delivered.
-- Draw-result notices are service notifications, not marketing offers. A super-admin prepares the message for winners or non-winners after the draw is completed; the system creates a draft and sends it only after the admin explicitly confirms it. These notices do not depend on marketing opt-in.
-- The existing general broadcast flow is intentionally unchanged in this release. Its current audience behavior is preserved.
-
-## Campaign-targeted messages
-
-An authorized super-admin selects a campaign, one of three audience segments, a source Telegram message, and immediate or scheduled delivery.
-
-Supported segments:
-- All eligible participants
+Supported campaign audiences:
+- All eligible participants in the selected campaign
 - Winners (only after a completed draw)
 - Non-winners (only after a completed draw)
 
-Marketing messages require marketing opt-in. Draw-result notices are restricted to winners or non-winners and are prepared from the result screen after draw completion. In both cases, the administrator supplies the source message and receives a draft first. No message is sent before explicit confirmation through the existing broadcast confirmation action.
+A super-admin selects a campaign, audience, source Telegram message, and immediate or scheduled delivery. The administrator receives a draft and explicitly confirms it before any message is sent. Scheduling is limited to the next 90 days. The admin enters Tehran-local date/time; UTC is stored.
 
-Scheduling is limited to the next 90 days. The admin enters Tehran-local date/time; UTC is stored. The existing queue, pause/resume/cancel controls, recipient snapshots, delivery accounting, and uncertain-delivery protections are reused.
+The existing broadcast queue, pause/resume/cancel controls, recipient snapshots, delivery accounting, and uncertain-delivery protections are reused. Only active participants in the selected audience are included. Telegram can still reject delivery to users who blocked the bot, deactivated their account, or are otherwise unreachable; those outcomes are recorded rather than bypassed.
+
+Draw-result notices are restricted to winners or non-winners and are prepared after draw completion. They use the same explicit draft and confirmation workflow.
 
 ## Discount offers
 
-One discount offer can be created for a campaign after its draw is completed. Codes are issued only to active, eligible non-winners who have opted into marketing messages. Each eligible participant receives one unique code for that offer.
+One discount offer can be created for a campaign after its draw is completed. Codes are issued to all active, eligible non-winners in that campaign; there is no participant-side marketing preference gate. Each eligible participant receives one unique code for that offer.
 
 Each offer is restricted to exactly one product group:
 - Phones
@@ -58,10 +49,12 @@ The new/existing customer classification is selected manually by the seller and 
 
 ## Reporting
 
-The campaign marketing report aggregates approved campaign broadcasts, audience entries, successful/failed/uncertain deliveries, result notices, discount-code issuance, redemptions, confirmed sales, recorded purchase amounts, discounts, and final amounts.
+The campaign report aggregates approved campaign broadcasts, audience entries, successful/failed/uncertain deliveries, result notices, discount-code issuance, redemptions, confirmed sales, recorded purchase amounts, discounts, and final amounts.
 
 These are operational records entered during manual redemption. They are not proof of actual cash collection or accounting reconciliation. Recipient totals are delivery entries across jobs, not deduplicated unique people.
 
 ## Data and deployment notes
 
-Migration `20261207_001_campaign_marketing_discounts.sql` creates the new tables and adds one nullable marketing-consent reference column to the notification Outbox. Existing Outbox rows keep a NULL reference and retain their current delivery behavior. The migration does not update existing participants or campaign/payment/draw rows. New participants are not opted in by default. The migration is additive and has a fail-closed replay guard. Deployment still requires the normal migration approval and release procedure; this PR must not be merged or deployed automatically.
+Migration `20261207_001_campaign_marketing_discounts.sql` creates the campaign-messaging and discount tables. The participant-facing promotional-message preference is not part of the user experience or delivery decision. Deployment still requires the normal migration approval and release procedure; this PR must not be merged or deployed automatically.
+
+Promotional messaging must still follow the laws and platform rules applicable to the business and its recipients. Removing the in-bot preference control does not override those requirements.

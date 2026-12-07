@@ -31,11 +31,8 @@ export async function confirmBroadcastJob({jobId,adminTelegramId}={}){
       const predicate=predicates[target.audience_scope];
       if(!predicate||!['marketing','draw_result'].includes(target.message_kind))throw new Error('گروه مخاطبان یا نوع پیام این ارسال معتبر نیست.');
       if(target.message_kind==='draw_result'&&!['winners','non_winners'].includes(target.audience_scope))throw new Error('اطلاع‌رسانی نتیجه فقط برای برندگان یا غیر برندگان مجاز است.');
-      const consentJoin=target.message_kind==='marketing'
-        ?"JOIN participant_marketing_preferences mp ON mp.participant_id=p.id AND mp.marketing_opt_in=1"
-        :'';
       await c.execute(
-        "INSERT IGNORE INTO broadcast_recipients(job_id,chat_id) SELECT ?,p.telegram_user_id FROM campaign_entries e JOIN participants p ON p.id=e.participant_id AND p.status='active' "+consentJoin+" WHERE e.campaign_id=? AND e.status IN ('eligible','pending_payment') AND "+predicate,
+        "INSERT IGNORE INTO broadcast_recipients(job_id,chat_id) SELECT ?,p.telegram_user_id FROM campaign_entries e JOIN participants p ON p.id=e.participant_id AND p.status='active' WHERE e.campaign_id=? AND e.status IN ('eligible','pending_payment') AND "+predicate,
         [id,target.campaign_id]
       );
     }else{
@@ -125,13 +122,13 @@ export async function processBroadcastQueue(telegram,{limit=15}={}){
     }catch(error){try{await c.rollback();}catch{}throw error;}finally{c.release();}
     if(!job)continue;
     stats.claimed++;
-    if(job.campaign_id!==null&&job.message_kind==='marketing'){
-      const [[preference]]=await pool.execute(
-        'SELECT p.status,COALESCE(mp.marketing_opt_in,0) marketing_opt_in FROM participants p LEFT JOIN participant_marketing_preferences mp ON mp.participant_id=p.id WHERE p.telegram_user_id=?',
+    if(job.campaign_id!==null){
+      const [[participant]]=await pool.execute(
+        'SELECT status FROM participants WHERE telegram_user_id=?',
         [String(job.chat_id)]
       );
-      if(!preference||preference.status!=='active'||Number(preference.marketing_opt_in)!==1){
-        await pool.execute("UPDATE broadcast_recipients SET status='failed',error_code='marketing_opted_out',locked_at=NULL,lease_token=NULL WHERE id=? AND status='sending' AND lease_token=?",[job.recipient_id,job.lease]);
+      if(!participant||participant.status!=='active'){
+        await pool.execute("UPDATE broadcast_recipients SET status='failed',error_code='participant_inactive',locked_at=NULL,lease_token=NULL WHERE id=? AND status='sending' AND lease_token=?",[job.recipient_id,job.lease]);
         stats.failed++;
         await refreshJobCounters(pool,job.job_id);
         continue;
