@@ -9,16 +9,16 @@ test('registration keyboard retains its existing callback',()=>{
 });
 test('campaign menu label is configurable and featured above paired user menu buttons',()=>{
   const defaults=userMenuKeyboard().reply_markup.inline_keyboard;
-  assert.equal(defaults.length,4);
+  assert.equal(defaults.length,5);
   assert.equal(defaults[0].length,1);
   assert.equal(defaults[0][0].text,'🎁 کمپین‌ها');
   assert.equal(defaults[0][0].callback_data,'user:campaigns');
-  assert.deepEqual(defaults.slice(1).map(row=>row.length),[2,2,1]);
+  assert.deepEqual(defaults.slice(1).map(row=>row.length),[2,2,2,1]);
   const buttons=userMenuKeyboard('🎟 شرکت در قرعه‌کشی').reply_markup.inline_keyboard;
   assert.equal(buttons[0][0].text,'🎟 شرکت در قرعه‌کشی');
   assert.equal(buttons[0][0].callback_data,'user:campaigns');
   assert.deepEqual(buttons.slice(1).flat().map(button=>button.callback_data),[
-    'user:codes','user:orders','user:history','user:account','user:support'
+    'user:codes','user:orders','user:history','user:account','user:discount-codes','user:marketing','user:support'
   ]);
 });
 test('campaign pagination edits an existing poster message instead of sending duplicate photos',async()=>{
