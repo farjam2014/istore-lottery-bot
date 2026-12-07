@@ -131,6 +131,8 @@ export function registerDiscountAdminHandlers(bot){
     if(!canManage(ctx))return denied(ctx);
     const campaignId=Number(ctx.match[1]);
     try{
+      await pool.execute('DELETE FROM campaign_broadcast_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
+      await pool.execute('DELETE FROM broadcast_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
       const count=await previewEligibleDiscountRecipients(campaignId);
       if(count<1)return ctx.answerCbQuery('شرکت‌کننده غیر برنده دارای رضایت تبلیغاتی وجود ندارد.',{show_alert:true});
       await saveSession(ctx,'offer_group',{campaign_id:campaignId,discount_code_id:null,payload:{rules:{}}});

@@ -77,6 +77,8 @@ async function startSourceCapture(ctx,scheduledAt){
 export function registerCampaignBroadcastHandlers(bot){
   bot.action('admin:message-center:targeted',async ctx=>{
     if(!allowed(ctx))return denied(ctx);
+    await pool.execute('DELETE FROM broadcast_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
+    await pool.execute('DELETE FROM discount_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
     await ctx.answerCbQuery();
     return showCampaigns(ctx);
   });

@@ -2,7 +2,7 @@ import {Markup} from 'telegraf';
 import {decideDiscountRedemption,listParticipantDiscountCodes} from '../../modules/discounts/discount.service.js';
 import {formatTehranDateTime} from '../../shared/datetime.js';
 
-const statusLabel={issued:'قابل استفاده',reserved:'در انتظار تأیید خرید',redeemed:'مصرف‌شده',expired:'منقضی‌شده',revoked:'باطل‌شده'};
+const statusLabel={issued:'قابل استفاده',reserved:'در انتظار تأیید خرید',redeemed:'مصرف‌شده',expired:'منقضی‌شده'};
 async function reply(ctx,text,keyboard){
   const message=ctx.callbackQuery?.message;
   if(message){try{if(message.text!==undefined)return await ctx.editMessageText(text,keyboard);if(message.caption!==undefined)return await ctx.editMessageCaption(text,keyboard);}catch(error){if(/message is not modified/i.test(String(error?.message||'')))return;}}

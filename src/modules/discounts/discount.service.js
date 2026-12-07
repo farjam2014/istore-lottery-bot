@@ -94,7 +94,7 @@ export async function createCampaignDiscountOffer({campaignId,createdBy,rules,ex
   finally{c.release();}
 }
 
-function offerNotification({code,rules,expiresAt}){
+function offerNotification({code,rules,expiresAt,campaignTitle}){
   const lines=Object.entries(rules).map(([key,rule])=>{
     const method=rule.mode==='percent'?'درصدی':rule.mode==='fixed'?'مبلغ ثابت':'درصدی + مبلغ ثابت';
     const values=[];
@@ -102,7 +102,7 @@ function offerNotification({code,rules,expiresAt}){
     if(rule.mode!=='percent')values.push(money(rule.fixedAmount)+' تومان');
     return '• '+rule.label+': '+method+' ('+values.join(' + ')+')';
   });
-  return '🎁 پیشنهاد ویژه UStore\n\nبرای همراهی شما در کمپین، یک کد تخفیف اختصاصی در نظر گرفته‌ایم.\n\nکد شما: '+code+'\n\nشرایط تخفیف:\n'+lines.join('\n')+'\n\nاعتبار تا: '+formatTehranDateTime(expiresAt)+'\n\nاین کد فقط یک‌بار و برای یکی از گروه‌های کالایی بالا قابل استفاده است. هنگام خرید، کد را به فروشنده اعلام کنید.';
+  return '🎁 پیشنهاد ویژه UStore\n\nکمپین: '+campaignTitle+'\nبرای همراهی شما در کمپین، یک کد تخفیف اختصاصی در نظر گرفته‌ایم.\n\nکد شما: '+code+'\n\nشرایط تخفیف:\n'+lines.join('\n')+'\n\nاعتبار تا: '+formatTehranDateTime(expiresAt)+'\n\nاین کد فقط یک‌بار و برای یکی از گروه‌های کالایی بالا قابل استفاده است. هنگام خرید، کد را به فروشنده اعلام کنید.';
 }
 
 export async function processDiscountOfferIssuance({limit=25}={}){
@@ -112,7 +112,7 @@ export async function processDiscountOfferIssuance({limit=25}={}){
   try{
     await c.beginTransaction();
     const [rows]=await c.execute(
-      "SELECT r.id,r.offer_id,r.participant_id,r.chat_id,o.campaign_id,o.rules_json,o.expires_at,(o.expires_at<=UTC_TIMESTAMP()) AS offer_expired,p.status participant_status,COALESCE(mp.marketing_opt_in,0) marketing_opt_in FROM campaign_discount_offer_recipients r JOIN campaign_discount_offers o ON o.id=r.offer_id JOIN participants p ON p.id=r.participant_id LEFT JOIN participant_marketing_preferences mp ON mp.participant_id=p.id WHERE r.status='pending' AND o.status='issuing' ORDER BY r.id LIMIT ? FOR UPDATE SKIP LOCKED",
+      "SELECT r.id,r.offer_id,r.participant_id,r.chat_id,o.campaign_id,o.rules_json,o.expires_at,c.title campaign_title,(o.expires_at<=UTC_TIMESTAMP()) AS offer_expired,p.status participant_status,COALESCE(mp.marketing_opt_in,0) marketing_opt_in FROM campaign_discount_offer_recipients r JOIN campaign_discount_offers o ON o.id=r.offer_id JOIN campaigns c ON c.id=o.campaign_id JOIN participants p ON p.id=r.participant_id LEFT JOIN participant_marketing_preferences mp ON mp.participant_id=p.id WHERE r.status='pending' AND o.status='issuing' ORDER BY r.id LIMIT ? FOR UPDATE SKIP LOCKED",
       [bounded]
     );
     for(const row of rows){
@@ -124,7 +124,7 @@ export async function processDiscountOfferIssuance({limit=25}={}){
         continue;
       }
       const rules=parseJson(row.rules_json);
-      const code='UST-'+randomBytes(6).toString('hex').toUpperCase();
+      const code='UST-'+randomBytes(8).toString('hex').toUpperCase();
       const [insert]=await c.execute(
         "INSERT INTO campaign_discount_codes(offer_id,campaign_id,participant_id,code,rules_snapshot,status,expires_at) VALUES(?,?,?,?,?,'issued',?)",
         [row.offer_id,row.campaign_id,row.participant_id,code,JSON.stringify(rules),row.expires_at]
@@ -132,7 +132,7 @@ export async function processDiscountOfferIssuance({limit=25}={}){
       await c.execute("UPDATE campaign_discount_offer_recipients SET status='issued',discount_code_id=?,issued_at=UTC_TIMESTAMP(),error_code=NULL WHERE id=? AND status='pending'",[insert.insertId,row.id]);
       await enqueueTelegramNotification({
         chatId:row.chat_id,
-        text:offerNotification({code,rules,expiresAt:row.expires_at}),
+        text:offerNotification({code,rules,expiresAt:row.expires_at,campaignTitle:row.campaign_title}),
         options:{},
         executor:c
       });
@@ -160,7 +160,7 @@ export async function listDiscountCampaigns(){
 
 export async function getDiscountCodeForRedemption(code){
   const normalized=String(code??'').trim().toUpperCase();
-  if(!/^UST-[A-F0-9]{12}$/.test(normalized))throw new Error('ساختار کد تخفیف معتبر نیست.');
+  if(!/^UST-[A-F0-9]{16}$/.test(normalized))throw new Error('ساختار کد تخفیف معتبر نیست.');
   const [[row]]=await pool.execute(
     "SELECT d.id,d.code,d.status,d.expires_at,(d.expires_at<=UTC_TIMESTAMP()) AS is_expired,d.rules_snapshot,p.telegram_user_id,p.full_name,c.title campaign_title FROM campaign_discount_codes d JOIN participants p ON p.id=d.participant_id JOIN campaigns c ON c.id=d.campaign_id WHERE d.code=? LIMIT 1",
     [normalized]
@@ -196,7 +196,7 @@ export async function createDiscountRedemption({codeId,adminTelegramId,productGr
     const [reserved]=await c.execute("UPDATE campaign_discount_codes SET status='reserved',reserved_until=LEAST(DATE_ADD(UTC_TIMESTAMP(),INTERVAL 10 MINUTE),expires_at) WHERE id=? AND status='issued' AND expires_at>UTC_TIMESTAMP()",[code.id]);
     if(Number(reserved.affectedRows)!==1)throw new Error('کد هم‌زمان توسط فرایند دیگری رزرو شده است.');
     const customerTypeLabel=customerType==='new'?'مشتری جدید':'مشتری قدیمی';
-    const text='🧾 تأیید خرید با کد تخفیف UStore\n\nنوع خرید: '+DISCOUNT_GROUPS[productGroup]+'\nنوع مشتری ثبت‌شده: '+customerTypeLabel+'\nمبلغ خرید: '+money(amount)+' تومان\nتخفیف درصدی: '+(calculation.percentBasisPoints/100)+'٪\nتخفیف ثابت: '+money(calculation.fixedDiscountToman)+' تومان\nمجموع تخفیف: '+money(calculation.discountAmountToman)+' تومان\nمبلغ نهایی: '+money(calculation.finalAmountToman)+' تومان\n\nلطفاً اطلاعات خرید را بررسی و تأیید کنید. اگر اطلاعات نادرست است، آن را رد کنید تا فروشنده بررسی کند.';
+    const text='🧾 تأیید خرید با کد تخفیف UStore\n\nکد: '+code.code+'\nنوع خرید: '+DISCOUNT_GROUPS[productGroup]+'\nنوع مشتری ثبت‌شده: '+customerTypeLabel+'\nمبلغ خرید: '+money(amount)+' تومان\nتخفیف درصدی: '+(calculation.percentBasisPoints/100)+'٪\nتخفیف ثابت: '+money(calculation.fixedDiscountToman)+' تومان\nمجموع تخفیف: '+money(calculation.discountAmountToman)+' تومان\nمبلغ نهایی: '+money(calculation.finalAmountToman)+' تومان\n\nلطفاً اطلاعات خرید را بررسی و تأیید کنید. اگر اطلاعات نادرست است، آن را رد کنید تا فروشنده بررسی کند.';
     await enqueueTelegramNotification({
       chatId:code.telegram_user_id,
       text,
