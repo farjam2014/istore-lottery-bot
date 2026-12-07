@@ -53,7 +53,7 @@ export function createNotificationOutboxWorker({
       );
       if(stale.affectedRows)log.warn({count:stale.affectedRows},'Expired notification leases moved to uncertain; automatic resend was prevented');
       const [rows]=await c.execute(
-        "SELECT id,chat_id,payload,attempts,correlation_id FROM telegram_notification_outbox WHERE status='pending' AND available_at<=UTC_TIMESTAMP() ORDER BY id LIMIT ? FOR UPDATE SKIP LOCKED",
+        "SELECT id,chat_id,payload,attempts,correlation_id,marketing_participant_id FROM telegram_notification_outbox WHERE status='pending' AND available_at<=UTC_TIMESTAMP() ORDER BY id LIMIT ? FOR UPDATE SKIP LOCKED",
         [Math.max(1,Math.min(100,Number(limit)||20))]
       );
       jobs=rows.map(row=>({...row,leaseToken:uuid()}));
@@ -79,6 +79,21 @@ export function createNotificationOutboxWorker({
         );
         log.error({reason:'invalid_payload',notificationId:job.id,correlationId:job.correlation_id},'Notification payload rejected');
         failed++;continue;
+      }
+
+      if(job.marketing_participant_id!==null&&job.marketing_participant_id!==undefined){
+        const [[preference]]=await database.execute(
+          "SELECT p.status,COALESCE(mp.marketing_opt_in,0) marketing_opt_in FROM participants p LEFT JOIN participant_marketing_preferences mp ON mp.participant_id=p.id WHERE p.id=?",
+          [String(job.marketing_participant_id)]
+        );
+        if(!preference||preference.status!=='active'||Number(preference.marketing_opt_in)!==1){
+          const [suppressed]=await database.execute(
+            "UPDATE telegram_notification_outbox SET status='failed',locked_at=NULL,lease_token=NULL,last_error='marketing_opted_out' WHERE id=? AND lease_token=? AND status='sending'",
+            [job.id,job.leaseToken]
+          );
+          if(suppressed.affectedRows)failed++;else uncertain++;
+          continue;
+        }
       }
 
       try{

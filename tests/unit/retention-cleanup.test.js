@@ -18,6 +18,7 @@ test('retention worker purges expired participant, admin, support, and operation
   assert.ok(statements.some(sql=>sql.startsWith('UPDATE telegram_notification_outbox SET last_error=')&&sql.includes('legacy_error_redacted')));
   assert.ok(statements.some(sql=>sql.startsWith('UPDATE telegram_notification_outbox SET last_error=')&&sql.includes("'telegram_http_408_timeout'")),'HTTP 408 classification must survive retention redaction');
   assert.ok(statements.some(sql=>sql.startsWith('UPDATE telegram_notification_outbox SET last_error=')&&sql.includes("'Delivery outcome unknown after worker lease expired'")),'expired-lease uncertainty label must survive retention redaction');
+  assert.ok(statements.some(sql=>sql.startsWith('UPDATE telegram_notification_outbox SET last_error=')&&sql.includes("'marketing_opted_out'")),'marketing opt-out suppression label must survive retention redaction');
   assert.ok(statements.some(sql=>sql.includes('admin_search_sessions')&&sql.includes('INTERVAL 24 HOUR')));
   assert.ok(statements.some(sql=>sql.includes('campaign_broadcast_admin_sessions')&&sql.includes('INTERVAL 24 HOUR')));
   assert.ok(statements.some(sql=>sql.includes('discount_admin_sessions')&&sql.includes('INTERVAL 24 HOUR')));

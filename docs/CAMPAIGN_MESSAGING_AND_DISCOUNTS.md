@@ -11,7 +11,7 @@ Marketing consent is stored separately from the existing privacy-consent record.
 - Every participant starts with campaign marketing messages disabled. The migration does not opt in existing participants.
 - Participants can enable or disable marketing messages from the user menu.
 - Campaign marketing broadcasts and discount-code issuance include only active participants who opted in.
-- Consent is checked again immediately before a marketing broadcast is sent and before a discount code is issued.
+- Consent is checked again immediately before a marketing broadcast is sent, before a discount code is issued, and immediately before its queued notification is delivered.
 - Draw-result notices are service notifications, not marketing offers. A super-admin prepares the message for winners or non-winners after the draw is completed; the system creates a draft and sends it only after the admin explicitly confirms it. These notices do not depend on marketing opt-in.
 - The existing general broadcast flow is intentionally unchanged in this release. Its current audience behavior is preserved.
 
@@ -64,4 +64,4 @@ These are operational records entered during manual redemption. They are not pro
 
 ## Data and deployment notes
 
-Migration `20261207_001_campaign_marketing_discounts.sql` creates the new tables only. It does not update existing participants or campaign/payment/draw rows. New participants are not opted in by default. The migration is additive and has a fail-closed replay guard. Deployment still requires the normal migration approval and release procedure; this PR must not be merged or deployed automatically.
+Migration `20261207_001_campaign_marketing_discounts.sql` creates the new tables and adds one nullable marketing-consent reference column to the notification Outbox. Existing Outbox rows keep a NULL reference and retain their current delivery behavior. The migration does not update existing participants or campaign/payment/draw rows. New participants are not opted in by default. The migration is additive and has a fail-closed replay guard. Deployment still requires the normal migration approval and release procedure; this PR must not be merged or deployed automatically.

@@ -76,7 +76,7 @@ The migration runner sorts SQL files lexicographically by filename. The current 
 33. `20261203_003_broadcast_admin_sessions.sql` — creates replay-aware admin sessions for broadcast source-message capture.
 34. `20261204_001_custom_button_placement.sql` — adds the `after_lottery` and `bottom` placement groups and an index for active custom-button ordering.
 35. `20261204_002_custom_button_placement_session_step.sql` — adds `create_placement` to the replay-aware custom-button admin session state enum.
-36. `20261207_001_campaign_marketing_discounts.sql` — adds default-off marketing preferences, campaign marketing/result-message targets, one-group/one-method discount offers and one-time codes, redemption confirmations, and admin sessions.
+36. `20261207_001_campaign_marketing_discounts.sql` — adds default-off marketing preferences, campaign marketing/result-message targets, one-group/one-method discount offers and one-time codes, redemption confirmations, admin sessions, and a nullable Outbox reference for delivery-time consent checks.
 
 Important migration properties:
 

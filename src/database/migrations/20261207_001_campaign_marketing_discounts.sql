@@ -116,3 +116,7 @@ CREATE TABLE IF NOT EXISTS discount_admin_sessions (
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   KEY idx_discount_admin_session_updated(updated_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE telegram_notification_outbox
+  ADD COLUMN marketing_participant_id BIGINT UNSIGNED NULL,
+  ADD KEY idx_outbox_marketing_participant(status,marketing_participant_id,available_at);

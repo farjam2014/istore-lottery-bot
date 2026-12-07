@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createNotificationOutboxWorker} from '../../src/modules/notifications/outbox.worker.js';
 
-function fakeDatabase(initialJobs=[]){
+function fakeDatabase(initialJobs=[],marketingPreferences={}){
   const jobs=initialJobs.map(job=>({...job}));
   const database={
     jobs,
@@ -25,14 +25,25 @@ function fakeDatabase(initialJobs=[]){
         }
         return [{affectedRows},[]];
       }
-      if(sql.startsWith('SELECT id,chat_id,payload,attempts,correlation_id')){
-        return [jobs.filter(job=>job.status==='pending').map(({id,chat_id,payload,attempts,correlation_id})=>({id,chat_id,payload,attempts,correlation_id})),[]];
+      if(sql.startsWith('SELECT id,chat_id,payload,attempts,correlation_id,marketing_participant_id')){
+        return [jobs.filter(job=>job.status==='pending').map(({id,chat_id,payload,attempts,correlation_id,marketing_participant_id})=>({id,chat_id,payload,attempts,correlation_id,marketing_participant_id:marketing_participant_id??null})),[]];
+      }
+      if(sql.startsWith('SELECT p.status,COALESCE(mp.marketing_opt_in,0)')){
+        const preference=marketingPreferences[String(params[0])];
+        return [preference?[{status:preference.status,marketing_opt_in:preference.marketing_opt_in}]:[],[]];
       }
       if(sql.startsWith("UPDATE telegram_notification_outbox SET status='sending'")){
         const [leaseToken,id]=params;
         const job=jobs.find(item=>item.id===id&&item.status==='pending');
         if(!job)return [{affectedRows:0},[]];
         job.status='sending';job.lease_token=leaseToken;job.attempts=Number(job.attempts||0)+1;
+        return [{affectedRows:1},[]];
+      }
+      if(sql.includes("last_error='marketing_opted_out'")){
+        const [id,leaseToken]=params;
+        const job=jobs.find(item=>item.id===id&&item.lease_token===leaseToken&&item.status==='sending');
+        if(!job)return [{affectedRows:0},[]];
+        job.status='failed';job.last_error='marketing_opted_out';job.lease_token=null;job.locked_at=null;
         return [{affectedRows:1},[]];
       }
       if(sql.startsWith("UPDATE telegram_notification_outbox SET status='failed'")){
@@ -64,7 +75,7 @@ function fakeDatabase(initialJobs=[]){
 
 const logger={warn(){},error(){}};
 const job=(overrides={})=>({
-  id:1,chat_id:'12345',payload:{text:'hello'},attempts:0,correlation_id:'corr-1',status:'pending',...overrides
+  id:1,chat_id:'12345',payload:{text:'hello'},attempts:0,correlation_id:'corr-1',marketing_participant_id:null,status:'pending',...overrides
 });
 
 test('outbox worker sends a valid notification and marks it sent',async()=>{
@@ -205,4 +216,35 @@ test('lost lease after successful Telegram delivery is reported as uncertain',as
   const result=await worker({});
   assert.deepEqual(result,{claimed:1,delivered:0,failed:0,retried:0,uncertain:1});
   assert.equal(database.jobs[0].status,'uncertain');
+});
+
+test('queued marketing notifications are suppressed if the participant opts out before delivery',async()=>{
+  const database=fakeDatabase([job({marketing_participant_id:77})],{
+    '77':{status:'active',marketing_opt_in:0}
+  });
+  let sends=0;
+  const worker=createNotificationOutboxWorker({
+    database,log:logger,uuid:()=> 'lease-optout',
+    deliver:async()=>{sends++;}
+  });
+  const result=await worker({});
+  assert.deepEqual(result,{claimed:1,delivered:0,failed:1,retried:0,uncertain:0});
+  assert.equal(sends,0);
+  assert.equal(database.jobs[0].status,'failed');
+  assert.equal(database.jobs[0].last_error,'marketing_opted_out');
+});
+
+test('queued marketing notifications are delivered while the participant remains opted in',async()=>{
+  const database=fakeDatabase([job({marketing_participant_id:78})],{
+    '78':{status:'active',marketing_opt_in:1}
+  });
+  let sends=0;
+  const worker=createNotificationOutboxWorker({
+    database,log:logger,uuid:()=> 'lease-optin',
+    deliver:async()=>{sends++;}
+  });
+  const result=await worker({});
+  assert.deepEqual(result,{claimed:1,delivered:1,failed:0,retried:0,uncertain:0});
+  assert.equal(sends,1);
+  assert.equal(database.jobs[0].status,'sent');
 });

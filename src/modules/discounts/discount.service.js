@@ -148,6 +148,7 @@ export async function processDiscountOfferIssuance({limit=25}={}){
         chatId:row.chat_id,
         text:offerNotification({code,rules,expiresAt:row.expires_at,campaignTitle:row.campaign_title}),
         options:{},
+        marketingParticipantId:row.participant_id,
         executor:c
       });
       await c.execute(

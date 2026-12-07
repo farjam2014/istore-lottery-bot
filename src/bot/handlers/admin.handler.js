@@ -27,7 +27,7 @@ import {isOlderAdminWizardReplay,isExpiredAdminWizardSession,isStaleAdminReplyUp
 import {BOT_SETTING_KEYS,getBotSettings,setBotSetting} from '../../modules/bot-settings/bot-settings.service.js';
 
 function safeOutboxErrorLabel(value){
-  const known=new Set(['invalid_payload','telegram_http_408_timeout','telegram_http_429','telegram_http_4xx','telegram_http_5xx','network_or_unknown','manually_requeued','Delivery outcome unknown after worker lease expired']);
+  const known=new Set(['invalid_payload','telegram_http_408_timeout','telegram_http_429','telegram_http_4xx','telegram_http_5xx','network_or_unknown','marketing_opted_out','manually_requeued','Delivery outcome unknown after worker lease expired']);
   return known.has(String(value||''))?String(value):'legacy_error_redacted';
 }
 
