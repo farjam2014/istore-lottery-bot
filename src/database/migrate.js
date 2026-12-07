@@ -103,6 +103,7 @@ export async function assertPaidCodeQuantityBackfillSafe(connection){
   if(missingCodes)throw new Error('Approved legacy payment order '+missingCodes.id+' has no issued codes; reconcile it before paid code quantity migration.');
 }
 async function migrationStatementAlreadyApplied(connection,file,index){
+  if(file==='20261208_001_remove_privacy_consent.sql'&&index===0){const [a,b,i]=await Promise.all([hasColumn(connection,'participants','privacy_consent_version'),hasColumn(connection,'participants','privacy_consent_at'),hasIndex(connection,'participants','idx_participant_privacy_consent')]);if(!a&&!b&&!i)return true;if(a&&b&&i)return false;throw new Error('Partial historical privacy-consent schema detected. Inspect participants before removing obsolete columns.');}
   if(file==='20261207_001_campaign_marketing_discounts.sql'){
     const checks=[
       [
