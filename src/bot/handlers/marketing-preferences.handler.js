@@ -37,7 +37,7 @@ async function show(ctx){
     [Markup.button.callback(enabled?'🔕 غیرفعال‌کردن پیام تبلیغاتی':'🔔 فعال‌کردن پیام تبلیغاتی',enabled?'user:marketing:off':'user:marketing:on')],
     [Markup.button.callback('🏠 منوی اصلی','user:home')]
   ]);
-  return reply(ctx,'تنظیمات پیام‌های تبلیغاتی UStore\n\nوضعیت دریافت پیشنهادها و اطلاعیه‌های بازاریابی: '+status+'\n\nاین انتخاب فقط روی پیام‌های تبلیغاتی و ارسال‌های هدفمند کمپین اثر دارد؛ پیام‌های ضروری ثبت‌نام، پرداخت و وضعیت سفارش مستقل هستند.',keyboard);
+  return reply(ctx,'تنظیمات پیام‌های تبلیغاتی UStore\n\nوضعیت دریافت پیشنهادها و اطلاعیه‌های بازاریابی: '+status+'\n\nبا فعال‌سازی، دریافت پیام‌های بازاریابی کمپین‌ها و پیشنهادهای تخفیف را می‌پذیرید. هر زمان بخواهید می‌توانید از همین بخش رضایت را لغو کنید. پیام‌های ضروری ثبت‌نام، پرداخت، پشتیبانی و اطلاع‌رسانی نتیجه قرعه‌کشی مستقل هستند.',keyboard);
 }
 export function registerMarketingPreferenceHandlers(bot){
   bot.action('user:marketing',async ctx=>{await ctx.answerCbQuery();try{return await show(ctx);}catch(error){return reply(ctx,error.message||'نمایش تنظیمات ناموفق بود.',Markup.inlineKeyboard([[Markup.button.callback('🏠 منوی اصلی','user:home')]]));}});

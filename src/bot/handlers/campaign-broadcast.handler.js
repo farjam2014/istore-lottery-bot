@@ -108,14 +108,16 @@ async function showCampaignReport(ctx,campaignId){
   const messages=broadcast.messages||{},codes=discount.codes||{},recipients=discount.recipients||{},sales=discount.sales||{};
   const text='📊 گزارش بازاریابی کمپین «'+broadcast.campaign.title+'» (#'+campaignId+')'+
     '\n\nپیام‌های بازاریابی: '+money(messages.marketing_jobs)+
-    '\nاطلاع‌رسانی نتیجه: '+money(messages.result_jobs)+
+    '\nتعداد کارهای اطلاع‌رسانی نتیجه: '+money(messages.result_jobs)+
+    '\nارسال موفق پیام‌های بازاریابی: '+money(messages.marketing_sent)+
+    '\nارسال موفق اطلاع‌رسانی نتیجه: '+money(messages.result_sent)+
     '\nکل ارسال‌های تأییدشده: '+money(messages.jobs)+
     '\nمخاطبان ثبت‌شده در ارسال‌ها: '+money(messages.recipients)+
-    '\nارسال موفق: '+money(messages.sent)+
+    '\nارسال موفق کل: '+money(messages.sent)+
     '\nناموفق: '+money(messages.failed)+
     '\nنامشخص: '+money(messages.uncertain)+
     '\n\nکد تخفیف در صف صدور: '+money(recipients.pending)+
-    '\nکدهای صادر و ارسال‌شده: '+money(recipients.issued)+
+    '\nکدهای صادرشده (اعلان در صف): '+money(recipients.issued)+
     '\nخطا در صدور: '+money(recipients.failed)+
     '\nکدهای مصرف‌شده: '+money(codes.redeemed_count)+
     '\nخریدهای تأییدشده: '+money(sales.confirmed_sales)+

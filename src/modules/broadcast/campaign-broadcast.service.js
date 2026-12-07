@@ -108,7 +108,7 @@ export async function getCampaignBroadcastReport(campaignId){
   const [[campaign]]=await pool.execute('SELECT id,title,status FROM campaigns WHERE id=?',[campaignId]);
   if(!campaign)throw new Error('کمپین پیدا نشد.');
   const [[messages]]=await pool.execute(
-    "SELECT COUNT(*) jobs,COALESCE(SUM(b.total_recipients),0) recipients,COALESCE(SUM(b.sent_count),0) sent,COALESCE(SUM(b.failed_count),0) failed,COALESCE(SUM(b.uncertain_count),0) uncertain,SUM(t.message_kind='marketing') marketing_jobs,SUM(t.message_kind='draw_result') result_jobs FROM campaign_broadcast_targets t JOIN broadcast_jobs b ON b.id=t.job_id WHERE t.campaign_id=? AND b.status<>'draft'",
+    "SELECT COUNT(*) jobs,COALESCE(SUM(b.total_recipients),0) recipients,COALESCE(SUM(b.sent_count),0) sent,COALESCE(SUM(b.failed_count),0) failed,COALESCE(SUM(b.uncertain_count),0) uncertain,SUM(t.message_kind='marketing') marketing_jobs,SUM(t.message_kind='draw_result') result_jobs,COALESCE(SUM(CASE WHEN t.message_kind='marketing' THEN b.sent_count ELSE 0 END),0) marketing_sent,COALESCE(SUM(CASE WHEN t.message_kind='draw_result' THEN b.sent_count ELSE 0 END),0) result_sent FROM campaign_broadcast_targets t JOIN broadcast_jobs b ON b.id=t.job_id WHERE t.campaign_id=? AND b.status<>'draft'",
     [campaignId]
   );
   return {campaign,messages};

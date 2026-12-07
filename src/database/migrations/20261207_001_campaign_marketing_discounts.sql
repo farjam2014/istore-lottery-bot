@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS campaign_broadcast_targets (
 
 CREATE TABLE IF NOT EXISTS campaign_broadcast_admin_sessions (
   telegram_user_id BIGINT NOT NULL PRIMARY KEY,
-  step ENUM('campaign','audience','mode','schedule','schedule_input','source') NOT NULL,
+  step ENUM('audience','mode','schedule','schedule_input','source') NOT NULL,
   campaign_id BIGINT UNSIGNED NULL,
   audience_scope ENUM('all_participants','winners','non_winners') NULL,
   message_kind ENUM('marketing','draw_result') NOT NULL DEFAULT 'marketing',
@@ -90,7 +90,7 @@ CREATE TABLE IF NOT EXISTS campaign_discount_redemptions (
   discount_code_id BIGINT UNSIGNED NOT NULL,
   admin_telegram_id BIGINT NOT NULL,
   customer_type ENUM('new','existing') NOT NULL,
-  product_group VARCHAR(32) NOT NULL,
+  product_group ENUM('phone','accessories') NOT NULL,
   purchase_amount_toman BIGINT UNSIGNED NOT NULL,
   percent_basis_points INT UNSIGNED NOT NULL DEFAULT 0,
   fixed_discount_toman BIGINT UNSIGNED NOT NULL DEFAULT 0,
