@@ -30,8 +30,6 @@ async function showJob(ctx,id){
   if(!job)return showCenter(ctx);
   const audienceLabels={all_participants:'تمام شرکت‌کنندگان',winners:'برندگان',non_winners:'غیر برندگان',codes_issued:'دریافت‌کنندگان کد قرعه‌کشی',payment_approved:'پرداخت تأییدشده',payment_pending:'سفارش پرداخت باز',discount_issued:'دارندگان کد تخفیف',discount_unused:'کد تخفیف استفاده‌نشده'};
   const campaignDetails=job.campaign_id?'\nکمپین: '+job.campaign_title+' (#'+job.campaign_id+')\nمخاطبان: '+(audienceLabels[job.audience_scope]||job.audience_scope)+'\nزمان اجرا: '+(job.scheduled_at?formatTehranDateTime(job.scheduled_at):'فوری'):'';
-  const audienceLabels={all_participants:'تمام شرکت‌کنندگان',winners:'برندگان',non_winners:'غیر برندگان',codes_issued:'دریافت‌کنندگان کد قرعه‌کشی',payment_approved:'پرداخت تأییدشده',payment_pending:'پرداخت در انتظار',discount_issued:'دارندگان کد تخفیف',discount_unused:'کد تخفیف استفاده‌نشده'};
-  const campaignDetails=job.campaign_id?'\\nکمپین: '+job.campaign_title+' (#'+job.campaign_id+')\\nمخاطبان: '+(audienceLabels[job.audience_scope]||job.audience_scope)+'\\nزمان اجرا: '+(job.scheduled_at?formatTehranDateTime(job.scheduled_at):'فوری'):'';
   const text='📣 ارسال #'+job.id+'\\nنوع: '+modeLabel[job.mode]+'\\nوضعیت: '+(stateLabel[job.status]||job.status)+campaignDetails+'\\nکل مخاطبان: '+job.total_recipients+'\\nموفق: '+job.sent_count+'\\nناموفق: '+job.failed_count+'\\nنامشخص: '+job.uncertain_count+'\\nایجاد: '+new Date(job.created_at).toLocaleString('fa-IR');
   const rows=[];
   if(job.status==='draft')rows.push([Markup.button.callback('✅ تأیید و شروع ارسال','admin:message-center:confirm:'+job.id)]);
