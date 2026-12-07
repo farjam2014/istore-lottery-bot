@@ -90,7 +90,7 @@ export async function createCampaignDiscountOffer({campaignId,createdBy,rules,ex
     );
     const offerId=Number(offerInsert.insertId);
     await c.execute(
-      "INSERT INTO campaign_discount_offer_recipients(offer_id,participant_id,chat_id,status) SELECT ?,p.id,p.telegram_user_id,'pending' FROM campaign_entries e JOIN participants p ON p.id=e.participant_id AND p.status='active' JOIN participant_marketing_preferences mp ON mp.participant_id=p.id AND mp.marketing_opt_in=1 WHERE e.campaign_id=? AND e.status='eligible' AND NOT EXISTS (SELECT 1 FROM draw_winners w WHERE w.campaign_id=e.campaign_id AND w.participant_id=e.participant_id)",
+      "INSERT INTO campaign_discount_offer_recipients(offer_id,participant_id,chat_id,status) SELECT ?,p.id,p.telegram_user_id,'pending' FROM campaign_entries e JOIN participants p ON p.id=e.participant_id AND p.status='active' WHERE e.campaign_id=? AND e.status='eligible' AND NOT EXISTS (SELECT 1 FROM draw_winners w WHERE w.campaign_id=e.campaign_id AND w.participant_id=e.participant_id)",
       [offerId,campaignId]
     );
     const [[counts]]=await c.execute('SELECT COUNT(*) AS total FROM campaign_discount_offer_recipients WHERE offer_id=?',[offerId]);
