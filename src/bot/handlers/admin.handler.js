@@ -102,6 +102,7 @@ const menu=role=>{
   if(role==='super_admin')buttons.push(Markup.button.callback('🩺 سلامت سامانه','admin:system'));
   if(role==='super_admin')buttons.push(Markup.button.callback('⚙️ تنظیمات ربات','admin:bot-settings'));
   if(role==='super_admin')buttons.push(Markup.button.callback('📣 مرکز پیام','admin:message-center'));
+  if(allow('discount.manage')||allow('discount.redeem'))buttons.push(Markup.button.callback('🎫 مدیریت تخفیف‌ها','admin:discounts'));
   const rows=[];
   for(let i=0;i<buttons.length;i+=2)rows.push(buttons.slice(i,i+2));
   return Markup.inlineKeyboard(rows);

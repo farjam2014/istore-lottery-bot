@@ -9,6 +9,7 @@ export const userMenuKeyboard=(campaignsButtonText='🎁 کمپین‌ها',cust
     ...afterLottery.map(button=>[Markup.button.callback(button.title,'user:custom:'+button.id)]),
     [Markup.button.callback('🎟 کدهای من','user:codes'),Markup.button.callback('🧾 سفارش‌ها','user:orders')],
     [Markup.button.callback('📚 سوابق شرکت من','user:history'),Markup.button.callback('👤 حساب کاربری','user:account')],
+    [Markup.button.callback('🎫 تخفیف‌های من','user:discount-codes'),Markup.button.callback('🔔 پیام‌های تبلیغاتی','user:marketing')],
     [Markup.button.callback('💬 پشتیبانی','user:support')],
     ...bottom.map(button=>[Markup.button.callback(button.title,'user:custom:'+button.id)])
   ];

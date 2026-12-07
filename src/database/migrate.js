@@ -103,6 +103,75 @@ export async function assertPaidCodeQuantityBackfillSafe(connection){
   if(missingCodes)throw new Error('Approved legacy payment order '+missingCodes.id+' has no issued codes; reconcile it before paid code quantity migration.');
 }
 async function migrationStatementAlreadyApplied(connection,file,index){
+  if(file==='20261207_001_campaign_marketing_discounts.sql'){
+    const checks=[
+      [
+        hasTable(connection,'participant_marketing_preferences'),
+        hasColumn(connection,'participant_marketing_preferences','marketing_opt_in'),
+        hasColumn(connection,'participant_marketing_preferences','opted_in_at'),
+        hasColumn(connection,'participant_marketing_preferences','opted_out_at'),
+        hasForeignKey(connection,'participant_marketing_preferences','fk_marketing_preference_participant')
+      ],
+      [
+        hasTable(connection,'campaign_broadcast_targets'),
+        hasColumn(connection,'campaign_broadcast_targets','campaign_id'),
+        hasColumn(connection,'campaign_broadcast_targets','audience_scope'),
+        hasColumn(connection,'campaign_broadcast_targets','scheduled_at'),
+        hasForeignKey(connection,'campaign_broadcast_targets','fk_campaign_broadcast_target_job'),
+        hasForeignKey(connection,'campaign_broadcast_targets','fk_campaign_broadcast_target_campaign'),
+        hasIndex(connection,'campaign_broadcast_targets','idx_campaign_broadcast_target_schedule')
+      ],
+      [
+        hasTable(connection,'campaign_broadcast_admin_sessions'),
+        hasColumn(connection,'campaign_broadcast_admin_sessions','step'),
+        hasColumn(connection,'campaign_broadcast_admin_sessions','last_update_id'),
+        hasIndex(connection,'campaign_broadcast_admin_sessions','idx_campaign_broadcast_admin_session_updated')
+      ],
+      [
+        hasTable(connection,'campaign_discount_offers'),
+        hasColumn(connection,'campaign_discount_offers','rules_json'),
+        hasColumn(connection,'campaign_discount_offers','expires_at'),
+        hasIndex(connection,'campaign_discount_offers','uq_campaign_discount_offer_campaign'),
+        hasForeignKey(connection,'campaign_discount_offers','fk_campaign_discount_offer_campaign')
+      ],
+      [
+        hasTable(connection,'campaign_discount_codes'),
+        hasColumn(connection,'campaign_discount_codes','rules_snapshot'),
+        hasColumn(connection,'campaign_discount_codes','reserved_until'),
+        hasIndex(connection,'campaign_discount_codes','uq_campaign_discount_code'),
+        hasIndex(connection,'campaign_discount_codes','uq_campaign_discount_offer_participant'),
+        hasForeignKey(connection,'campaign_discount_codes','fk_campaign_discount_code_offer'),
+        hasForeignKey(connection,'campaign_discount_codes','fk_campaign_discount_code_campaign'),
+        hasForeignKey(connection,'campaign_discount_codes','fk_campaign_discount_code_participant')
+      ],
+      [
+        hasTable(connection,'campaign_discount_offer_recipients'),
+        hasColumn(connection,'campaign_discount_offer_recipients','chat_id'),
+        hasColumn(connection,'campaign_discount_offer_recipients','status'),
+        hasIndex(connection,'campaign_discount_offer_recipients','uq_discount_offer_recipient'),
+        hasForeignKey(connection,'campaign_discount_offer_recipients','fk_discount_offer_recipient_offer'),
+        hasForeignKey(connection,'campaign_discount_offer_recipients','fk_discount_offer_recipient_participant'),
+        hasForeignKey(connection,'campaign_discount_offer_recipients','fk_discount_offer_recipient_code')
+      ],
+      [
+        hasTable(connection,'campaign_discount_redemptions'),
+        hasColumn(connection,'campaign_discount_redemptions','purchase_amount_toman'),
+        hasColumn(connection,'campaign_discount_redemptions','discount_amount_toman'),
+        hasColumn(connection,'campaign_discount_redemptions','confirmation_expires_at'),
+        hasIndex(connection,'campaign_discount_redemptions','idx_discount_redemption_code_status'),
+        hasForeignKey(connection,'campaign_discount_redemptions','fk_discount_redemption_code')
+      ],
+      [
+        hasTable(connection,'discount_admin_sessions'),
+        hasColumn(connection,'discount_admin_sessions','step'),
+        hasColumn(connection,'discount_admin_sessions','payload'),
+        hasColumn(connection,'discount_admin_sessions','last_update_id'),
+        hasIndex(connection,'discount_admin_sessions','idx_discount_admin_session_updated')
+      ]
+    ];
+    if(index<0||index>=checks.length)throw new Error('Unexpected statement index in 20261207_001_campaign_marketing_discounts.sql.');
+    return allSchemaChecks(connection,checks[index],'Incompatible or partial schema in 20261207_001_campaign_marketing_discounts.sql statement '+(index+1)+'. Inspect the affected table before migration recovery.');
+  }
   if(file==='20261203_003_broadcast_admin_sessions.sql'){
     if(index!==0)throw new Error('Unexpected statement index in 20261203_003_broadcast_admin_sessions.sql.');
     return allSchemaChecks(connection,[
