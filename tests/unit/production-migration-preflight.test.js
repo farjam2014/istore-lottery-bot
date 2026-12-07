@@ -40,11 +40,12 @@ const expectedReleaseMigrations=[
   '20261203_003_broadcast_admin_sessions.sql',
   '20261204_001_custom_button_placement.sql',
   '20261204_002_custom_button_placement_session_step.sql',
-  '20261207_001_campaign_marketing_discounts.sql'
+  '20261207_001_campaign_marketing_discounts.sql',
+  '20261208_001_remove_privacy_consent.sql'
 ];
 
 test('production migration preflight enumerates every release migration in order',()=>{
-  assert.equal(expectedReleaseMigrations.length,36);
+  assert.equal(expectedReleaseMigrations.length,37);
   for(const migration of expectedReleaseMigrations){
     assert.ok(preflight.includes(migration),`preflight is missing ${migration}`);
   }
