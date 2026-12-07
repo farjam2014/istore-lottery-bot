@@ -91,7 +91,7 @@ SELECT COUNT(*) AS prepared_draw_count
 FROM campaign_draws
 WHERE status='prepared';
 
--- Migration history and presence of all 36 release migrations.
+-- Migration history and presence of all 37 release migrations.
 SELECT version, checksum, applied_at
 FROM schema_migrations
 ORDER BY version;
@@ -137,6 +137,7 @@ FROM (
   UNION ALL SELECT '20261204_001_custom_button_placement.sql'
   UNION ALL SELECT '20261204_002_custom_button_placement_session_step.sql'
   UNION ALL SELECT '20261207_001_campaign_marketing_discounts.sql'
+  UNION ALL SELECT '20261208_001_remove_privacy_consent.sql'
 ) expected
 LEFT JOIN schema_migrations actual ON actual.version=expected.version
 ORDER BY expected.version;
@@ -207,21 +208,6 @@ SET @preflight_sql := IF(
   @preflight_outbox_error_column_exists,
   'SELECT ''telegram_notification_outbox_legacy_error_rows'' AS metric, COUNT(*) AS exact_rows, ''PRESENT'' AS check_status FROM telegram_notification_outbox WHERE last_error IS NOT NULL AND last_error NOT IN (''invalid_payload'',''telegram_http_429'',''telegram_http_408_timeout'',''telegram_http_4xx'',''telegram_http_5xx'',''network_or_unknown'',''manually_requeued'',''legacy_error_redacted'',''Delivery outcome unknown after worker lease expired'')',
   'SELECT ''telegram_notification_outbox_legacy_error_rows'' AS metric, NULL AS exact_rows, ''PENDING_OR_MISSING_COLUMN'' AS check_status'
-);
-PREPARE preflight_session_stmt FROM @preflight_sql;
-EXECUTE preflight_session_stmt;
-DEALLOCATE PREPARE preflight_session_stmt;
-
--- Consent-state breakdown is aggregate-only and safe before migration 002.
-SET @preflight_privacy_columns_exist := (
-  SELECT COUNT(*)=2 FROM information_schema.COLUMNS
-  WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='participants'
-    AND COLUMN_NAME IN ('privacy_consent_version','privacy_consent_at')
-);
-SET @preflight_sql := IF(
-  @preflight_privacy_columns_exist,
-  'SELECT COALESCE(privacy_consent_version,''<NULL>'') AS consent_version, COUNT(*) AS participant_count, SUM(privacy_consent_at IS NULL) AS missing_acceptance_timestamp_count FROM participants GROUP BY privacy_consent_version ORDER BY privacy_consent_version',
-  'SELECT ''PENDING_MIGRATION_002'' AS check_status, NULL AS consent_version, NULL AS participant_count, NULL AS missing_acceptance_timestamp_count'
 );
 PREPARE preflight_session_stmt FROM @preflight_sql;
 EXECUTE preflight_session_stmt;
@@ -376,7 +362,6 @@ WHERE table_schema=DATABASE()
     OR (table_name='payment_admin_sessions' AND column_name='last_update_id')
     OR (table_name='admin_role_sessions' AND column_name='last_update_id')
     OR (table_name='telegram_user_sessions' AND column_name='last_update_id')
-    OR (table_name='participants' AND column_name IN ('privacy_consent_version','privacy_consent_at'))
     OR (table_name='admin_action_idempotency' AND column_name IN ('idempotency_key','action_type','actor_telegram_id','entity_id','created_at'))
     OR (table_name='telegram_update_inbox' AND column_name IN ('update_id','payload','status','attempts','available_at','locked_at','lease_token','completed_at','last_error'))
     OR (table_name='campaign_broadcast_targets' AND column_name IN ('job_id','campaign_id','audience_scope','message_kind','scheduled_at'))
