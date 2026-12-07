@@ -21,7 +21,7 @@ Supported segments:
 - All eligible campaign participants
 - Winners or non-winners (only after a completed draw)
 - Participants with active raffle codes
-- Participants with approved payments or payments awaiting review/receipt
+- Participants with approved payments or open payment requests (awaiting receipt, under review, or rejected and still within validity)
 - Participants with a discount code or an unused discount code
 
 The system creates a draft first. The existing broadcast confirmation action snapshots eligible recipients and then uses the existing queue, pause/resume/cancel controls, delivery accounting, and uncertain-delivery protections. Scheduled jobs are not delivered before their stored UTC time.

@@ -28,7 +28,7 @@ async function showCenter(ctx){
 async function showJob(ctx,id){
   const job=await getBroadcastJob(id);
   if(!job)return showCenter(ctx);
-  const audienceLabels={all_participants:'تمام شرکت‌کنندگان',winners:'برندگان',non_winners:'غیر برندگان',codes_issued:'دریافت‌کنندگان کد قرعه‌کشی',payment_approved:'پرداخت تأییدشده',payment_pending:'پرداخت در انتظار',discount_issued:'دارندگان کد تخفیف',discount_unused:'کد تخفیف استفاده‌نشده'};
+  const audienceLabels={all_participants:'تمام شرکت‌کنندگان',winners:'برندگان',non_winners:'غیر برندگان',codes_issued:'دریافت‌کنندگان کد قرعه‌کشی',payment_approved:'پرداخت تأییدشده',payment_pending:'سفارش پرداخت باز',discount_issued:'دارندگان کد تخفیف',discount_unused:'کد تخفیف استفاده‌نشده'};
   const campaignDetails=job.campaign_id?'\nکمپین: '+job.campaign_title+' (#'+job.campaign_id+')\nمخاطبان: '+(audienceLabels[job.audience_scope]||job.audience_scope)+'\nزمان اجرا: '+(job.scheduled_at?formatTehranDateTime(job.scheduled_at):'فوری'):'';
   const audienceLabels={all_participants:'تمام شرکت‌کنندگان',winners:'برندگان',non_winners:'غیر برندگان',codes_issued:'دریافت‌کنندگان کد قرعه‌کشی',payment_approved:'پرداخت تأییدشده',payment_pending:'پرداخت در انتظار',discount_issued:'دارندگان کد تخفیف',discount_unused:'کد تخفیف استفاده‌نشده'};
   const campaignDetails=job.campaign_id?'\\nکمپین: '+job.campaign_title+' (#'+job.campaign_id+')\\nمخاطبان: '+(audienceLabels[job.audience_scope]||job.audience_scope)+'\\nزمان اجرا: '+(job.scheduled_at?formatTehranDateTime(job.scheduled_at):'فوری'):'';
@@ -45,8 +45,6 @@ async function beginCapture(ctx,mode){
   if(!allowed(ctx))return denied(ctx);
   const updateId=Number(ctx.update?.update_id);
   if(!Number.isSafeInteger(updateId))throw new TypeError('شناسه به‌روزرسانی تلگرام معتبر نیست.');
-  await pool.execute('DELETE FROM campaign_broadcast_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
-  await pool.execute('DELETE FROM discount_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
   await pool.execute('INSERT INTO broadcast_admin_sessions(telegram_user_id,mode,last_update_id) VALUES(?,?,?) ON DUPLICATE KEY UPDATE mode=IF(VALUES(last_update_id)>last_update_id,VALUES(mode),mode),last_update_id=GREATEST(last_update_id,VALUES(last_update_id)),updated_at=IF(VALUES(last_update_id)>last_update_id,UTC_TIMESTAMP(),updated_at)',[String(ctx.from.id),mode,updateId]);
   await ctx.answerCbQuery();
   return respond(ctx,mode==='forward'?'پیامی را که می‌خواهید با حفظ مشخصات منبع برای کاربران فوروارد شود، همین‌جا ارسال کنید.':'پیامی را که می‌خواهید بدون نمایش مشخصات منبع برای کاربران ارسال شود، همین‌جا بفرستید.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:message-center:cancel-capture')]]));

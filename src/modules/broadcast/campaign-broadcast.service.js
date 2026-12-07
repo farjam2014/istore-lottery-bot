@@ -8,7 +8,7 @@ export const CAMPAIGN_AUDIENCE_LABELS=Object.freeze({
   non_winners:'فقط غیر برندگان',
   codes_issued:'دریافت‌کنندگان کد قرعه‌کشی',
   payment_approved:'دارندگان پرداخت تأییدشده',
-  payment_pending:'پرداخت‌های در انتظار بررسی',
+  payment_pending:'سفارش‌های نیازمند تکمیل پرداخت',
   discount_issued:'دارندگان کد تخفیف',
   discount_unused:'کدهای تخفیف استفاده‌نشده'
 });
@@ -19,7 +19,7 @@ const SCOPE_PREDICATES={
   non_winners:'NOT EXISTS (SELECT 1 FROM draw_winners w WHERE w.campaign_id=e.campaign_id AND w.participant_id=e.participant_id)',
   codes_issued:"EXISTS (SELECT 1 FROM campaign_codes cc WHERE cc.campaign_entry_id=e.id AND cc.status='active')",
   payment_approved:"EXISTS (SELECT 1 FROM payment_orders po WHERE po.campaign_entry_id=e.id AND po.status='approved')",
-  payment_pending:"EXISTS (SELECT 1 FROM payment_orders po WHERE po.campaign_entry_id=e.id AND po.status IN ('awaiting_receipt','under_review'))",
+  payment_pending:"EXISTS (SELECT 1 FROM payment_orders po WHERE po.campaign_entry_id=e.id AND po.status IN ('awaiting_receipt','under_review','rejected'))",
   discount_issued:"EXISTS (SELECT 1 FROM campaign_discount_codes dc WHERE dc.campaign_id=e.campaign_id AND dc.participant_id=e.participant_id)",
   discount_unused:"EXISTS (SELECT 1 FROM campaign_discount_codes dc WHERE dc.campaign_id=e.campaign_id AND dc.participant_id=e.participant_id AND dc.status='issued')"
 };
