@@ -63,7 +63,7 @@ async function issueOnePendingEntry({entryId,orderId,telegramUserId,database}){
     if(orderId&&!['pending_profile','eligible'].includes(entry.status)){await connection.commit();return {issued:false};}
     if(!orderId&&entry.status!=='pending_profile'){await connection.commit();return {issued:false};}
     const missing=missingRequiredProfileFields(participant,entry.required_profile_fields);
-    if(missing.length){await connection.commit();return {issued:false,missing};}
+    if(missing.length){await connection.commit();return {issued:false,entryId,orderId,missing};}
     if(orderId){
       const [[order]]=await connection.execute('SELECT id,status,code_issuance_status,requested_code_count FROM payment_orders WHERE id=? AND campaign_entry_id=? FOR UPDATE',[orderId,entryId]);
       if(!order||order.status!=='approved'||order.code_issuance_status!=='pending_profile'){await connection.commit();return {issued:false};}
