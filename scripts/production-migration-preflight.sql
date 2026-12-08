@@ -228,6 +228,22 @@ PREPARE preflight_session_stmt FROM @preflight_sql;
 EXECUTE preflight_session_stmt;
 DEALLOCATE PREPARE preflight_session_stmt;
 
+-- Aggregate-only impact inventory for legacy consent metadata removed by migration 20261208_001.
+-- This does not reintroduce a participant-facing consent flow; it reports only counts before the schema removal.
+SET @preflight_privacy_columns_exist := (
+  SELECT COUNT(*)=2 FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='participants'
+    AND COLUMN_NAME IN ('privacy_consent_version','privacy_consent_at')
+);
+SET @preflight_sql := IF(
+  @preflight_privacy_columns_exist,
+  'SELECT COALESCE(privacy_consent_version,''<NULL>'') AS consent_version, COUNT(*) AS participant_count, SUM(privacy_consent_at IS NULL) AS missing_acceptance_timestamp_count FROM participants GROUP BY privacy_consent_version ORDER BY privacy_consent_version',
+  'SELECT ''PENDING_MIGRATION_002'' AS check_status, NULL AS consent_version, NULL AS participant_count, NULL AS missing_acceptance_timestamp_count'
+);
+PREPARE preflight_privacy_stmt FROM @preflight_sql;
+EXECUTE preflight_privacy_stmt;
+DEALLOCATE PREPARE preflight_privacy_stmt;
+
 -- Exact impact inventory for legacy session rows affected by replay migrations.
 -- Missing tables are reported as pending prerequisite migrations, never silently treated as zero.
 
