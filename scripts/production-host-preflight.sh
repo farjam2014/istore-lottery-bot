@@ -99,6 +99,22 @@ if [[ -n "$ACTIVE" && -d "$ACTIVE" ]]; then
     stat -c 'runtime_env owner=%U group=%G mode=%a type=%F' "$ACTIVE/.env"
     [[ ! -L "$ACTIVE/.env" ]] || fail "Runtime .env is a symlink."
     [[ "$(stat -c '%U:%G:%a' "$ACTIVE/.env")" == "ustorebot:ustorebot:600" ]] || fail "Runtime .env must be owned by ustorebot:ustorebot with mode 600."
+    if node --input-type=module - "$ACTIVE" "$ACTIVE/.env" <<'NODE'
+import {readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import {join} from 'node:path';
+const [release,file]=process.argv.slice(2);
+const require=createRequire(join(release,'package.json'));
+const dotenv=require('dotenv');
+const values=dotenv.parse(readFileSync(file));
+const key=String(values.PARTICIPANT_NATIONAL_ID_ENCRYPTION_KEY??'');
+const drawKeys=[];
+if(values.DRAW_SEED_ENCRYPTION_KEY)drawKeys.push(values.DRAW_SEED_ENCRYPTION_KEY);
+if(values.DRAW_SEED_ENCRYPTION_KEYS){const ring=JSON.parse(values.DRAW_SEED_ENCRYPTION_KEYS);if(!ring||typeof ring!=='object'||Array.isArray(ring))process.exit(1);drawKeys.push(...Object.values(ring));}
+if(!/^[a-f0-9]{64}$/i.test(key)||drawKeys.includes(key))process.exit(1);
+process.stdout.write('participant_national_id_key=valid_independent\\n');
+NODE
+    then :; else fail "Participant national-ID key must be a valid independent 32-byte hex key; its value is never printed."; fi
   else
     fail "Runtime .env is missing."
   fi

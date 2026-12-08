@@ -18,8 +18,15 @@ export const envSchema = z.object({
   DRAW_SEED_ENCRYPTION_KEYS: z.string().optional(),
   DRAW_SEED_ENCRYPTION_KEY: z.string().optional(),
   DRAW_SEED_ACTIVE_KEY_ID: z.string().optional(),
+  PARTICIPANT_NATIONAL_ID_ENCRYPTION_KEY: z.string().regex(/^[a-f0-9]{64}$/i).optional(),
 }).superRefine((value,ctx)=>{
   if(value.NODE_ENV==='production'){
+    const participantKey=value.PARTICIPANT_NATIONAL_ID_ENCRYPTION_KEY;
+    if(!participantKey)ctx.addIssue({code:'custom',path:['PARTICIPANT_NATIONAL_ID_ENCRYPTION_KEY'],message:'A dedicated 32-byte participant national-ID encryption key is required in production.'});
+    const drawKeys=[];
+    if(value.DRAW_SEED_ENCRYPTION_KEY)drawKeys.push(value.DRAW_SEED_ENCRYPTION_KEY);
+    if(value.DRAW_SEED_ENCRYPTION_KEYS){try{const ring=JSON.parse(value.DRAW_SEED_ENCRYPTION_KEYS);if(ring&&typeof ring==='object'&&!Array.isArray(ring))drawKeys.push(...Object.values(ring));}catch{}}
+    if(participantKey&&drawKeys.includes(participantKey))ctx.addIssue({code:'custom',path:['PARTICIPANT_NATIONAL_ID_ENCRYPTION_KEY'],message:'The participant national-ID key must not reuse any draw-seed encryption key.'});
     const adminIds=value.BOT_ADMIN_IDS.split(',').map(id=>id.trim()).filter(Boolean);
     if(!adminIds.length)ctx.addIssue({code:'custom',path:['BOT_ADMIN_IDS'],message:'At least one production super-admin Telegram ID is required.'});
     if(adminIds.some(id=>!/^\d{5,20}$/.test(id)))ctx.addIssue({code:'custom',path:['BOT_ADMIN_IDS'],message:'Production super-admin IDs must be numeric Telegram IDs (5–20 digits).'});

@@ -40,6 +40,13 @@ test('runner sudo inspection treats the expected no-sudo response as safe and fa
   assert.ok(source.includes('Could not reliably inspect ghrunner sudo policy.'));
 });
 
+test('production host preflight requires an independent participant national-ID key without printing it',()=>{
+  assert.ok(source.includes('PARTICIPANT_NATIONAL_ID_ENCRYPTION_KEY'));
+  assert.ok(source.includes('participant_national_id_key=valid_independent'));
+  assert.ok(source.includes('Participant national-ID key must be a valid independent 32-byte hex key'));
+  assert.ok(source.includes('drawKeys.includes(key)'));
+});
+
 test('production host preflight blocks explicitly enabled retention cleanup until written approval',()=>{
   assert.ok(source.includes('RETENTION_CLEANUP_ENABLED="$(read_dotenv_value "$ACTIVE" "$ACTIVE/.env" RETENTION_CLEANUP_ENABLED)"'));
   assert.ok(source.includes('""|false) info "retention_cleanup=disabled"'));
