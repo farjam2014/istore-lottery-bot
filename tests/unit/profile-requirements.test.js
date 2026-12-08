@@ -76,7 +76,10 @@ test('profile requirements are additive and do not alter initial registration or
   assert.match(migration,/ADD COLUMN national_id CHAR\(10\) NULL/);
   assert.match(migration,/UNIQUE KEY uq_participant_national_id/);
   assert.match(migration,/ADD COLUMN previous_profile JSON NULL/);
-  assert.match(legacyConsentMigration,/ALTER TABLE participants[\\s\\S]*DROP INDEX idx_participant_privacy_consent[\\s\\S]*DROP COLUMN privacy_consent_version[\\s\\S]*DROP COLUMN privacy_consent_at/);
+  assert.ok(legacyConsentMigration.includes('ALTER TABLE participants'));
+  assert.ok(legacyConsentMigration.includes('DROP INDEX idx_participant_privacy_consent'));
+  assert.ok(legacyConsentMigration.includes('DROP COLUMN privacy_consent_version'));
+  assert.ok(legacyConsentMigration.includes('DROP COLUMN privacy_consent_at'));
   assert.doesNotMatch(legacyConsentMigration,/DROP TABLE|DELETE FROM/i,'The migration may remove only the obsolete consent schema objects, not participant data.');
   assert.doesNotMatch(profileHandler,/national_id[^\n]{0,80}JSON\.stringify/);
 });
