@@ -256,7 +256,7 @@ test('MySQL integration: final registration completion atomically consumes the e
   const suffix=String(Date.now()).slice(-8);
   const telegramId=String(7360000000000000n+BigInt(suffix));
   const startUpdateId=Number(900000000+Math.floor(Math.random()*100000000));
-  const payload={fullName:'Final Registration Tester',phone:'+9891'+suffix.padStart(8,'0'),privacyConsentVersion:'ci-v1',privacyConsentAt:new Date().toISOString()};
+  const payload={fullName:'Final Registration Tester',phone:'+9891'+suffix.padStart(8,'0')};
   try{
     await saveSession(telegramId,'awaiting_instagram',payload,startUpdateId);
     await assert.rejects(
@@ -270,7 +270,9 @@ test('MySQL integration: final registration completion atomically consumes the e
     assert.equal(results[0].id,results[1].id,'Concurrent final updates must resolve to one participant profile.');
     const profile=await findByTelegramId(telegramId);
     assert.ok(profile,'Exactly one participant profile must be created.');
-    assert.equal(profile.privacy_consent_version,'ci-v1');
+    assert.equal(profile.full_name,payload.fullName);
+    assert.equal(profile.phone,payload.phone);
+    assert.equal(profile.instagram_handle,'final_first_'+suffix);
     assert.equal(await getSession(telegramId),null,'The completed registration session must be consumed atomically.');
   }finally{
     await pool.execute('DELETE FROM telegram_user_sessions WHERE telegram_user_id=?',[telegramId]);
@@ -279,35 +281,28 @@ test('MySQL integration: final registration completion atomically consumes the e
 });
 
 
-test('MySQL integration: privacy re-acceptance and registration advancement cannot overwrite each other',{skip:!enabled},async()=>{
+test('MySQL integration: concurrent registration advancement consumes only one exact cursor without consent state',{skip:!enabled},async()=>{
   const {pool}=await import('../../src/database/pool.js');
-  const {saveSession,getSession,advanceSession,acceptPrivacyConsentSession,clearSession}=await import('../../src/modules/participants/participant.repository.js');
+  const {saveSession,getSession,advanceSession,clearSession}=await import('../../src/modules/participants/participant.repository.js');
   const telegramId=String(7370000000000000n+(BigInt(Date.now())%1000000000n));
   const startUpdateId=Number(970000000+Math.floor(Math.random()*10000000));
-  const original={fullName:'Consent Race Tester',privacyConsentVersion:'ci-v1',privacyConsentAt:'2026-11-25T10:00:00.000Z'};
+  const original={fullName:'Registration Race Tester'};
   try{
     await saveSession(telegramId,'awaiting_phone',original,startUpdateId);
     const results=await Promise.allSettled([
-      acceptPrivacyConsentSession({telegramUserId:telegramId,expectedLastUpdateId:startUpdateId,updateId:startUpdateId+2,version:'ci-v2',acceptedAt:new Date()}),
-      advanceSession(telegramId,'awaiting_phone','awaiting_instagram',{...original,phone:'+989121234567'},startUpdateId,startUpdateId+1)
+      advanceSession(telegramId,'awaiting_phone','awaiting_instagram',{...original,phone:'+989121234567'},startUpdateId,startUpdateId+1),
+      advanceSession(telegramId,'awaiting_phone','awaiting_instagram',{...original,phone:'+989129876543'},startUpdateId,startUpdateId+2)
     ]);
     assert.equal(results.filter(x=>x.status==='fulfilled').length,1,'Only one concurrent update may consume the exact registration cursor.');
     assert.equal(results.filter(x=>x.status==='rejected').length,1,'The losing stale update must not overwrite the winner.');
     const current=await getSession(telegramId);
     assert.ok(current);
-    if(current.lastUpdateId===startUpdateId+1){
-      assert.equal(current.step,'awaiting_instagram');
-      assert.equal(current.payload.phone,'+989121234567');
-      assert.equal(current.payload.privacyConsentVersion,'ci-v1');
-    }else{
-      assert.equal(current.lastUpdateId,startUpdateId+2);
-      assert.equal(current.step,'awaiting_phone');
-      assert.equal(current.payload.phone,undefined);
-      assert.equal(current.payload.privacyConsentVersion,'ci-v2');
-    }
+    assert.equal(current.step,'awaiting_instagram');
+    assert.ok(['+989121234567','+989129876543'].includes(current.payload.phone));
+    assert.equal(current.payload.privacyConsentVersion,undefined);
+    assert.ok([startUpdateId+1,startUpdateId+2].includes(current.lastUpdateId));
   }finally{await clearSession(telegramId);}
 });
-
 
 test('MySQL integration: participant profile/support session starts serialize and stale cancel cannot clear a newer session',{skip:!enabled},async()=>{
   const {pool}=await import('../../src/database/pool.js');
