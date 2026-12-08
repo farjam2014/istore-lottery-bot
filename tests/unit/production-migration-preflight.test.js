@@ -41,11 +41,12 @@ const expectedReleaseMigrations=[
   '20261204_001_custom_button_placement.sql',
   '20261204_002_custom_button_placement_session_step.sql',
   '20261207_001_campaign_marketing_discounts.sql',
-  '20261208_001_remove_privacy_consent.sql'
+  '20261208_001_remove_privacy_consent.sql',
+  '20261208_002_campaign_profile_requirements.sql'
 ];
 
 test('production migration preflight enumerates every release migration in order',()=>{
-  assert.equal(expectedReleaseMigrations.length,37);
+  assert.equal(expectedReleaseMigrations.length,38);
   for(const migration of expectedReleaseMigrations){
     assert.ok(preflight.includes(migration),`preflight is missing ${migration}`);
   }
@@ -67,6 +68,13 @@ test('production migration preflight checks current privacy and replay schema ca
     "table_name='campaign_broadcast_targets' AND column_name IN ('job_id','campaign_id','audience_scope','message_kind','scheduled_at')",
     "table_name='campaign_broadcast_admin_sessions' AND column_name IN ('telegram_user_id','step','campaign_id','audience_scope','message_kind','mode','scheduled_at','last_update_id')",
     "table_name='campaign_discount_codes' AND column_name IN ('offer_id','participant_id','code','rules_snapshot','status','expires_at','reserved_until')",
+    "table_name='participants' AND column_name IN ('date_of_birth','national_id')",
+    "table_name='campaigns' AND column_name IN ('require_date_of_birth','require_national_id')",
+    "table_name='campaign_entries' AND column_name='required_profile_fields'",
+    "table_name='payment_orders' AND column_name='code_issuance_status'",
+    "table_name='campaign_codes' AND column_name='payment_order_id'",
+    "table_name='participant_profile_requirement_sessions' AND column_name IN ('step','last_update_id','updated_at')",
+    "table_name='profile_change_requests' AND column_name='previous_profile'",
   ]){
     assert.ok(preflight.includes(fragment),`preflight is missing schema capability check: ${fragment}`);
   }
@@ -135,7 +143,7 @@ test('release readiness inventory lists every SQL migration in the repository',(
     .filter(name=>name.endsWith('.sql'))
     .sort();
   const readiness=readFileSync(new URL('../../docs/RELEASE_READINESS.md',import.meta.url),'utf8');
-  assert.equal(migrations.length,36,'Update the release-readiness inventory when adding or removing migrations.');
+  assert.equal(migrations.length,38,'Update the release-readiness inventory when adding or removing migrations.');
   for(const migration of migrations){
     assert.ok(readiness.includes('`'+migration+'`'),'Release readiness inventory is missing '+migration);
   }
