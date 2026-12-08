@@ -317,7 +317,8 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
       '20261118_001_participant_search_state.sql',
       '20261118_002_paid_code_quantity.sql',
       '20261119_001_campaign_edit_wizard_step.sql',
-      '20261207_001_campaign_marketing_discounts.sql'
+      '20261207_001_campaign_marketing_discounts.sql',
+      '20261208_002_campaign_profile_requirements.sql'
     ]){
       let preCursorSessionUserId=null;
       let preCursorRegistrationUserId=null;
