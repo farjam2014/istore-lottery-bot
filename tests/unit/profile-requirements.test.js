@@ -39,6 +39,7 @@ test('profile requirements are additive and do not alter initial registration or
   const registration=readFileSync(new URL('../../src/bot/handlers/registration.handler.js',import.meta.url),'utf8');
   const participantRepository=readFileSync(new URL('../../src/modules/participants/participant.repository.js',import.meta.url),'utf8');
   const profileHandler=readFileSync(new URL('../../src/bot/handlers/profile-requirements.handler.js',import.meta.url),'utf8');
+  const profileService=readFileSync(new URL('../../src/modules/participants/profile-requirements.service.js',import.meta.url),'utf8');
   const userHandler=readFileSync(new URL('../../src/bot/handlers/user.handler.js',import.meta.url),'utf8');
   const adminHandler=readFileSync(new URL('../../src/bot/handlers/admin.handler.js',import.meta.url),'utf8');
   const paymentService=readFileSync(new URL('../../src/modules/payments/payment.service.js',import.meta.url),'utf8');
