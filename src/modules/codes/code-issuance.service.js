@@ -101,8 +101,8 @@ export async function issueCampaignCodes(connection, entryId, campaignId, reques
     const sequenceNumber = ++lastSequence;
     const generated = generateCampaignCode({campaignId, sequenceNumber});
     await connection.execute(
-      'INSERT INTO campaign_codes(campaign_entry_id,campaign_id,code,sequence_number,random_prefix,random_suffix,format_version,status) VALUES(?,?,?,?,?,?,2,\'active\')',
-      [entryId, campaignId, generated.code, sequenceNumber, generated.randomPrefix, generated.randomSuffix]
+      'INSERT INTO campaign_codes(campaign_entry_id,payment_order_id,campaign_id,code,sequence_number,random_prefix,random_suffix,format_version,status) VALUES(?,?,?,?,?,?,?,2,\'active\')',
+      [entryId, paymentOrderId, campaignId, generated.code, sequenceNumber, generated.randomPrefix, generated.randomSuffix]
     );
     codes.push(generated.code);
   }
