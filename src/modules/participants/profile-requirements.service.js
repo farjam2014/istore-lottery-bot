@@ -18,7 +18,15 @@ export function normalizeNationalId(value){
 }
 
 export function normalizeDateOfBirth(value){
-  const raw=String(value??'').trim().replace(/[۰-۹٠-٩]/g,d=>String('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'.indexOf(d)%10)).replace(/-/g,'/');
+  const normalized=String(value??'').trim().replace(/[۰-۹٠-٩]/g,d=>String('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'.indexOf(d)%10));
+  if(/^\d{4}-\d{2}-\d{2}$/.test(normalized)){
+    const [year,month,day]=normalized.split('-').map(Number);
+    const date=new Date(Date.UTC(year,month-1,day));
+    if(date.getUTCFullYear()!==year||date.getUTCMonth()!==month-1||date.getUTCDate()!==day)throw new Error('تاریخ تولد معتبر نیست.');
+    if(normalized>new Date().toISOString().slice(0,10))throw new Error('تاریخ تولد نمی‌تواند در آینده باشد.');
+    return normalized;
+  }
+  const raw=normalized.replace(/-/g,'/');
   if(!/^\d{4}\/\d{1,2}\/\d{1,2}$/.test(raw))throw new Error('تاریخ تولد را به‌شکل ۱۳۷۵/۰۵/۲۱ وارد کنید.');
   const utc=parseJalaliDateTime(raw+' 12:00');
   const date=utc.slice(0,10);
