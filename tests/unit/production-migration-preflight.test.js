@@ -52,9 +52,8 @@ test('production migration preflight enumerates every release migration in order
   }
 });
 
-test('production migration preflight checks current privacy and replay schema capabilities',()=>{
+test('production migration preflight checks replay and campaign profile schema capabilities',()=>{
   for(const fragment of [
-    "table_name='participants' AND column_name IN ('privacy_consent_version','privacy_consent_at')",
     "table_name='telegram_user_sessions' AND column_name='last_update_id'",
     "table_name='admin_wizards' AND column_name='step'",
     "table_name='admin_wizards' AND column_name='last_update_id'",
@@ -80,7 +79,7 @@ test('production migration preflight checks current privacy and replay schema ca
   }
 });
 
-test('production preflight reports privacy, Telegram inbox, notification Outbox, and idempotency aggregates without exposing payloads',()=>{
+test('production preflight reports Telegram inbox, notification Outbox, and idempotency aggregates without exposing payloads',()=>{
   for(const fragment of [
     "SELECT ''telegram_update_inbox'' AS table_name, COUNT(*) AS exact_rows",
     "SELECT ''telegram_update_inbox_legacy_error_rows'' AS metric, COUNT(*) AS exact_rows",
@@ -89,7 +88,6 @@ test('production preflight reports privacy, Telegram inbox, notification Outbox,
     "SELECT status, COUNT(*) AS exact_rows, COALESCE(SUM(OCTET_LENGTH(payload)),0) AS payload_bytes",
     "SELECT ''telegram_notification_outbox_legacy_error_rows'' AS metric, COUNT(*) AS exact_rows",
     "last_error NOT IN (''invalid_payload'',''telegram_http_429'',''telegram_http_408_timeout'',''telegram_http_4xx'',''telegram_http_5xx'',''network_or_unknown'',''manually_requeued'',''legacy_error_redacted'",
-    "SUM(privacy_consent_at IS NULL) AS missing_acceptance_timestamp_count",
     "PENDING_MIGRATION_002",
     "PENDING_OR_MISSING_TABLE"
   ]){
