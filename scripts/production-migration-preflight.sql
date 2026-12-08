@@ -423,6 +423,7 @@ FROM information_schema.columns
 WHERE table_schema=DATABASE()
   AND (
     (table_name='campaign_codes' AND column_name IN ('sequence_number','random_prefix','random_suffix','format_version','status','payment_order_id'))
+    OR (table_name='campaign_codes' AND column_name='payment_order_id')
     OR (table_name='campaign_draws' AND column_name IN ('winner_count','seed_ciphertext','seed_nonce','seed_tag','seed_key_id','revealed_seed','candidate_snapshot_hash','commitment_publication_reference','commitment_published_at','commitment_published_by'))
     OR (table_name='draw_candidates' AND column_name IN ('campaign_id','participant_id','code_snapshot'))
     OR (table_name='draw_winners' AND column_name IN ('campaign_id','participant_id','candidate_id','code_snapshot'))
