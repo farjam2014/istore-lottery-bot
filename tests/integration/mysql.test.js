@@ -1829,7 +1829,7 @@ test('profile-gated paid and free entries issue codes only after required fields
       const [[participant]]=await pool.execute('SELECT telegram_user_id FROM participants WHERE id=?',[participantId]);
       if(participant)await pool.execute('DELETE FROM telegram_notification_outbox WHERE chat_id=?',[String(participant.telegram_user_id)]);
     }
-    for(const orderId of orderIds)await pool.execute('DELETE FROM campaign_codes WHERE payment_order_id=?',[orderId]);await pool.execute('DELETE FROM payment_orders WHERE id=?',[orderId]);
+    for(const orderId of orderIds){await pool.execute('DELETE FROM payment_events WHERE order_id=?',[orderId]);await pool.execute('DELETE FROM campaign_codes WHERE payment_order_id=?',[orderId]);await pool.execute('DELETE FROM payment_orders WHERE id=?',[orderId]);}
     for(const campaignId of campaignIds)await pool.execute('DELETE FROM campaign_entries WHERE campaign_id=?',[campaignId]);
     for(const campaignId of campaignIds)await pool.execute('DELETE FROM campaigns WHERE id=?',[campaignId]);
     for(const participantId of participantIds)await pool.execute('DELETE FROM participants WHERE id=?',[participantId]);
