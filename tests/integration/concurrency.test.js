@@ -227,20 +227,20 @@ test('MySQL integration: registration session records the update that advanced i
   const telegramId=String(7350000000000n+(BigInt(Date.now())%100000000000n));
   try{
     const startUpdateId=Number(800000000+Math.floor(Math.random()*100000000));
-    await saveSession(telegramId,'awaiting_name',{privacyConsentVersion:'ci-v1'},startUpdateId);
+    await saveSession(telegramId,'awaiting_name',{},startUpdateId);
     const updateId=startUpdateId+1;
     await pool.execute('UPDATE telegram_user_sessions SET updated_at=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 25 HOUR) WHERE telegram_user_id=?',[telegramId]);
-    await advanceSession(telegramId,'awaiting_name','awaiting_phone',{privacyConsentVersion:'ci-v1',fullName:'Replay Tester'},startUpdateId,updateId);
+    await advanceSession(telegramId,'awaiting_name','awaiting_phone',{fullName:'Replay Tester'},startUpdateId,updateId);
     const [[freshTimestamp]]=await pool.execute('SELECT updated_at FROM telegram_user_sessions WHERE telegram_user_id=?',[telegramId]);
     assert.ok(new Date(freshTimestamp.updated_at).getTime()>Date.now()-60_000,'advancing a registration session must refresh its 24-hour inactivity TTL');
     const session=await getSession(telegramId);
     assert.equal(session.step,'awaiting_phone');
     assert.equal(session.lastUpdateId,updateId);
-    await assert.rejects(advanceSession(telegramId,'awaiting_name','awaiting_phone',{privacyConsentVersion:'ci-v1'},startUpdateId,updateId-1),/Registration update cursor/);
-    await assert.rejects(advanceSession(telegramId,'awaiting_phone','awaiting_instagram',{privacyConsentVersion:'ci-v1'},updateId,updateId),/Registration update cursor/);
+    await assert.rejects(advanceSession(telegramId,'awaiting_name','awaiting_phone',{},startUpdateId,updateId-1),/Registration update cursor/);
+    await assert.rejects(advanceSession(telegramId,'awaiting_phone','awaiting_instagram',{},updateId,updateId),/Registration update cursor/);
     const concurrent=await Promise.allSettled([
-      advanceSession(telegramId,'awaiting_phone','awaiting_instagram',{privacyConsentVersion:'ci-v1',fullName:'Earlier'},updateId,updateId+1),
-      advanceSession(telegramId,'awaiting_phone','awaiting_instagram',{privacyConsentVersion:'ci-v1',fullName:'Later'},updateId,updateId+2)
+      advanceSession(telegramId,'awaiting_phone','awaiting_instagram',{fullName:'Earlier'},updateId,updateId+1),
+      advanceSession(telegramId,'awaiting_phone','awaiting_instagram',{fullName:'Later'},updateId,updateId+2)
     ]);
     assert.equal(concurrent.filter(result=>result.status==='fulfilled').length,1,'Only one concurrent update may consume a registration step.');
     const afterConcurrent=await getSession(telegramId);
@@ -299,7 +299,6 @@ test('MySQL integration: concurrent registration advancement consumes only one e
     assert.ok(current);
     assert.equal(current.step,'awaiting_instagram');
     assert.ok(['+989121234567','+989129876543'].includes(current.payload.phone));
-    assert.equal(current.payload.privacyConsentVersion,undefined);
     assert.ok([startUpdateId+1,startUpdateId+2].includes(current.lastUpdateId));
   }finally{await clearSession(telegramId);}
 });
