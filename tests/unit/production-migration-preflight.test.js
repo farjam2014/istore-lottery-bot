@@ -107,6 +107,7 @@ test('production preflight reports exact row counts for every replay-cleanup ses
     'admin_role_sessions',
     'support_sessions',
     'profile_change_sessions',
+    'participant_profile_requirement_sessions',
     'admin_search_sessions',
     'payment_admin_sessions'
   ]){
@@ -241,7 +242,7 @@ test('release runbook separates baseline and post-migration integrity checks',()
   assert.ok(runbook.includes('scripts/production-migration-preflight.sql'));
   assert.ok(runbook.includes('bash scripts/production-host-preflight.sh'));
   assert.ok(readiness.includes('scripts/production-host-preflight.sh'));
-  assert.ok(readiness.includes('all six replay-cleanup tables and both retained-but-cursorless search-session tables'));
+  assert.ok(readiness.includes('all seven replay-cleanup tables and both retained-but-cursorless search-session tables'));
   assert.ok(runbook.includes('scripts/post-migration-integrity-check.sql'));
   assert.ok(runbook.includes('dedicated SELECT-only MySQL account'));
   assert.ok(runbook.includes('SHOW GRANTS'));
