@@ -96,7 +96,7 @@ test('post-migration integrity SQL executes after all versioned migrations are a
     const [[broadcastSessionKindColumn]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='campaign_broadcast_admin_sessions' AND COLUMN_NAME='message_kind'");
     const integrity=readFileSync(new URL('../../scripts/post-migration-integrity-check.sql',import.meta.url),'utf8');
     const statements=splitSql(integrity);
-    assert.equal(statements.length,4);
+    assert.equal(statements.length,5);
     for(const statement of statements){
       const executable=statement.replace(/^\s*--.*$/gm,'').trim();
       assert.match(executable,/^SELECT\b/i,'Post-migration integrity statements must remain SELECT-only.');
