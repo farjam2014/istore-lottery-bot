@@ -1834,15 +1834,42 @@ test('profile-gated paid and free entries issue codes only after required fields
     assert.deepEqual(freeJoin.missingFields,['date_of_birth']);
     const freeEntryId=freeJoin.entryId;
     entryIds.push(freeEntryId);
+
+    const [freeCampaignBoth]=await pool.execute("INSERT INTO campaigns(slug,title,status,participation_type,codes_per_entry,require_date_of_birth,require_national_id) VALUES(?,?,'open','free',2,1,1)",['profile-free-both-'+suffix,'Profile Gate Free Both']);
+    campaignIds.push(freeCampaignBoth.insertId);
+    const freeJoinBoth=await joinFreeCampaign({telegramUserId:freeUid,campaignId:freeCampaignBoth.insertId,telegram:{getChatMember:async()=>({status:'member'})}});
+    assert.equal(freeJoinBoth.pendingProfile,true);
+    assert.deepEqual(freeJoinBoth.missingFields,['date_of_birth','national_id']);
+    const freeEntryBothId=freeJoinBoth.entryId;
+    entryIds.push(freeEntryBothId);
+
     const freeAttempt=await issuePendingCodesForParticipant(freeUid);
-    assert.deepEqual(freeAttempt[0].missing,['date_of_birth']);
+    assert.equal(freeAttempt.length,2,'Account/profile completion must consider every pending campaign for this participant.');
+    assert.ok(freeAttempt.every(item=>item.missing.includes('date_of_birth')));
+
     await pool.execute("INSERT INTO participant_profile_requirement_sessions(telegram_user_id,step,last_update_id) VALUES(?,'date_of_birth',2001)",[freeUid]);
     const freeCompleted=await completeFirstProfileField({telegramUserId:freeUid,field:'date_of_birth',value:'1999-12-31',expectedUpdateId:2001,updateId:2002});
-    assert.equal(freeCompleted.issuance[0].issued,true);
+    assert.ok(freeCompleted.issuance.some(item=>item.entryId===freeEntryId&&item.issued===true));
+    assert.ok(freeCompleted.issuance.some(item=>item.entryId===freeEntryBothId&&item.missing?.includes('national_id')));
     const [[freeState]]=await pool.execute('SELECT status FROM campaign_entries WHERE id=?',[freeEntryId]);
     const [[freeCodes]]=await pool.execute('SELECT COUNT(*) AS total FROM campaign_codes WHERE campaign_entry_id=?',[freeEntryId]);
+    const [[freeBothPending]]=await pool.execute('SELECT status FROM campaign_entries WHERE id=?',[freeEntryBothId]);
+    const [[freeBothNoCodes]]=await pool.execute('SELECT COUNT(*) AS total FROM campaign_codes WHERE campaign_entry_id=?',[freeEntryBothId]);
     assert.equal(freeState.status,'eligible');
     assert.equal(Number(freeCodes.total),1);
+    assert.equal(freeBothPending.status,'pending_profile');
+    assert.equal(Number(freeBothNoCodes.total),0,'A campaign requiring national ID must remain pending after DOB alone.');
+
+    const freeNationalDigits=String(freeUid).slice(-9).padStart(9,'0').split('').map(Number);
+    const freeChecksum=freeNationalDigits.reduce((sum,digit,index)=>sum+digit*(10-index),0)%11;
+    const freeNationalId=freeNationalDigits.join('')+String(freeChecksum<2?freeChecksum:11-freeChecksum);
+    await pool.execute("INSERT INTO participant_profile_requirement_sessions(telegram_user_id,step,last_update_id) VALUES(?,'national_id',2003)",[freeUid]);
+    const freeNationalCompleted=await completeFirstProfileField({telegramUserId:freeUid,field:'national_id',value:freeNationalId,expectedUpdateId:2003,updateId:2004});
+    assert.ok(freeNationalCompleted.issuance.some(item=>item.entryId===freeEntryBothId&&item.issued===true));
+    const [[freeBothState]]=await pool.execute('SELECT status FROM campaign_entries WHERE id=?',[freeEntryBothId]);
+    const [[freeBothCodes]]=await pool.execute('SELECT COUNT(*) AS total FROM campaign_codes WHERE campaign_entry_id=?',[freeEntryBothId]);
+    assert.equal(freeBothState.status,'eligible');
+    assert.equal(Number(freeBothCodes.total),2,'Completing the final required field must issue the second campaign codes automatically.');
   }finally{
     await pool.execute('DELETE FROM participant_profile_requirement_sessions WHERE telegram_user_id IN (?,?)',[paidUid,freeUid]);
     for(const campaignId of campaignIds){
