@@ -290,6 +290,7 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
       '20261125_003_participant_session_replay.sql',
       '20261125_004_admin_audit_append_only.sql',
       '20261207_001_campaign_marketing_discounts.sql',
+      '20261208_001_remove_privacy_consent.sql',
       '20261208_002_campaign_profile_requirements.sql'
     ]){
       const [[record]]=await pool.execute('SELECT checksum FROM schema_migrations WHERE version=?',[version]);
@@ -318,6 +319,7 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
       '20261118_002_paid_code_quantity.sql',
       '20261119_001_campaign_edit_wizard_step.sql',
       '20261207_001_campaign_marketing_discounts.sql',
+      '20261208_001_remove_privacy_consent.sql',
       '20261208_002_campaign_profile_requirements.sql'
     ]){
       let preCursorSessionUserId=null;
