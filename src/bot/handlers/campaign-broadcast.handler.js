@@ -1,12 +1,12 @@
 import {Markup} from 'telegraf';
 import {pool} from '../../database/pool.js';
-import {isConfiguredSuperAdmin} from '../../modules/admin/admin-role.service.js';
+import {hasPermission} from '../../modules/admin/admin-role.service.js';
 import {CAMPAIGN_AUDIENCE_LABELS,createCampaignBroadcastDraft,previewCampaignAudience,getCampaignBroadcastReport} from '../../modules/broadcast/campaign-broadcast.service.js';
 import {getDiscountReport} from '../../modules/discounts/discount.service.js';
 import {parseJalaliDateTime,formatTehranDateTime} from '../../shared/datetime.js';
 
-const allowed=ctx=>Boolean(ctx.from?.id&&isConfiguredSuperAdmin(ctx.from.id));
-const denied=ctx=>ctx.answerCbQuery('فقط مدیر کل به ارسال هدفمند کمپین دسترسی دارد.',{show_alert:true});
+const allowed=ctx=>Boolean(ctx.from?.id&&hasPermission(ctx.from.id,'campaign.write'));
+const denied=ctx=>ctx.answerCbQuery('برای ارسال هدفمند کمپین مجوز مدیریت کمپین لازم است.',{show_alert:true});
 const money=value=>Number(value||0).toLocaleString('fa-IR');
 async function respond(ctx,text,keyboard){
   const message=ctx.callbackQuery?.message;
