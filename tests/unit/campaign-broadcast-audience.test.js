@@ -21,3 +21,14 @@ test('discount offer copy does not imply a marketing opt-in gate that is not imp
   assert.doesNotMatch(source,/دریافت پیام تبلیغاتی را فعال کرده باشد/);
   assert.match(source,/شرکت‌کننده فعال و غیر برنده‌ای در این کمپین پیدا نشد/);
 });
+
+test('campaign managers with campaign.write can use targeted messaging without generic broadcast access',()=>{
+  const campaignHandler=read('../../src/bot/handlers/campaign-broadcast.handler.js');
+  const adminHandler=read('../../src/bot/handlers/admin.handler.js');
+  const genericBroadcast=read('../../src/bot/handlers/broadcast-admin.handler.js');
+  assert.match(campaignHandler,/hasPermission\(ctx\.from\?\.id,'campaign\.write'\)/);
+  assert.doesNotMatch(campaignHandler,/isConfiguredSuperAdmin/);
+  assert.match(adminHandler,/allow\('campaign\.write'\).*admin:message-center:targeted/);
+  assert.match(genericBroadcast,/isConfiguredSuperAdmin/);
+  assert.doesNotMatch(genericBroadcast,/دارای رضایت/);
+});
