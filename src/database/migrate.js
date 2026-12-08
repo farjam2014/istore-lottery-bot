@@ -150,8 +150,28 @@ async function migrationStatementAlreadyApplied(connection,file,index){
       if(column&&indexExists&&fk)return true;
       throw new Error('Partial campaign-code order attribution detected. Inspect campaign_codes before migration recovery.');
     }
-    if(index===6)return hasTable(connection,'payment_order_code_exceptions');
-    if(index===7)return hasTable(connection,'participant_profile_requirement_sessions');
+    if(index===6){
+      const checks=[
+        hasTable(connection,'payment_order_code_exceptions'),
+        hasColumn(connection,'payment_order_code_exceptions','campaign_id'),
+        hasColumn(connection,'payment_order_code_exceptions','admin_telegram_id'),
+        hasColumn(connection,'payment_order_code_exceptions','reason'),
+        hasIndex(connection,'payment_order_code_exceptions','idx_payment_code_exception_campaign'),
+        hasForeignKey(connection,'payment_order_code_exceptions','fk_payment_code_exception_order'),
+        hasForeignKey(connection,'payment_order_code_exceptions','fk_payment_code_exception_campaign')
+      ];
+      return allSchemaChecks(connection,checks,'Incompatible or partial payment_order_code_exceptions schema. Inspect before migration recovery.');
+    }
+    if(index===7){
+      const checks=[
+        hasTable(connection,'participant_profile_requirement_sessions'),
+        hasColumn(connection,'participant_profile_requirement_sessions','step'),
+        hasColumn(connection,'participant_profile_requirement_sessions','last_update_id'),
+        hasColumn(connection,'participant_profile_requirement_sessions','updated_at'),
+        hasIndex(connection,'participant_profile_requirement_sessions','idx_profile_requirement_session_updated')
+      ];
+      return allSchemaChecks(connection,checks,'Incompatible or partial participant_profile_requirement_sessions schema. Inspect before migration recovery.');
+    }
     if(index===8){
       const [[column]]=await connection.execute(
         'SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?',
