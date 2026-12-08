@@ -68,7 +68,7 @@ test('MySQL integration: production migration preflight runs against the baselin
     assert.equal(pending.length,2,'Baseline schema must report both draw snapshot checks as pending instead of referencing absent columns.');
     const rows=results.flatMap(([resultRows])=>Array.isArray(resultRows)?resultRows:[]);
     const pendingTables=rows.filter(row=>row.check_status==='PENDING_OR_MISSING_TABLE');
-    assert.deepEqual([...new Set(pendingTables.map(row=>row.table_name).filter(Boolean))].sort(),['admin_action_idempotency','admin_role_sessions','admin_search_sessions','campaign_broadcast_admin_sessions','campaign_broadcast_targets','campaign_discount_codes','campaign_discount_offer_recipients','campaign_discount_offers','campaign_discount_redemptions','discount_admin_sessions','payment_admin_sessions','payment_card_admin_sessions','profile_change_sessions','support_sessions'],'Baseline preflight must report each migration-created session/idempotency table as pending.');
+    assert.deepEqual([...new Set(pendingTables.map(row=>row.table_name).filter(Boolean))].sort(),['admin_action_idempotency','admin_role_sessions','admin_search_sessions','campaign_broadcast_admin_sessions','campaign_broadcast_targets','campaign_discount_codes','campaign_discount_offer_recipients','campaign_discount_offers','campaign_discount_redemptions','discount_admin_sessions','payment_admin_sessions','payment_card_admin_sessions','profile_change_sessions','support_sessions','participant_profile_requirement_sessions','payment_order_code_exceptions'],'Baseline preflight must report each migration-created session/idempotency table as pending.');
     assert.ok(rows.some(row=>row.table_name==='telegram_update_inbox'&&row.check_status==='PRESENT'&&Number(row.exact_rows)===0),'Baseline schema already contains an empty Telegram inbox table.');
     assert.ok(rows.every(row=>!Object.hasOwn(row,'payload')),'Read-only preflight must never return raw Telegram Update payloads.');
     const [schemaPrivileges]=await admin.execute("SELECT PRIVILEGE_TYPE FROM information_schema.SCHEMA_PRIVILEGES WHERE GRANTEE=CONCAT(QUOTE(?),'@',QUOTE(?)) AND TABLE_SCHEMA=? ORDER BY PRIVILEGE_TYPE",[reader,readerAccountHost,database]);
@@ -850,10 +850,12 @@ test('MySQL integration: update guard and profile change workflow schema are ava
   const {migrate}=await import('../../src/database/migrate.js');
   try{
     await migrate();
-    const [tables]=await pool.execute("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('admin_search_sessions','telegram_rate_limits','processed_updates','profile_change_sessions','profile_change_requests')");
+    const [tables]=await pool.execute("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('admin_search_sessions','telegram_rate_limits','processed_updates','profile_change_sessions','profile_change_requests','participant_profile_requirement_sessions','payment_order_code_exceptions')");
     const names=new Set(tables.map(x=>x.TABLE_NAME));
-    for(const name of ['admin_search_sessions','telegram_rate_limits','processed_updates','profile_change_sessions','profile_change_requests'])assert.ok(names.has(name),'Missing workflow table: '+name);
+    for(const name of ['admin_search_sessions','telegram_rate_limits','processed_updates','profile_change_sessions','profile_change_requests','participant_profile_requirement_sessions','payment_order_code_exceptions'])assert.ok(names.has(name),'Missing workflow table: '+name);
     const [[migration]]=await pool.execute("SELECT checksum FROM schema_migrations WHERE version='20261114_007_profile_change_sessions.sql'");
+    const [[profileRequirementsMigration]]=await pool.execute("SELECT checksum FROM schema_migrations WHERE version='20261208_002_campaign_profile_requirements.sql'");
+    assert.match(profileRequirementsMigration?.checksum||'',/^[a-f0-9]{64}$/);
     assert.match(migration.checksum,/^[a-f0-9]{64}$/);
   }finally{}
 });
