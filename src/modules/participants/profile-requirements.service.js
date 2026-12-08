@@ -53,8 +53,9 @@ async function issueOnePendingEntry({entryId,orderId,telegramUserId,database}){
     await connection.beginTransaction();
     const [[reference]]=await connection.execute('SELECT campaign_id FROM campaign_entries WHERE id=?',[entryId]);
     if(!reference){await connection.commit();return {issued:false};}
-    const [[campaign]]=await connection.execute('SELECT id,codes_per_entry,status FROM campaigns WHERE id=? FOR UPDATE',[reference.campaign_id]);
+    const [[campaign]]=await connection.execute('SELECT id,codes_per_entry,status,(SELECT COUNT(*) FROM campaign_draws d WHERE d.campaign_id=campaigns.id AND d.status IN ('prepared','completed')) AS locked_draw_count FROM campaigns WHERE id=? FOR UPDATE',[reference.campaign_id]);
     if(!campaign){await connection.commit();return {issued:false};}
+    if(Number(campaign.locked_draw_count)>0||campaign.status==='drawn'){await connection.commit();return {issued:false,blockedByDraw:true};}
     const [[participant]]=await connection.execute('SELECT id,telegram_user_id,date_of_birth,national_id FROM participants WHERE telegram_user_id=? FOR UPDATE',[String(telegramUserId)]);
     if(!participant){await connection.commit();return {issued:false};}
     const [[entry]]=await connection.execute('SELECT id,participant_id,campaign_id,status,required_profile_fields FROM campaign_entries WHERE id=? FOR UPDATE',[entryId]);
