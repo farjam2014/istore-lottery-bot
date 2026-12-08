@@ -7,13 +7,13 @@ test('registration keyboard retains its existing callback',()=>{
   const b=registrationKeyboard().reply_markup.inline_keyboard[0][0];
   assert.equal(b.text,'ثبت‌نام');assert.equal(b.callback_data,'registration:start');
 });
-test('campaign menu label is configurable and featured above paired user menu buttons',()=>{
+test('campaign menu label is configurable and featured above user menu actions',()=>{
   const defaults=userMenuKeyboard().reply_markup.inline_keyboard;
   assert.equal(defaults.length,5);
   assert.equal(defaults[0].length,1);
   assert.equal(defaults[0][0].text,'🎁 کمپین‌ها');
   assert.equal(defaults[0][0].callback_data,'user:campaigns');
-  assert.deepEqual(defaults.slice(1).map(row=>row.length),[2,2,2,1]);
+  assert.deepEqual(defaults.slice(1).map(row=>row.length),[2,2,1,1]);
   const buttons=userMenuKeyboard('🎟 شرکت در قرعه‌کشی').reply_markup.inline_keyboard;
   assert.equal(buttons[0][0].text,'🎟 شرکت در قرعه‌کشی');
   assert.equal(buttons[0][0].callback_data,'user:campaigns');
