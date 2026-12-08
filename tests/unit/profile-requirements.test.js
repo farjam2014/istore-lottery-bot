@@ -59,6 +59,9 @@ test('profile requirements are additive and do not alter initial registration or
   assert.match(paymentService,/status='approved',code_issuance_status='pending_profile'/);
   assert.match(codeService,/campaign_entry_id,payment_order_id,campaign_id/);
   assert.match(drawService,/status IN \('pending_payment','pending_profile'\)/);
+  assert.match(entryService,/status='pending_profile'/);
+  assert.match(entryService,/required_profile_fields/);
+  assert.doesNotMatch(campaignRepository,/require_date_of_birth|require_national_id/,'Public campaign data must not expose profile requirements.');
   assert.match(migration,/ADD COLUMN national_id CHAR\(10\) NULL/);
   assert.match(migration,/UNIQUE KEY uq_participant_national_id/);
   assert.match(migration,/ADD COLUMN previous_profile JSON NULL/);
