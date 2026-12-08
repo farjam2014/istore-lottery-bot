@@ -26,6 +26,8 @@ Requires Node.js 22+, MySQL 8+, and a Telegram bot token.
 
 See docs/COMPLETION_SCOPE.md for product invariants, docs/VERIFIABLE_DRAWS.md for the proof format and limitations, docs/PRIVACY_AND_RETENTION.md for data handling, and docs/RELEASE_READINESS.md for release gates and rollback.
 
+The approved per-campaign date-of-birth and national-ID requirements, paid-order code-issuance behavior, administrator exception scope, privacy boundaries, and acceptance criteria are specified in docs/CAMPAIGN_PROFILE_REQUIREMENTS.md.
+
 ## Data-retention and privacy product decision
 
 The product decision for this project is to retain core business records indefinitely by default: participant profiles, campaign definitions (including closed campaigns), campaign entries, issued raffle codes (including used, expired, or revoked codes), draw snapshots and evidence, payment orders and receipts, support history, discount offers/codes/redemptions, and administrative audit/security history. Campaign closure or code expiry changes the record's status; it does not trigger deletion. These core records must not be added to automatic TTL cleanup.
