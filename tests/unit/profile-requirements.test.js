@@ -66,7 +66,7 @@ test('profile requirements are additive and do not alter initial registration or
 test('paid approval and administrator exceptions are order-scoped and auditable',()=>{
   const profileService=readFileSync(new URL('../../src/modules/participants/profile-requirements.service.js',import.meta.url),'utf8');
   const profileHandler=readFileSync(new URL('../../src/bot/handlers/profile-requirements.handler.js',import.meta.url),'utf8');
-  assert.match(profileService,/o\.status='approved' AND o\.code_issuance_status='pending_profile'/);
+  assert.match(profileService,/po\.status='approved' AND po\.code_issuance_status='pending_profile'/);
   assert.match(profileService,/FOR UPDATE/);
   assert.match(profileHandler,/payment_order_code_exceptions/);
   assert.match(profileHandler,/exceptionApplied:usedException/);
