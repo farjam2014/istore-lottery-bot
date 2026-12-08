@@ -22,7 +22,7 @@ test('date of birth accepts valid Jalali input and canonical Gregorian dates',()
   assert.equal(normalizeDateOfBirth('2000-02-29'),'2000-02-29');
   assert.throws(()=>normalizeDateOfBirth('2001-02-29'),/تاریخ تولد معتبر نیست/);
   assert.throws(()=>normalizeDateOfBirth('1406/01/01'),/آینده/);
-  assert.throws(()=>normalizeDateOfBirth('۱۳۷۵/۱۲/۳۰'),/روز واردشده/);
+  assert.throws(()=>normalizeDateOfBirth('۱۳۷۵/۱۲/۳۱'),/روز واردشده/);
 });
 
 test('entry snapshots independently request only missing required profile fields',()=>{
