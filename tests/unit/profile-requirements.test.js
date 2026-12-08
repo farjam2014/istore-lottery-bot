@@ -44,6 +44,8 @@ test('profile requirements are additive and do not alter initial registration or
   const paymentService=readFileSync(new URL('../../src/modules/payments/payment.service.js',import.meta.url),'utf8');
   const codeService=readFileSync(new URL('../../src/modules/codes/code-issuance.service.js',import.meta.url),'utf8');
   const drawService=readFileSync(new URL('../../src/modules/draw/draw.service.js',import.meta.url),'utf8');
+  const entryService=readFileSync(new URL('../../src/modules/entries/entry.service.js',import.meta.url),'utf8');
+  const campaignRepository=readFileSync(new URL('../../src/modules/campaigns/campaign.repository.js',import.meta.url),'utf8');
   const migration=readFileSync(new URL('../../src/database/migrations/20261208_002_campaign_profile_requirements.sql',import.meta.url),'utf8');
   assert.match(registration,/awaiting_instagram/);
   assert.doesNotMatch(registration,/date_of_birth|national_id/);
@@ -69,6 +71,8 @@ test('paid approval and administrator exceptions are order-scoped and auditable'
   assert.match(profileService,/po\.status='approved' AND po\.code_issuance_status='pending_profile'/);
   assert.match(profileService,/FOR UPDATE/);
   assert.match(profileHandler,/payment_order_code_exceptions/);
+  assert.match(profileHandler,/profile-exception-confirm/);
+  assert.match(profileHandler,/admin:campaign:profile-pending/);
   assert.match(profileHandler,/exceptionApplied:usedException/);
   assert.match(profileHandler,/payment\.code_issuance_exception/);
   assert.match(profileHandler,/admin_telegram_id/);
