@@ -9,6 +9,7 @@ const RETENTION_DELETE_STATEMENTS=[
   ['admin_role_sessions',"DELETE FROM admin_role_sessions WHERE created_at<UTC_TIMESTAMP()-INTERVAL 24 HOUR LIMIT 500"],
   ['support_sessions',"DELETE FROM support_sessions WHERE updated_at<UTC_TIMESTAMP()-INTERVAL 24 HOUR LIMIT 500"],
   ['profile_change_sessions',"DELETE FROM profile_change_sessions WHERE created_at<UTC_TIMESTAMP()-INTERVAL 24 HOUR LIMIT 500"],
+  ['participant_profile_requirement_sessions',"DELETE FROM participant_profile_requirement_sessions WHERE updated_at<UTC_TIMESTAMP()-INTERVAL 24 HOUR LIMIT 500"],
   ['campaign_broadcast_admin_sessions',"DELETE FROM campaign_broadcast_admin_sessions WHERE updated_at<UTC_TIMESTAMP()-INTERVAL 24 HOUR LIMIT 500"],
   ['discount_admin_sessions',"DELETE FROM discount_admin_sessions WHERE updated_at<UTC_TIMESTAMP()-INTERVAL 24 HOUR LIMIT 500"],
   ['processed_updates',"DELETE FROM processed_updates WHERE processed_at<UTC_TIMESTAMP()-INTERVAL 3 DAY LIMIT 500"],
