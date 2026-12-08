@@ -289,7 +289,8 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
       '20261125_002_admin_search_replay.sql',
       '20261125_003_participant_session_replay.sql',
       '20261125_004_admin_audit_append_only.sql',
-      '20261207_001_campaign_marketing_discounts.sql'
+      '20261207_001_campaign_marketing_discounts.sql',
+      '20261208_002_campaign_profile_requirements.sql'
     ]){
       const [[record]]=await pool.execute('SELECT checksum FROM schema_migrations WHERE version=?',[version]);
       assert.match(record?.checksum||'',/^[a-f0-9]{64}$/,'Missing migration history record: '+version);
@@ -1670,7 +1671,7 @@ test('MySQL integration: draw winner cannot reference a candidate with mismatche
     const {cleanupExpiredRetentionRows}=await import('../../src/modules/privacy/retention-cleanup.worker.js');
     const retentionUserId=String(697000000000000000n+(BigInt(Date.now())%1000000000n));
     const retentionUpdateId=Number(Date.now())*100;
-    const retentionTables=['telegram_user_sessions','admin_wizards','payment_card_admin_sessions','payment_admin_sessions','admin_search_sessions','admin_role_sessions','support_sessions','profile_change_sessions','telegram_rate_limits'];
+    const retentionTables=['telegram_user_sessions','admin_wizards','payment_card_admin_sessions','payment_admin_sessions','admin_search_sessions','admin_role_sessions','support_sessions','profile_change_sessions','participant_profile_requirement_sessions','telegram_rate_limits'];
     let outboxInsertId=null;
     try{
       await pool.execute("INSERT INTO telegram_user_sessions(telegram_user_id,step,payload,last_update_id,updated_at) VALUES(?,'awaiting_name',JSON_OBJECT('full_name','expired'),?,UTC_TIMESTAMP()-INTERVAL 2 DAY)",[retentionUserId,retentionUpdateId]);
@@ -1681,6 +1682,7 @@ test('MySQL integration: draw winner cannot reference a candidate with mismatche
       await pool.execute("INSERT INTO admin_role_sessions(telegram_user_id,role,last_update_id,created_at) VALUES(?,'support_agent',?,UTC_TIMESTAMP()-INTERVAL 2 DAY)",[retentionUserId,retentionUpdateId]);
       await pool.execute("INSERT INTO support_sessions(telegram_user_id,step,category,last_update_id,updated_at) VALUES(?,'new_message','technical',?,UTC_TIMESTAMP()-INTERVAL 2 DAY)",[retentionUserId,retentionUpdateId]);
       await pool.execute("INSERT INTO profile_change_sessions(telegram_user_id,step,last_update_id,created_at) VALUES(?,'full_name',?,UTC_TIMESTAMP()-INTERVAL 2 DAY)",[retentionUserId,retentionUpdateId]);
+      await pool.execute("INSERT INTO participant_profile_requirement_sessions(telegram_user_id,step,last_update_id,updated_at) VALUES(?,'national_id',?,UTC_TIMESTAMP()-INTERVAL 2 DAY)",[retentionUserId,retentionUpdateId]);
       await pool.execute("INSERT INTO processed_updates(update_id,processed_at) VALUES(?,UTC_TIMESTAMP()-INTERVAL 4 DAY)",[retentionUpdateId]);
       await pool.execute("INSERT INTO telegram_rate_limits(telegram_user_id,bucket,window_started_at,request_count) VALUES(?,'retention_test',UTC_TIMESTAMP()-INTERVAL 2 DAY,1)",[retentionUserId]);
       const inboxPayloadText='retain-inbox-payload-'+retentionUpdateId;
@@ -1690,7 +1692,7 @@ test('MySQL integration: draw winner cannot reference a candidate with mismatche
       const [outboxInsert]=await pool.execute("INSERT INTO telegram_notification_outbox(chat_id,payload,status,last_error) VALUES(?,JSON_OBJECT('text',?),'failed',?)",[retentionUserId,outboxPayloadText,rawLegacyError]);
       outboxInsertId=outboxInsert.insertId;
       const result=await cleanupExpiredRetentionRows();
-      assert.ok(result.deleted>=10,'retention worker must delete all ten seeded expired rows');
+      assert.ok(result.deleted>=11,'retention worker must delete all eleven seeded expired rows');
       assert.ok(result.redacted>=2,'retention worker must redact legacy inbox and Outbox errors');
       const [[inboxLegacy]]=await pool.execute('SELECT last_error,payload FROM telegram_update_inbox WHERE update_id=?',[retentionUpdateId]);
       assert.equal(inboxLegacy.last_error,'legacy_error_redacted');
