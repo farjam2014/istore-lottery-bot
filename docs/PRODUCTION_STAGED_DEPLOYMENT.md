@@ -68,7 +68,7 @@ Then run `scripts/production-migration-preflight.sql` from the staged release ag
 
 - No destructive database reset is currently authorized. Preserve existing participant, campaign, payment, receipt, code, draw-evidence, and historical draw-key data. A prior discussion is not standing authorization; any destructive reset requires fresh, explicit approval naming the exact database and affected record categories.
 
-The SQL preflight reports aggregate row counts for replay-cleanup tables, inbox records, admin idempotency records, and consent state without selecting raw inbox payloads or participant identifiers. Treat unexpected counts and schema mismatches as release blockers until reconciled. The release gate includes exact host/database identity, least-privilege grants, encrypted backup and restore evidence, and compatibility of the versioned migrations with existing data.
+The SQL preflight reports aggregate row counts for replay-cleanup tables, inbox records, admin idempotency records, and the participants table before the obsolete consent columns are removed; it does not select raw inbox payloads, consent values, or participant identifiers. Treat unexpected counts and schema mismatches as release blockers until reconciled. The post-migration integrity check verifies that both obsolete consent columns and their index are absent. The release gate includes exact host/database identity, least-privilege grants, encrypted backup and restore evidence, and compatibility of the versioned migrations with existing data.
 
 If the host, database identity, account scope, or migration credential target cannot be verified unambiguously, stop before any destructive command.
 
