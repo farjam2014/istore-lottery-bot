@@ -123,7 +123,7 @@ export function registerProfileRequirementHandlers(bot){
     const connection=await pool.getConnection();
     try{
       await connection.beginTransaction();
-      const [[participant]]=await connection.execute('SELECT id,'+field+' AS value FROM participants WHERE telegram_user_id=? AND status=\\'active\\' FOR UPDATE',[userId]);
+      const [[participant]]=await connection.execute("SELECT id,"+field+" AS value FROM participants WHERE telegram_user_id=? AND status='active' FOR UPDATE",[userId]);
       if(!participant)throw new Error('ابتدا ثبت‌نام را تکمیل کنید.');
       if(participant.value)throw new Error('این اطلاعات قبلاً ثبت شده است؛ برای اصلاح آن درخواست بررسی مدیر ثبت کنید.');
       const [[support]]=await connection.execute('SELECT step,last_update_id FROM support_sessions WHERE telegram_user_id=? FOR UPDATE',[userId]);
