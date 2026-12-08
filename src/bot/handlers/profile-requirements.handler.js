@@ -93,7 +93,7 @@ export async function issueOrderByAdminException(ctx,orderId){
     if(!entry)throw new Error('ورودی کمپین سفارش پیدا نشد.');
     if(!['pending_profile','eligible'].includes(entry.status))throw new Error('ورودی این سفارش دیگر در وضعیت انتظار تکمیل اطلاعات نیست.');
     const [[order]]=await connection.execute("SELECT id,status,code_issuance_status,campaign_entry_id,requested_code_count FROM payment_orders WHERE id=? FOR UPDATE",[orderId]);
-    if(!order||order.status!=='approved'||order.code_issuance_status!=='pending_profile')throw new Error('این سفارش دیگر در صف صدور کد نیست.');
+    if(!order||order.status!=='approved'||order.code_issuance_status!=='pending_profile')throw new Error('این سفارش دیگر در صف صدور استثنایی نیست.');
     const [[draw]]=await connection.execute("SELECT COUNT(*) AS total FROM campaign_draws WHERE campaign_id=? AND status IN ('prepared','completed')",[campaignId]);
     if(Number(draw.total)>0||campaign.status==='drawn')throw new Error('پس از آماده‌سازی یا تکمیل قرعه‌کشی، صدور کد جدید مجاز نیست.');
     const missing=missingRequiredProfileFields(participant,entry.required_profile_fields);
