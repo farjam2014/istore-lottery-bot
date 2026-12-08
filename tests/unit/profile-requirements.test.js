@@ -74,7 +74,7 @@ test('paid approval and administrator exceptions are order-scoped and auditable'
   assert.match(profileService,/po\.status='approved' AND po\.code_issuance_status='pending_profile'/);
   assert.match(profileService,/FOR UPDATE/);
   assert.match(profileHandler,/payment_order_code_exceptions/);
-  assert.match(profileHandler,/profile-exception-confirm/);
+  assert.match(profileHandler,/profile-exception:confirm/);
   assert.match(profileHandler,/admin:campaign:profile-pending/);
   assert.match(profileHandler,/exceptionApplied:usedException/);
   assert.match(profileHandler,/payment\.code_issuance_exception/);
