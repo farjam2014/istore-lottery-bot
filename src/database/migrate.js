@@ -104,6 +104,68 @@ export async function assertPaidCodeQuantityBackfillSafe(connection){
 }
 async function migrationStatementAlreadyApplied(connection,file,index){
   if(file==='20261208_001_remove_privacy_consent.sql'&&index===0){const [a,b,i]=await Promise.all([hasColumn(connection,'participants','privacy_consent_version'),hasColumn(connection,'participants','privacy_consent_at'),hasIndex(connection,'participants','idx_participant_privacy_consent')]);if(!a&&!b&&!i)return true;if(a&&b&&i)return false;throw new Error('Partial historical privacy-consent schema detected. Inspect participants before removing obsolete columns.');}
+  if(file==='20261208_002_campaign_profile_requirements.sql'){
+    if(index===0){
+      const [dob,nationalId,nationalIndex]=await Promise.all([
+        hasColumn(connection,'participants','date_of_birth'),
+        hasColumn(connection,'participants','national_id'),
+        hasIndex(connection,'participants','uq_participant_national_id')
+      ]);
+      if(!dob&&!nationalId&&!nationalIndex)return false;
+      if(dob&&nationalId&&nationalIndex)return true;
+      throw new Error('Partial participant profile-requirements schema detected. Inspect participants before migration recovery.');
+    }
+    if(index===1){
+      const [dob,nationalId]=await Promise.all([
+        hasColumn(connection,'campaigns','require_date_of_birth'),
+        hasColumn(connection,'campaigns','require_national_id')
+      ]);
+      if(!dob&&!nationalId)return false;
+      if(dob&&nationalId)return true;
+      throw new Error('Partial campaign profile-requirements flags detected. Inspect campaigns before migration recovery.');
+    }
+    if(index===2){
+      const [[column]]=await connection.execute(
+        'SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?',
+        ['campaign_entries','status']
+      );
+      const hasSnapshot=await hasColumn(connection,'campaign_entries','required_profile_fields');
+      const hasState=String(column?.COLUMN_TYPE||'').includes("'pending_profile'");
+      if(!hasSnapshot&&!hasState)return false;
+      if(hasSnapshot&&hasState)return true;
+      throw new Error('Partial campaign-entry profile state detected. Inspect campaign_entries before migration recovery.');
+    }
+    if(index===3){
+      const hasState=await hasColumn(connection,'payment_orders','code_issuance_status');
+      return hasState;
+    }
+    if(index===4)return false; // Idempotent backfill for already-approved legacy orders.
+    if(index===5){
+      const [column,indexExists,fk]=await Promise.all([
+        hasColumn(connection,'campaign_codes','payment_order_id'),
+        hasIndex(connection,'campaign_codes','idx_campaign_code_payment_order'),
+        hasForeignKey(connection,'campaign_codes','fk_campaign_code_payment_order')
+      ]);
+      if(!column&&!indexExists&&!fk)return false;
+      if(column&&indexExists&&fk)return true;
+      throw new Error('Partial campaign-code order attribution detected. Inspect campaign_codes before migration recovery.');
+    }
+    if(index===6)return hasTable(connection,'payment_order_code_exceptions');
+    if(index===7)return hasTable(connection,'participant_profile_requirement_sessions');
+    if(index===8){
+      const [[column]]=await connection.execute(
+        'SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?',
+        ['profile_change_sessions','step']
+      );
+      const type=String(column?.COLUMN_TYPE||'');
+      if(!type)return false;
+      if(type.includes("'date_of_birth'")&&type.includes("'national_id'"))return true;
+      if(!type.includes("'date_of_birth'")&&!type.includes("'national_id'"))return false;
+      throw new Error('Partial profile-change session enum detected. Inspect profile_change_sessions before migration recovery.');
+    }
+    if(index===9)return hasColumn(connection,'profile_change_requests','previous_profile');
+    throw new Error('Unexpected statement index in 20261208_002_campaign_profile_requirements.sql.');
+  }
   if(file==='20261207_001_campaign_marketing_discounts.sql'){
     const checks=[
       [
