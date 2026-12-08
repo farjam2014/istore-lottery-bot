@@ -206,7 +206,7 @@ export function userOrdersKeyboard(rows,page=0,total=rows.length,pageSize=8){
 }
 export function userOrderDetailKeyboard(order){
   const buttons=[];if(['awaiting_receipt','rejected'].includes(order.status))buttons.push([Markup.button.callback(order.status==='rejected'?'🔄 ارسال مجدد رسید':'📤 ادامه پرداخت','payment:resume:'+order.id)]);
-  if(order.status==='approved')buttons.push([Markup.button.callback('🎟 مشاهده کدهای من','user:codes')]);
+  if(order.status==='approved'&&order.code_issuance_status==='pending_profile')buttons.push([Markup.button.callback('👤 تکمیل اطلاعات برای صدور کد','user:account')]);else if(order.status==='approved')buttons.push([Markup.button.callback('🎟 مشاهده کدهای من','user:codes')]);
   buttons.push([Markup.button.callback('🔙 سفارش‌های من','user:orders')],[Markup.button.callback('🏠 منوی اصلی','user:home')]);
   return Markup.inlineKeyboard(buttons);
 }
@@ -217,10 +217,11 @@ async function showUserOrders(ctx,page=0){
   return screenReply(ctx,'🧾 سفارش‌های شما\nتعداد: '+total+' | صفحه '+(current+1)+' از '+pages+'\nبرای مشاهده جزئیات، یک سفارش را انتخاب کنید.',keyboard);
 }
 async function showUserOrderDetail(ctx,id){
-  const [[o]]=await pool.execute('SELECT o.id,o.payment_reference,o.amount,o.requested_code_count,o.currency,o.status,o.created_at,o.expires_at,o.rejection_reason,c.title campaign_title,o.card_number,o.card_holder,o.payment_instructions FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id JOIN campaigns c ON c.id=e.campaign_id JOIN participants p ON p.id=e.participant_id WHERE o.id=? AND p.telegram_user_id=?',[id,String(ctx.from.id)]);
+  const [[o]]=await pool.execute('SELECT o.id,o.payment_reference,o.amount,o.requested_code_count,o.currency,o.status,o.code_issuance_status,o.created_at,o.expires_at,o.rejection_reason,c.title campaign_title,o.card_number,o.card_holder,o.payment_instructions FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id JOIN campaigns c ON c.id=e.campaign_id JOIN participants p ON p.id=e.participant_id WHERE o.id=? AND p.telegram_user_id=?',[id,String(ctx.from.id)]);
   if(!o)return screenReply(ctx,'سفارش پیدا نشد یا متعلق به شما نیست.',Markup.inlineKeyboard([[Markup.button.callback('📦 سفارش‌های من','user:orders')],[Markup.button.callback('🏠 منوی اصلی','user:home')]]));
   const labels={awaiting_receipt:'⏳ در انتظار ارسال رسید',under_review:'🔎 در انتظار بررسی مدیریت',approved:'✅ پرداخت تأیید شده',rejected:'❌ رسید رد شده',cancelled:'🚫 لغو شده',expired:'⌛ منقضی شده'};
-  const text='🧾 جزئیات سفارش #'+o.id+'\nکمپین: '+o.campaign_title+'\nشناسه پرداخت: '+o.payment_reference+'\nتعداد کد: '+Number(o.requested_code_count||1)+'\nمبلغ: '+money(o.amount)+' ریال\nوضعیت: '+(labels[o.status]||o.status)+'\nثبت: '+formatTehranDateTime(o.created_at)+'\nانقضا: '+formatTehranDateTime(o.expires_at)+(o.rejection_reason?'\n\nدلیل رد: '+o.rejection_reason:'');
+  const codeStatus=o.status==='approved'&&o.code_issuance_status==='pending_profile'?'\nوضعیت کد: در انتظار تکمیل اطلاعات':o.status==='approved'?'\nوضعیت کد: صادر شده':'';
+  const text='🧾 جزئیات سفارش #'+o.id+'\nکمپین: '+o.campaign_title+'\nشناسه پرداخت: '+o.payment_reference+'\nتعداد کد: '+Number(o.requested_code_count||1)+'\nمبلغ: '+money(o.amount)+' ریال\nوضعیت: '+(labels[o.status]||o.status)+codeStatus+'\nثبت: '+formatTehranDateTime(o.created_at)+'\nانقضا: '+formatTehranDateTime(o.expires_at)+(o.rejection_reason?'\n\nدلیل رد: '+o.rejection_reason:'');
   return screenReply(ctx,text,userOrderDetailKeyboard(o));
 }
 
