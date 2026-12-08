@@ -6,12 +6,13 @@ import {getDefaultPaymentCard,createPaymentCard,updatePaymentCard} from './bank-
 import {normalizeAdminIds} from './admin-recipients.js';
 import {issueCampaignCodes,normalizeRequestedCodeCount} from '../codes/code-issuance.service.js';
 import {assertCampaignChannelMembership} from '../campaigns/campaign-membership.service.js';
+import {missingRequiredProfileFields,profileFieldLabel} from '../participants/profile-requirements.service.js';
 export async function getPaymentSettings(){return getDefaultPaymentCard();}
 export async function updatePaymentSettings({bankName,cardNumber,cardHolder,instructions,adminId}){const current=await getDefaultPaymentCard();if(current)return updatePaymentCard(current.id,{bankName,cardNumber,cardHolder,instructions},adminId);return createPaymentCard({bankName,cardNumber,cardHolder,instructions},adminId);}
 const makePaymentReference=()=> 'ISTPAY-'+randomBytes(8).toString('hex').toUpperCase();
 async function getCampaignCodeCapacityUsage(connection,campaignId){
   const [[issued]]=await connection.execute("SELECT COUNT(*) AS total FROM campaign_codes WHERE campaign_id=?",[campaignId]);
-  const [[reserved]]=await connection.execute("SELECT COALESCE(SUM(o.requested_code_count),0) AS total FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id WHERE e.campaign_id=? AND (o.status='under_review' OR (o.status IN ('awaiting_receipt','rejected') AND o.expires_at>UTC_TIMESTAMP()))",[campaignId]);
+  const [[reserved]]=await connection.execute("SELECT COALESCE(SUM(o.requested_code_count),0) AS total FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id WHERE e.campaign_id=? AND (o.status='under_review' OR (o.status IN ('awaiting_receipt','rejected') AND o.expires_at>UTC_TIMESTAMP()) OR (o.status='approved' AND o.code_issuance_status='pending_profile'))",[campaignId]);
   return Number(issued.total)+Number(reserved.total);
 }
 
@@ -23,7 +24,7 @@ export async function getUserCampaignCodeAllowance({telegramUserId,campaignId}){
   const [[entry]] = await pool.execute("SELECT id FROM campaign_entries WHERE campaign_id=? AND participant_id=?",[campaignId,participant.id]);
   if(!entry)return {max,issued:0,reserved:0,remaining:max};
   const [[issued]] = await pool.execute("SELECT COUNT(*) total FROM campaign_codes WHERE campaign_entry_id=?",[entry.id]);
-  const [[reserved]] = await pool.execute("SELECT COALESCE(SUM(requested_code_count),0) total FROM payment_orders WHERE campaign_entry_id=? AND (status='under_review' OR (status IN ('awaiting_receipt','rejected') AND expires_at>UTC_TIMESTAMP()))",[entry.id]);
+  const [[reserved]] = await pool.execute("SELECT COALESCE(SUM(requested_code_count),0) total FROM payment_orders WHERE campaign_entry_id=? AND (status='under_review' OR (status IN ('awaiting_receipt','rejected') AND expires_at>UTC_TIMESTAMP()) OR (status='approved' AND code_issuance_status='pending_profile'))",[entry.id]);
   const i=Number(issued.total),r=Number(reserved.total);return {max,issued:i,reserved:r,remaining:Math.max(0,max-i-r)};
 }
 export async function createOrGetOrder({telegramUserId,campaignId,requestedCodeCount=1}){
@@ -31,7 +32,7 @@ export async function createOrGetOrder({telegramUserId,campaignId,requestedCodeC
   const c=await pool.getConnection();
   try{
     await c.beginTransaction();
-    const [[ca]]=await c.execute("SELECT id,title,status,participation_type,entry_price,capacity,codes_per_entry,starts_at,ends_at,(starts_at IS NOT NULL AND starts_at>UTC_TIMESTAMP()) AS not_started,(ends_at IS NOT NULL AND ends_at<=UTC_TIMESTAMP()) AS already_ended FROM campaigns WHERE id=? FOR UPDATE",[campaignId]);
+    const [[ca]]=await c.execute("SELECT id,title,status,participation_type,entry_price,capacity,codes_per_entry,require_date_of_birth,require_national_id,starts_at,ends_at,(starts_at IS NOT NULL AND starts_at>UTC_TIMESTAMP()) AS not_started,(ends_at IS NOT NULL AND ends_at<=UTC_TIMESTAMP()) AS already_ended FROM campaigns WHERE id=? FOR UPDATE",[campaignId]);
     if(!ca||ca.status!=='open'||ca.participation_type!=='paid'||Number(ca.entry_price)<1)throw Error('کمپین پولی در حال حاضر قابل سفارش نیست.');
     const maxCount=normalizeRequestedCodeCount(ca.codes_per_entry);
     if(requested>maxCount)throw Error('تعداد کد درخواستی از سقف مجاز این کمپین بیشتر است.');
@@ -41,21 +42,23 @@ export async function createOrGetOrder({telegramUserId,campaignId,requestedCodeC
     if(Number(ca.already_ended)===1)throw Error('مهلت کمپین تمام شده است.');
     const s=await getDefaultPaymentCard(c,{lock:true});
     if(!s)throw Error('اطلاعات واریز هنوز توسط مدیریت ثبت نشده است.');
-    const [[e]]=await c.execute('SELECT id,status FROM campaign_entries WHERE campaign_id=? AND participant_id=? FOR UPDATE',[campaignId,p.id]);
+    const [[e]]=await c.execute('SELECT id,status,required_profile_fields FROM campaign_entries WHERE campaign_id=? AND participant_id=? FOR UPDATE',[campaignId,p.id]);
     let eid=e?.id;
     if(!e){
       const snapshot={telegram_user_id:String(p.telegram_user_id),telegram_username:p.telegram_username,full_name:p.full_name,phone:p.phone,instagram_handle:p.instagram_handle};
-      const [ins]=await c.execute("INSERT INTO campaign_entries(campaign_id,participant_id,profile_snapshot,status) VALUES(?,?,?,'pending_payment')",[campaignId,p.id,JSON.stringify(snapshot)]);
+      const requirements={date_of_birth:Boolean(ca.require_date_of_birth),national_id:Boolean(ca.require_national_id)};
+      const [ins]=await c.execute("INSERT INTO campaign_entries(campaign_id,participant_id,profile_snapshot,required_profile_fields,status) VALUES(?,?,?,?,'pending_payment')",[campaignId,p.id,JSON.stringify(snapshot),JSON.stringify(requirements)]);
       eid=ins.insertId;
     }else if(e.status==='cancelled'){
       await c.execute("UPDATE campaign_entries SET status='pending_payment' WHERE id=?",[eid]);
     }else if(!['pending_payment','eligible'].includes(e.status))throw Error('وضعیت شرکت‌کننده اجازه سفارش نمی‌دهد.');
-    let [[o]]=await c.execute("SELECT id,payment_reference,amount,currency,status,requested_code_count,expires_at,(expires_at IS NOT NULL AND expires_at<=UTC_TIMESTAMP()) AS is_expired,bank_name,card_number,card_holder,payment_instructions,card_poster_file_id FROM payment_orders WHERE campaign_entry_id=? ORDER BY id DESC LIMIT 1 FOR UPDATE",[eid]);
+    let [[o]]=await c.execute("SELECT id,payment_reference,amount,currency,status,code_issuance_status,requested_code_count,expires_at,(expires_at IS NOT NULL AND expires_at<=UTC_TIMESTAMP()) AS is_expired,bank_name,card_number,card_holder,payment_instructions,card_poster_file_id FROM payment_orders WHERE campaign_entry_id=? ORDER BY id DESC LIMIT 1 FOR UPDATE",[eid]);
     if(o&&Number(o.is_expired)===1&&['awaiting_receipt','rejected'].includes(o.status)){
       await c.execute("UPDATE payment_orders SET status='expired' WHERE id=?",[o.id]);
       await c.execute("UPDATE campaign_entries SET status='cancelled' WHERE id=? AND status='pending_payment'",[eid]);
       o=null;
     }
+    if(o?.status==='approved'){await c.commit();return {paid:true,codePending:o.code_issuance_status==='pending_profile',order:o,campaignTitle:ca.title};}
     if(o?.status==='under_review')throw Error('رسید سفارش قبلی در حال بررسی است؛ تا تعیین نتیجه امکان تغییر تعداد کد وجود ندارد.');
     if(o&&['awaiting_receipt','rejected'].includes(o.status)&&Number(o.requested_code_count)===requested){
       await c.commit();
@@ -109,7 +112,64 @@ export async function submitReceipt({telegramUserId,orderId,fileId,fileUniqueId,
       expectedSessionUpdateId=expected;
     }const [[campaignReference]]=await c.execute('SELECT e.campaign_id FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id WHERE o.id=?',[orderId]);if(!campaignReference)throw Error('سفارش معتبر پیدا نشد.');const [[campaignLock]]=await c.execute('SELECT id FROM campaigns WHERE id=? FOR UPDATE',[campaignReference.campaign_id]);if(!campaignLock)throw Error('کمپین سفارش پیدا نشد.');const [[o]]=await c.execute('SELECT o.id,o.status,o.expires_at,(o.expires_at IS NOT NULL AND o.expires_at<=UTC_TIMESTAMP()) AS is_expired,o.payment_reference,o.amount,o.requested_code_count,c.title campaign_title,p.telegram_user_id,p.full_name,p.phone FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id JOIN campaigns c ON c.id=e.campaign_id JOIN participants p ON p.id=e.participant_id WHERE o.id=? FOR UPDATE',[orderId]);if(!o||String(o.telegram_user_id)!==String(telegramUserId))throw Error('سفارش معتبر پیدا نشد.');const [d]=await c.execute('SELECT id FROM payment_receipts WHERE telegram_file_unique_id=?',[String(fileUniqueId)]);if(d.length)throw Error('این تصویر رسید قبلاً ارسال شده است.');if(!['awaiting_receipt','rejected'].includes(o.status))throw Error('این سفارش در وضعیت ارسال رسید نیست.');if(Number(o.is_expired)===1)throw Error('مهلت سفارش تمام شده است؛ با پشتیبانی تماس بگیرید.');const [r]=await c.execute("INSERT INTO payment_receipts(order_id,telegram_file_id,telegram_file_unique_id,note,status) VALUES(?,?,?,?,'submitted')",[orderId,fileId,String(fileUniqueId),String(note).slice(0,500)]);await c.execute("UPDATE payment_orders SET status='under_review' WHERE id=?",[orderId]);await c.execute('INSERT INTO payment_events(order_id,actor_telegram_id,correlation_id,event_type,details) VALUES(?,?,?,?,?)',[orderId,String(telegramUserId),getCorrelationId(),'receipt_submitted',JSON.stringify({receiptId:r.insertId})]);const [financeAdmins]=await c.execute("SELECT telegram_user_id FROM admin_users WHERE is_active=1 AND role IN ('super_admin','finance_manager')");const recipients=new Set([...normalizeAdminIds(adminIds),...financeAdmins.map(x=>String(x.telegram_user_id))]);const caption='رسید #'+r.insertId+' | سفارش #'+orderId+'\nشناسه پرداخت: '+o.payment_reference+'\nکمپین: '+o.campaign_title+'\nمبلغ: '+Number(o.amount||0).toLocaleString('fa-IR')+' ریال\nتعداد کد: '+Number(o.requested_code_count||1)+'\nکاربر: '+(o.full_name||'—')+'\nموبایل: '+(o.phone||'—')+'\nیادداشت: '+(String(note||'').trim()||'—');for(const chatId of recipients)await enqueueTelegramNotification({chatId,text:'رسید جدید برای سفارش #'+orderId+' دریافت شد.',photo:fileId,caption,options:{reply_markup:{inline_keyboard:[[{text:'تأیید پرداخت',callback_data:'payment:approve:'+r.insertId}],[{text:'رد رسید',callback_data:'payment:reject:'+r.insertId}]]}},executor:c});if(expectedSessionUpdateId!==null){const [consumed]=await c.execute("DELETE FROM telegram_user_sessions WHERE telegram_user_id=? AND step='awaiting_payment_receipt' AND JSON_UNQUOTE(JSON_EXTRACT(payload,'$.orderId'))=? AND last_update_id=?",[String(telegramUserId),String(orderId),expectedSessionUpdateId]);if(!consumed.affectedRows){const error=new Error('نشست ارسال رسید در حین ثبت تغییر کرده است.');error.code='PAYMENT_RECEIPT_SESSION_STALE';throw error;}}await c.commit();return {receiptId:r.insertId,adminNotificationsQueued:recipients.size};}catch(e){try{await c.rollback();}catch{}if(e.code==='ER_DUP_ENTRY')throw Error('این رسید قبلاً ثبت شده است.');throw e;}finally{c.release();}}
 export async function listPendingReceipts(){const [r]=await pool.execute("SELECT pr.id receipt_id,pr.order_id,pr.telegram_file_id,pr.note,o.payment_reference,o.amount,o.requested_code_count,c.title campaign_title,p.telegram_user_id,p.full_name,p.phone FROM payment_receipts pr JOIN payment_orders o ON o.id=pr.order_id JOIN campaign_entries e ON e.id=o.campaign_entry_id JOIN campaigns c ON c.id=e.campaign_id JOIN participants p ON p.id=e.participant_id WHERE pr.status='submitted' AND o.status='under_review' ORDER BY pr.created_at LIMIT 30");return r;}
-export async function reviewReceipt({adminId,receiptId,decision,reason='',telegram}){if(!['approve','reject'].includes(decision))throw Error('تصمیم نامعتبر است.');if(decision==='reject'&&!String(reason).trim())throw Error('دلیل رد رسید الزامی است.');let newlyIssuedCodes=[];const c=await pool.getConnection();try{await c.beginTransaction();const [[receiptReference]]=await c.execute('SELECT e.campaign_id FROM payment_receipts pr JOIN payment_orders o ON o.id=pr.order_id JOIN campaign_entries e ON e.id=o.campaign_entry_id WHERE pr.id=?',[receiptId]);if(!receiptReference)throw Error('این رسید پیدا نشد.');const [[campaignLock]]=await c.execute('SELECT id,status FROM campaigns WHERE id=? FOR UPDATE',[receiptReference.campaign_id]);if(!campaignLock)throw Error('کمپین رسید پیدا نشد.');const [[r]]=await c.execute("SELECT pr.id receipt_id,pr.order_id,pr.status receipt_status,o.status order_status,o.campaign_entry_id,e.campaign_id,e.status entry_status,o.requested_code_count,p.telegram_user_id,ca.status AS campaign_status,(SELECT COUNT(*) FROM campaign_draws cd WHERE cd.campaign_id=ca.id AND cd.status IN ('prepared','completed')) AS locked_draw_count FROM payment_receipts pr JOIN payment_orders o ON o.id=pr.order_id JOIN campaign_entries e ON e.id=o.campaign_entry_id JOIN participants p ON p.id=e.participant_id JOIN campaigns ca ON ca.id=e.campaign_id WHERE pr.id=? FOR UPDATE",[receiptId]);if(!r||r.receipt_status!=='submitted'||r.order_status!=='under_review')throw Error('این رسید قبلاً بررسی شده یا در صف بررسی نیست.');if(decision==='approve'){if(Number(r.locked_draw_count)>0||r.campaign_status==='drawn')throw Error('پس از آماده‌سازی یا تکمیل قرعه‌کشی، تأیید پرداخت و صدور کد جدید برای این کمپین مجاز نیست.');if(!['pending_payment','eligible'].includes(r.entry_status))throw Error('وضعیت ورودی با تأیید پرداخت سازگار نیست.');await assertCampaignChannelMembership({telegram,telegramUserId:r.telegram_user_id,executor:c});await c.execute("UPDATE payment_receipts SET status='approved',reviewed_by=?,reviewed_at=UTC_TIMESTAMP() WHERE id=?",[String(adminId),receiptId]);await c.execute("UPDATE payment_receipts SET status='rejected',reviewed_by=?,reviewed_at=UTC_TIMESTAMP(),review_note='رسید دیگری برای این سفارش تأیید شد' WHERE order_id=? AND id<>? AND status='submitted'",[String(adminId),r.order_id,receiptId]);await c.execute("UPDATE payment_orders SET status='approved',approved_by=?,approved_at=UTC_TIMESTAMP(),rejection_reason=NULL WHERE id=?",[String(adminId),r.order_id]);await c.execute("UPDATE campaign_entries SET status='eligible' WHERE id=?",[r.campaign_entry_id]);const target=normalizeRequestedCodeCount(r.requested_code_count);newlyIssuedCodes=await issueCampaignCodes(c,r.campaign_entry_id,r.campaign_id,target);}else{await c.execute("UPDATE payment_receipts SET status='rejected',reviewed_by=?,reviewed_at=UTC_TIMESTAMP(),review_note=? WHERE id=?",[String(adminId),String(reason).trim().slice(0,500),receiptId]);await c.execute("UPDATE payment_orders SET status='rejected',rejection_reason=?,expires_at=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 24 HOUR) WHERE id=?",[String(reason).trim().slice(0,500),r.order_id]);}await c.execute('INSERT INTO payment_events(order_id,actor_telegram_id,event_type,details) VALUES(?,?,?,?)',[r.order_id,String(adminId),decision==='approve'?'payment_approved':'payment_rejected',JSON.stringify({receiptId})]);await c.execute('INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?,?)',[String(adminId),getCorrelationId(),decision==='approve'?'payment.approved':'payment.rejected','payment_order',r.order_id,JSON.stringify({receiptId})]);const [[owner]]=await c.execute('SELECT p.telegram_user_id FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id JOIN participants p ON p.id=e.participant_id WHERE o.id=?',[r.order_id]);let notificationText;if(decision==='approve'){notificationText='پرداخت سفارش #'+r.order_id+' تأیید شد.\nکدهای همین سفارش:\n'+newlyIssuedCodes.join('\n');}else{notificationText='رسید پرداخت سفارش #'+r.order_id+' رد شد.\nدلیل: '+String(reason).trim().slice(0,500)+'\nدر صورت امکان، رسید صحیح را دوباره ارسال کنید.';}await c.execute("INSERT INTO telegram_notification_outbox(chat_id,correlation_id,payload,status) VALUES(?,?,?,'pending')",[String(owner.telegram_user_id),getCorrelationId(),JSON.stringify({text:notificationText})]);await c.commit();return {orderId:r.order_id,entryId:r.campaign_entry_id,telegramUserId:String(owner.telegram_user_id)};}catch(e){await c.rollback();throw e;}finally{c.release();}}
+export async function reviewReceipt({adminId,receiptId,decision,reason='',telegram}){
+  if(!['approve','reject'].includes(decision))throw Error('تصمیم نامعتبر است.');
+  if(decision==='reject'&&!String(reason).trim())throw Error('دلیل رد رسید الزامی است.');
+  let newlyIssuedCodes=[],missingFields=[];
+  const c=await pool.getConnection();
+  try{
+    await c.beginTransaction();
+    const [[receiptReference]]=await c.execute('SELECT e.campaign_id FROM payment_receipts pr JOIN payment_orders o ON o.id=pr.order_id JOIN campaign_entries e ON e.id=o.campaign_entry_id WHERE pr.id=?',[receiptId]);
+    if(!receiptReference)throw Error('این رسید پیدا نشد.');
+    const [[campaignLock]]=await c.execute('SELECT id,status FROM campaigns WHERE id=? FOR UPDATE',[receiptReference.campaign_id]);
+    if(!campaignLock)throw Error('کمپین رسید پیدا نشد.');
+    const [[r]]=await c.execute(
+      "SELECT pr.id receipt_id,pr.order_id,pr.status receipt_status,o.status order_status,o.campaign_entry_id,e.campaign_id,e.status entry_status,e.required_profile_fields,o.requested_code_count,p.telegram_user_id,p.date_of_birth,p.national_id,ca.status AS campaign_status,(SELECT COUNT(*) FROM campaign_draws cd WHERE cd.campaign_id=ca.id AND cd.status IN ('prepared','completed')) AS locked_draw_count FROM payment_receipts pr JOIN payment_orders o ON o.id=pr.order_id JOIN campaign_entries e ON e.id=o.campaign_entry_id JOIN participants p ON p.id=e.participant_id JOIN campaigns ca ON ca.id=e.campaign_id WHERE pr.id=? FOR UPDATE",
+      [receiptId]
+    );
+    if(!r||r.receipt_status!=='submitted'||r.order_status!=='under_review')throw Error('این رسید قبلاً بررسی شده یا در صف بررسی نیست.');
+    let notificationText='';
+    let notificationOptions={};
+    if(decision==='approve'){
+      if(Number(r.locked_draw_count)>0||r.campaign_status==='drawn')throw Error('پس از آماده‌سازی یا تکمیل قرعه‌کشی، تأیید پرداخت و صدور کد جدید برای این کمپین مجاز نیست.');
+      if(!['pending_payment','eligible','pending_profile'].includes(r.entry_status))throw Error('وضعیت ورودی با تأیید پرداخت سازگار نیست.');
+      await assertCampaignChannelMembership({telegram,telegramUserId:r.telegram_user_id,executor:c});
+      await c.execute("UPDATE payment_receipts SET status='approved',reviewed_by=?,reviewed_at=UTC_TIMESTAMP() WHERE id=?",[String(adminId),receiptId]);
+      await c.execute("UPDATE payment_receipts SET status='rejected',reviewed_by=?,reviewed_at=UTC_TIMESTAMP(),review_note='رسید دیگری برای این سفارش تأیید شد' WHERE order_id=? AND id<>? AND status='submitted'",[String(adminId),r.order_id,receiptId]);
+      await c.execute("UPDATE payment_orders SET status='approved',code_issuance_status='pending_profile',approved_by=?,approved_at=UTC_TIMESTAMP(),rejection_reason=NULL WHERE id=?",[String(adminId),r.order_id]);
+      missingFields=missingRequiredProfileFields({date_of_birth:r.date_of_birth,national_id:r.national_id},r.required_profile_fields);
+      const target=normalizeRequestedCodeCount(r.requested_code_count);
+      if(missingFields.length){
+        await c.execute("UPDATE campaign_entries SET status='pending_profile' WHERE id=?",[r.campaign_entry_id]);
+        notificationText='پرداخت سفارش #'+r.order_id+' تأیید شد. برای صدور کد قرعه‌کشی، ثبت اطلاعات زیر لازم است:\n'+missingFields.map(profileFieldLabel).join('، ')+'\nاز دکمه زیر اطلاعات را ثبت کنید؛ یا بعداً از بخش «حساب کاربری» تکمیل کنید.';
+        const rows=missingFields.map(field=>[{text:'ثبت '+profileFieldLabel(field),callback_data:'profile:complete:'+field}]);
+        rows.push([{text:'🏠 منوی اصلی',callback_data:'user:home'}]);
+        notificationOptions={reply_markup:{inline_keyboard:rows}};
+      }else{
+        await c.execute("UPDATE campaign_entries SET status='eligible' WHERE id=?",[r.campaign_entry_id]);
+        newlyIssuedCodes=await issueCampaignCodes(c,r.campaign_entry_id,r.campaign_id,target,r.order_id);
+        await c.execute("UPDATE payment_orders SET code_issuance_status='issued' WHERE id=?",[r.order_id]);
+        notificationText='پرداخت سفارش #'+r.order_id+' تأیید شد.\nکدهای همین سفارش:\n'+newlyIssuedCodes.join('\n');
+      }
+    }else{
+      await c.execute("UPDATE payment_receipts SET status='rejected',reviewed_by=?,reviewed_at=UTC_TIMESTAMP(),review_note=? WHERE id=?",[String(adminId),String(reason).trim().slice(0,500),receiptId]);
+      await c.execute("UPDATE payment_orders SET status='rejected',rejection_reason=?,expires_at=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 24 HOUR) WHERE id=?",[String(reason).trim().slice(0,500),r.order_id]);
+      notificationText='رسید پرداخت سفارش #'+r.order_id+' رد شد.\nدلیل: '+String(reason).trim().slice(0,500)+'\nدر صورت امکان، رسید صحیح را دوباره ارسال کنید.';
+    }
+    await c.execute('INSERT INTO payment_events(order_id,actor_telegram_id,event_type,details) VALUES(?,?,?,?)',[
+      r.order_id,String(adminId),decision==='approve'?'payment_approved':'payment_rejected',
+      JSON.stringify({receiptId,codeIssuanceStatus:decision==='approve'?(missingFields.length?'pending_profile':'issued'):'not_applicable',missingFields})
+    ]);
+    await c.execute('INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?,?)',[
+      String(adminId),getCorrelationId(),decision==='approve'?'payment.approved':'payment.rejected','payment_order',r.order_id,JSON.stringify({receiptId,missingFields})
+    ]);
+    const [[owner]]=await c.execute('SELECT p.telegram_user_id FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id JOIN participants p ON p.id=e.participant_id WHERE o.id=?',[r.order_id]);
+    await enqueueTelegramNotification({chatId:owner.telegram_user_id,text:notificationText,options:notificationOptions,executor:c});
+    await c.commit();
+    return {orderId:r.order_id,entryId:r.campaign_entry_id,telegramUserId:String(owner.telegram_user_id),pendingProfile:decision==='approve'&&missingFields.length>0,missingFields,codes:newlyIssuedCodes};
+  }catch(error){await c.rollback();throw error;}
+  finally{c.release();}
+}
 export async function expirePendingOrders({limit=100}={}){
   const boundedLimit=Math.max(1,Math.min(500,Number(limit)||100));
   const [candidates]=await pool.execute("SELECT o.id,e.campaign_id FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id WHERE o.status IN ('awaiting_receipt','rejected') AND o.expires_at<=UTC_TIMESTAMP() ORDER BY o.expires_at LIMIT ?",[boundedLimit]);
