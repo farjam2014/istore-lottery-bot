@@ -52,7 +52,7 @@ test('profile requirements are additive and do not alter initial registration or
   assert.match(profileHandler,/updated_at>=DATE_SUB\(UTC_TIMESTAMP\(\),INTERVAL 24 HOUR\)/);
   assert.match(userHandler,/issuePendingCodesForParticipant\(ctx.from.id\)/);
   assert.match(userHandler,/safeRequestedValue/);
-  assert.match(adminHandler,/payment\.code_issuance_exception/);
+  assert.match(profileHandler,/payment\.code_issuance_exception/);
   assert.match(paymentService,/code_issuance_status='pending_profile'/);
   assert.match(paymentService,/status='approved',code_issuance_status='pending_profile'/);
   assert.match(codeService,/campaign_entry_id,payment_order_id,campaign_id/);
