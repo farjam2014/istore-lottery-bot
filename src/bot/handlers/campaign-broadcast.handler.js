@@ -51,7 +51,7 @@ async function saveSession(ctx,step,fields={}){
 }
 async function showCampaigns(ctx){
   const [rows]=await pool.execute(
-    "SELECT c.id,c.title,c.status,COUNT(e.id) participant_count FROM campaigns c JOIN campaign_entries e ON e.campaign_id=c.id AND e.status IN ('eligible','pending_payment') WHERE c.status IN ('open','paused','closed','drawn','archived') GROUP BY c.id,c.title,c.status ORDER BY c.id DESC LIMIT 20"
+    "SELECT c.id,c.title,c.status,COUNT(e.id) participant_count FROM campaigns c JOIN campaign_entries e ON e.campaign_id=c.id AND e.status='eligible' WHERE c.status IN ('open','paused','closed','drawn','archived') GROUP BY c.id,c.title,c.status ORDER BY c.id DESC LIMIT 20"
   );
   const buttons=[];
   for(const row of rows){

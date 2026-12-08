@@ -51,7 +51,7 @@ export async function previewCampaignAudience({campaignId,audienceScope,messageK
     if(!draw)throw new Error('برای تفکیک برندگان و غیر برندگان، قرعه‌کشی کمپین باید تکمیل شده باشد.');
   }
   const [[row]]=await pool.execute(
-    "SELECT COUNT(DISTINCT p.id) AS total FROM campaign_entries e JOIN participants p ON p.id=e.participant_id AND p.status='active' WHERE e.campaign_id=? AND e.status IN ('eligible','pending_payment') AND "+predicate,
+    "SELECT COUNT(DISTINCT p.id) AS total FROM campaign_entries e JOIN participants p ON p.id=e.participant_id AND p.status='active' WHERE e.campaign_id=? AND e.status='eligible' AND "+predicate,
     [campaignId]
   );
   return {

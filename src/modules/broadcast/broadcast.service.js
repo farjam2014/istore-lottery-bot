@@ -32,7 +32,7 @@ export async function confirmBroadcastJob({jobId,adminTelegramId}={}){
       if(!predicate||!['marketing','draw_result'].includes(target.message_kind))throw new Error('گروه مخاطبان یا نوع پیام این ارسال معتبر نیست.');
       if(target.message_kind==='draw_result'&&!['winners','non_winners'].includes(target.audience_scope))throw new Error('اطلاع‌رسانی نتیجه فقط برای برندگان یا غیر برندگان مجاز است.');
       await c.execute(
-        "INSERT IGNORE INTO broadcast_recipients(job_id,chat_id) SELECT ?,p.telegram_user_id FROM campaign_entries e JOIN participants p ON p.id=e.participant_id AND p.status='active' WHERE e.campaign_id=? AND e.status IN ('eligible','pending_payment') AND "+predicate,
+        "INSERT IGNORE INTO broadcast_recipients(job_id,chat_id) SELECT ?,p.telegram_user_id FROM campaign_entries e JOIN participants p ON p.id=e.participant_id AND p.status='active' WHERE e.campaign_id=? AND e.status='eligible' AND "+predicate,
         [id,target.campaign_id]
       );
     }else{

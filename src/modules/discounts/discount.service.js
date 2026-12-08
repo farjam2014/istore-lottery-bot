@@ -94,7 +94,7 @@ export async function createCampaignDiscountOffer({campaignId,createdBy,rules,ex
       [offerId,campaignId]
     );
     const [[counts]]=await c.execute('SELECT COUNT(*) AS total FROM campaign_discount_offer_recipients WHERE offer_id=?',[offerId]);
-    if(Number(counts.total)===0)throw new Error('شرکت‌کننده غیر برنده‌ای که دریافت پیام تبلیغاتی را فعال کرده باشد پیدا نشد؛ هیچ کدی صادر نشد.');
+    if(Number(counts.total)===0)throw new Error('شرکت‌کننده فعال و غیر برنده‌ای در این کمپین پیدا نشد؛ هیچ کدی صادر نشد.');
     await c.execute(
       "INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,'discount.offer_created','campaign_discount_offer',?,?)",
       [String(createdBy),getCorrelationId(),offerId,JSON.stringify({campaignId:Number(campaignId),targetScope:'non_winners',recipientCount:Number(counts.total),rules:normalizedRules,expiresAt:expiry})]

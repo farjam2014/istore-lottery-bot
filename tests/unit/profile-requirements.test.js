@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {encryptNationalId,decryptNationalId,hashNationalId,loadNationalIdEncryptionKey} from '../../src/modules/participants/national-id-crypto.js';
 import {
   normalizeNationalId,
   normalizeDateOfBirth,
@@ -15,6 +16,20 @@ test('Iranian national ID accepts Persian digits and verifies the check digit',(
   assert.throws(()=>normalizeNationalId('1234567890'),/رقم کنترل/);
   assert.throws(()=>normalizeNationalId('1111111111'),/۱۰ رقم معتبر/);
   assert.throws(()=>normalizeNationalId('123456789'),/۱۰ رقم معتبر/);
+});
+
+test('national ID ciphertext is authenticated, randomized, and uniquely searchable without plaintext storage',()=>{
+  const key=Buffer.from('c'.repeat(64),'hex');
+  const first=encryptNationalId('1234567891',key),second=encryptNationalId('1234567891',key);
+  assert.ok(Buffer.isBuffer(first));
+  assert.equal(first.length,39);
+  assert.notDeepEqual(first,second);
+  assert.notEqual(first.toString('utf8'),'1234567891');
+  assert.equal(decryptNationalId(first,key),'1234567891');
+  assert.equal(hashNationalId('1234567891',key),hashNationalId('1234567891',key));
+  assert.notEqual(hashNationalId('1234567891',key),hashNationalId('1234567892',key));
+  assert.throws(()=>decryptNationalId(first,Buffer.from('d'.repeat(64),'hex')),/could not be decrypted/);
+  assert.throws(()=>loadNationalIdEncryptionKey({PARTICIPANT_NATIONAL_ID_ENCRYPTION_KEY:'e'.repeat(64),DRAW_SEED_ENCRYPTION_KEY:'e'.repeat(64)}),/must be independent/);
 });
 
 test('date of birth accepts valid Jalali input and canonical Gregorian dates',()=>{
@@ -56,6 +71,11 @@ test('profile requirements are additive and do not alter initial registration or
   assert.match(profileHandler,/updated_at>=DATE_SUB\(UTC_TIMESTAMP\(\),INTERVAL 24 HOUR\)/);
   assert.match(userHandler,/issuePendingCodesForParticipant\(ctx.from.id\)/);
   assert.match(userHandler,/safeRequestedValue/);
+  assert.match(userHandler,/encryptNationalId\(value\)\.toString\('base64'\)/);
+  assert.doesNotMatch(userHandler,/String\(p\.national_id\)\.slice/);
+  assert.match(profileService,/encryptNationalId\(normalized\)/);
+  assert.match(profileService,/hashNationalId\(normalized\)/);
+  assert.match(adminHandler,/decryptNationalId\(request\.value\)/);
   const supportStart=userHandler.indexOf("if(session.step==='new_message')");
   const supportEnd=userHandler.indexOf('async function showUserHistory',supportStart);
   assert.ok(supportStart>=0&&supportEnd>supportStart);
@@ -73,8 +93,9 @@ test('profile requirements are additive and do not alter initial registration or
   assert.match(entryService,/required_profile_fields/);
   assert.match(profileService,/entry.status!=='pending_profile'/);
   assert.doesNotMatch(campaignRepository,/require_date_of_birth|require_national_id/,'Public campaign data must not expose profile requirements.');
-  assert.match(migration,/ADD COLUMN national_id CHAR\(10\) NULL/);
-  assert.match(migration,/UNIQUE KEY uq_participant_national_id/);
+  assert.match(migration,/ADD COLUMN national_id VARBINARY\(64\) NULL/);
+  assert.match(migration,/ADD COLUMN national_id_hash CHAR\(64\) NULL/);
+  assert.match(migration,/UNIQUE KEY uq_participant_national_id_hash/);
   assert.match(migration,/ADD COLUMN previous_profile JSON NULL/);
   assert.match(legacyConsentMigration,/SELECT 1/);
   assert.doesNotMatch(legacyConsentMigration,/DROP COLUMN|DROP INDEX|ALTER TABLE/i,'Removing the in-bot consent flow must not delete historical participant metadata.');
