@@ -55,6 +55,14 @@ test('profile requirements are additive and do not alter initial registration or
   assert.match(profileHandler,/updated_at>=DATE_SUB\(UTC_TIMESTAMP\(\),INTERVAL 24 HOUR\)/);
   assert.match(userHandler,/issuePendingCodesForParticipant\(ctx.from.id\)/);
   assert.match(userHandler,/safeRequestedValue/);
+  const supportStart=userHandler.indexOf("if(session.step==='new_message')");
+  const supportEnd=userHandler.indexOf('async function showUserHistory',supportStart);
+  assert.ok(supportStart>=0&&supportEnd>supportStart);
+  assert.doesNotMatch(userHandler.slice(supportStart,supportEnd),/national_id|date_of_birth/,'Support flows must not load profile identity fields.');
+  assert.match(profileHandler,/DELETE FROM support_sessions WHERE telegram_user_id=\\? AND updated_at<DATE_SUB/);
+  assert.match(profileHandler,/DELETE FROM profile_change_sessions WHERE telegram_user_id=\\? AND created_at<DATE_SUB/);
+  assert.doesNotMatch(profileHandler,/p\\.date_of_birth,p\\.national_id/);
+
   assert.match(profileHandler,/payment\.code_issuance_exception/);
   assert.match(paymentService,/code_issuance_status='pending_profile'/);
   assert.match(paymentService,/status='approved',code_issuance_status='pending_profile'/);
