@@ -78,7 +78,7 @@ test('post-migration integrity SQL executes after all versioned migrations are a
     await migrate();
     await migrate();
     const [[history]]=await pool.execute('SELECT COUNT(*) AS total FROM schema_migrations');
-    assert.ok(Number(history.total)>=38,'Expected all 36 release migrations to be recorded before post-migration checks.');
+    assert.ok(Number(history.total)>=38,'Expected all 38 release migrations to be recorded before post-migration checks.');
     const [featureTables]=await pool.execute(
       "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('campaign_broadcast_targets','campaign_broadcast_admin_sessions','campaign_discount_offers','campaign_discount_codes','campaign_discount_offer_recipients','campaign_discount_redemptions','discount_admin_sessions') ORDER BY TABLE_NAME"
     );
