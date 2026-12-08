@@ -50,7 +50,7 @@ async function showPendingProfileQueue(ctx,campaignId,page=0){
   const [[count]]=await pool.execute("SELECT COUNT(*) AS total FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id WHERE e.campaign_id=? AND o.status='approved' AND o.code_issuance_status='pending_profile'",[campaignId]);
   const total=Number(count.total),pages=Math.max(1,Math.ceil(total/limit)),safePage=Math.min(current,pages-1);
   const [rows]=await pool.execute(
-    "SELECT o.id order_id,o.amount,o.requested_code_count,o.approved_at,p.full_name,p.telegram_user_id,e.required_profile_fields,(p.date_of_birth IS NOT NULL) AS date_of_birth,(p.national_id IS NOT NULL) AS national_id FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id JOIN participants p ON p.id=e.participant_id WHERE e.campaign_id=? AND o.status='approved' AND o.code_issuance_status='pending_profile' ORDER BY o.approved_at,o.id LIMIT ? OFFSET ?",
+    "SELECT o.id order_id,o.amount,o.requested_code_count,o.approved_at,p.full_name,e.required_profile_fields,(p.date_of_birth IS NOT NULL) AS date_of_birth,(p.national_id IS NOT NULL) AS national_id FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id JOIN participants p ON p.id=e.participant_id WHERE e.campaign_id=? AND o.status='approved' AND o.code_issuance_status='pending_profile' ORDER BY o.approved_at,o.id LIMIT ? OFFSET ?",
     [campaignId,limit,safePage*limit]
   );
   const buttons=rows.map(row=>{
