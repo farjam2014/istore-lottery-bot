@@ -43,19 +43,23 @@ async function showProfileRequirements(ctx,campaignId){
   ];
   return adminRespond(ctx,'الزامات اطلاعاتی کمپین #'+campaignId+' — '+campaign.title+'\n\nتاریخ تولد: '+(Number(campaign.require_date_of_birth)?'الزامی':'اختیاری')+'\nکد ملی: '+(Number(campaign.require_national_id)?'الزامی':'اختیاری')+'\n\nاین تنظیمات فقط برای ورودی‌های جدید اعمال می‌شوند. قانون هر ورودی قبلی ثابت می‌ماند و اطلاعات موردنیاز پیش از تأیید پرداخت به کاربر نمایش داده نمی‌شود.',Markup.inlineKeyboard(rows));
 }
-async function showPendingProfileQueue(ctx,campaignId){
+async function showPendingProfileQueue(ctx,campaignId,page=0){
   const [[campaign]]=await pool.execute('SELECT id,title FROM campaigns WHERE id=?',[campaignId]);
   if(!campaign)return adminRespond(ctx,'کمپین پیدا نشد.');
+  const limit=8,current=Math.max(0,Number(page)||0);
+  const [[count]]=await pool.execute("SELECT COUNT(*) AS total FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id WHERE e.campaign_id=? AND o.status='approved' AND o.code_issuance_status='pending_profile'",[campaignId]);
+  const total=Number(count.total),pages=Math.max(1,Math.ceil(total/limit)),safePage=Math.min(current,pages-1);
   const [rows]=await pool.execute(
-    "SELECT o.id order_id,o.amount,o.requested_code_count,o.approved_at,p.full_name,p.telegram_user_id,e.required_profile_fields,p.date_of_birth,p.national_id FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id JOIN participants p ON p.id=e.participant_id WHERE e.campaign_id=? AND o.status='approved' AND o.code_issuance_status='pending_profile' ORDER BY o.approved_at,o.id LIMIT 50",
-    [campaignId]
+    "SELECT o.id order_id,o.amount,o.requested_code_count,o.approved_at,p.full_name,p.telegram_user_id,e.required_profile_fields,p.date_of_birth,p.national_id FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id JOIN participants p ON p.id=e.participant_id WHERE e.campaign_id=? AND o.status='approved' AND o.code_issuance_status='pending_profile' ORDER BY o.approved_at,o.id LIMIT ? OFFSET ?",
+    [campaignId,limit,safePage*limit]
   );
   const buttons=rows.map(row=>{
     const missing=missingRequiredProfileFields(row,row.required_profile_fields);
     return [Markup.button.callback('#'+row.order_id+' | '+String(row.full_name||'بدون نام').slice(0,22)+' | '+missing.map(profileFieldLabel).join('، '),'admin:campaign:profile-pending:order:'+row.order_id)];
   });
+  const nav=[];if(safePage>0)nav.push(Markup.button.callback('صفحه قبل','admin:campaign:profile-pending:'+campaignId+':'+(safePage-1)));if(safePage+1<pages)nav.push(Markup.button.callback('صفحه بعد','admin:campaign:profile-pending:'+campaignId+':'+(safePage+1)));if(nav.length)buttons.push(nav);
   buttons.push([Markup.button.callback('↩️ الزامات اطلاعاتی','admin:campaign:profile-requirements:'+campaignId)],[Markup.button.callback('بازگشت به کمپین','admin:campaign:detail:'+campaignId)]);
-  return adminRespond(ctx,'صف سفارش‌های پرداخت‌شده و فاقد کد\nکمپین: '+campaign.title+'\nتعداد: '+rows.length+'\n\nاین سفارش‌ها پرداخت تأییدشده دارند؛ ظرفیت آن‌ها همچنان رزرو است.',Markup.inlineKeyboard(buttons));
+  return adminRespond(ctx,'صف سفارش‌های پرداخت‌شده و فاقد کد\nکمپین: '+campaign.title+'\nتعداد کل: '+total+' | صفحه '+(safePage+1)+' از '+pages+'\n\nاین سفارش‌ها پرداخت تأییدشده دارند؛ ظرفیت آن‌ها همچنان رزرو است.',Markup.inlineKeyboard(buttons));
 }
 async function showPendingProfileOrder(ctx,orderId){
   const [[row]]=await pool.execute(
@@ -192,10 +196,10 @@ export function registerProfileRequirementHandlers(bot){
     await ctx.answerCbQuery('تنظیمات ذخیره شد.');
     return showProfileRequirements(ctx,campaignId);
   });
-  bot.action(/^admin:campaign:profile-pending:(\d+)$/,async ctx=>{
+  bot.action(/^admin:campaign:profile-pending:(\d+)(?::(\d+))?$/,async ctx=>{
     if(!await requireCampaignWrite(ctx))return;
     await ctx.answerCbQuery();
-    return showPendingProfileQueue(ctx,Number(ctx.match[1]));
+    return showPendingProfileQueue(ctx,Number(ctx.match[1]),Number(ctx.match[2]||0));
   });
   bot.action(/^admin:campaign:profile-pending:order:(\d+)$/,async ctx=>{
     if(!await requireCampaignWrite(ctx))return;
@@ -210,7 +214,13 @@ export function registerProfileRequirementHandlers(bot){
     await ctx.answerCbQuery();
     return adminRespond(ctx,'تأیید نهایی صدور استثنایی برای سفارش #'+orderId+'\nکمپین: '+order.title+'\n\nبا تأیید، کدهای این سفارش بدون تکمیل اطلاعات ناقص صادر می‌شوند. استثنا فقط به همین سفارش و همین کمپین محدود است و برای سفارش‌ها یا کمپین‌های آینده معافیتی ایجاد نمی‌کند.',Markup.inlineKeyboard([[Markup.button.callback('تأیید صدور فقط برای همین سفارش','admin:campaign:profile-exception:'+orderId)],[Markup.button.callback('انصراف','admin:campaign:profile-pending:order:'+orderId)]]));
   });
-  bot.action(/^admin:campaign:profile-exception:(\d+)$/,async ctx=>{
+  bot.action(/^admin:campaign:profile-exception:confirm:(\d+)$/,async ctx=>{
+    if(!await requireCampaignWrite(ctx))return;
+    const orderId=Number(ctx.match[1]);
+    await ctx.answerCbQuery();
+    return adminRespond(ctx,'تأیید نهایی صدور استثنایی کد برای سفارش #'+orderId+'؟\n\nدر صورت تأیید، فقط همین سفارش و همین کمپین از الزام اطلاعاتی معاف می‌شود. پروفایل مشتری تغییر نمی‌کند و این تصمیم برای کمپین‌های بعدی معتبر نیست.',Markup.inlineKeyboard([[Markup.button.callback('تأیید و صدور کد','admin:campaign:profile-exception:execute:'+orderId)],[Markup.button.callback('انصراف و بازگشت','admin:campaign:profile-pending:order:'+orderId)]]));
+  });
+  bot.action(/^admin:campaign:profile-exception:execute:(\d+)$/,async ctx=>{
     if(!await requireCampaignWrite(ctx))return;
     let result;
     try{result=await issueOrderByAdminException(ctx,Number(ctx.match[1]));}
