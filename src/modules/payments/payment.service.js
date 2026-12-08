@@ -51,7 +51,7 @@ export async function createOrGetOrder({telegramUserId,campaignId,requestedCodeC
       eid=ins.insertId;
     }else if(e.status==='cancelled'){
       await c.execute("UPDATE campaign_entries SET status='pending_payment' WHERE id=?",[eid]);
-    }else if(!['pending_payment','eligible'].includes(e.status))throw Error('وضعیت شرکت‌کننده اجازه سفارش نمی‌دهد.');
+    }else if(!['pending_payment','eligible','pending_profile'].includes(e.status))throw Error('وضعیت شرکت‌کننده اجازه سفارش نمی‌دهد.');
     let [[o]]=await c.execute("SELECT id,payment_reference,amount,currency,status,code_issuance_status,requested_code_count,expires_at,(expires_at IS NOT NULL AND expires_at<=UTC_TIMESTAMP()) AS is_expired,bank_name,card_number,card_holder,payment_instructions,card_poster_file_id FROM payment_orders WHERE campaign_entry_id=? ORDER BY id DESC LIMIT 1 FOR UPDATE",[eid]);
     if(o&&Number(o.is_expired)===1&&['awaiting_receipt','rejected'].includes(o.status)){
       await c.execute("UPDATE payment_orders SET status='expired' WHERE id=?",[o.id]);
