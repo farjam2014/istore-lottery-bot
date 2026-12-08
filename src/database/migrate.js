@@ -103,6 +103,17 @@ export async function assertPaidCodeQuantityBackfillSafe(connection){
   if(missingCodes)throw new Error('Approved legacy payment order '+missingCodes.id+' has no issued codes; reconcile it before paid code quantity migration.');
 }
 async function migrationStatementAlreadyApplied(connection,file,index){
+  if(file==='20261208_001_remove_privacy_consent.sql'){
+    if(index!==0)throw new Error('Unexpected statement index in 20261208_001_remove_privacy_consent.sql.');
+    const [version,accepted,indexExists]=await Promise.all([
+      hasColumn(connection,'participants','privacy_consent_version'),
+      hasColumn(connection,'participants','privacy_consent_at'),
+      hasIndex(connection,'participants','idx_participant_privacy_consent')
+    ]);
+    if(!version&&!accepted&&!indexExists)return true;
+    if(version&&accepted&&indexExists)return false;
+    throw new Error('Partial legacy privacy-consent schema detected. Inspect participants before migration recovery.');
+  }
   if(file==='20261208_002_campaign_profile_requirements.sql'){
     if(index===0){
       const [dob,nationalId,nationalIndex]=await Promise.all([
