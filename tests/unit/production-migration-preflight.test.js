@@ -71,7 +71,7 @@ test('production migration preflight checks replay and campaign profile schema c
     "table_name='campaigns' AND column_name IN ('require_date_of_birth','require_national_id')",
     "table_name='campaign_entries' AND column_name='required_profile_fields'",
     "table_name='payment_orders' AND column_name IN ('requested_code_count','card_poster_file_id','code_issuance_status')",
-    "table_name='campaign_codes' AND column_name='payment_order_id'",
+    "table_name='campaign_codes' AND column_name IN ('sequence_number','random_prefix','random_suffix','format_version','status','payment_order_id')",
     "table_name='participant_profile_requirement_sessions' AND column_name IN ('step','last_update_id','updated_at')",
     "table_name='profile_change_requests' AND column_name='previous_profile'",
   ]){
