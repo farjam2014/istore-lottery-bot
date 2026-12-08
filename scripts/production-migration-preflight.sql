@@ -91,7 +91,7 @@ SELECT COUNT(*) AS prepared_draw_count
 FROM campaign_draws
 WHERE status='prepared';
 
--- Migration history and presence of all 37 release migrations.
+-- Migration history and presence of all 38 release migrations.
 SELECT version, checksum, applied_at
 FROM schema_migrations
 ORDER BY version;
@@ -138,6 +138,7 @@ FROM (
   UNION ALL SELECT '20261204_002_custom_button_placement_session_step.sql'
   UNION ALL SELECT '20261207_001_campaign_marketing_discounts.sql'
   UNION ALL SELECT '20261208_001_remove_privacy_consent.sql'
+  UNION ALL SELECT '20261208_002_campaign_profile_requirements.sql'
 ) expected
 LEFT JOIN schema_migrations actual ON actual.version=expected.version
 ORDER BY expected.version;
@@ -300,6 +301,21 @@ PREPARE preflight_session_stmt FROM @preflight_sql;
 EXECUTE preflight_session_stmt;
 DEALLOCATE PREPARE preflight_session_stmt;
 
+
+-- New temporary participant profile-completion sessions are retained for 24 hours.
+SET @preflight_session_table_exists := (
+  SELECT COUNT(*)=1 FROM information_schema.TABLES
+  WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='participant_profile_requirement_sessions'
+);
+SET @preflight_sql := IF(
+  @preflight_session_table_exists,
+  'SELECT ''participant_profile_requirement_sessions'' AS table_name, COUNT(*) AS exact_rows, ''PRESENT'' AS check_status FROM participant_profile_requirement_sessions',
+  'SELECT ''participant_profile_requirement_sessions'' AS table_name, NULL AS exact_rows, ''PENDING_OR_MISSING_TABLE'' AS check_status'
+);
+PREPARE preflight_session_stmt FROM @preflight_sql;
+EXECUTE preflight_session_stmt;
+DEALLOCATE PREPARE preflight_session_stmt;
+
 -- admin_search_sessions are retained by 20261125_002 but existing rows receive a NULL cursor;
 -- candidate replay guards reject these legacy in-progress searches, so users must start a new search.
 SET @preflight_session_table_exists := (
@@ -345,13 +361,13 @@ SELECT table_name, column_name, column_type, is_nullable, column_default
 FROM information_schema.columns
 WHERE table_schema=DATABASE()
   AND (
-    (table_name='campaign_codes' AND column_name IN ('sequence_number','random_prefix','random_suffix','format_version','status'))
+    (table_name='campaign_codes' AND column_name IN ('sequence_number','random_prefix','random_suffix','format_version','status','payment_order_id'))
     OR (table_name='campaign_draws' AND column_name IN ('winner_count','seed_ciphertext','seed_nonce','seed_tag','seed_key_id','revealed_seed','candidate_snapshot_hash','commitment_publication_reference','commitment_published_at','commitment_published_by'))
     OR (table_name='draw_candidates' AND column_name IN ('campaign_id','participant_id','code_snapshot'))
     OR (table_name='draw_winners' AND column_name IN ('campaign_id','participant_id','candidate_id','code_snapshot'))
     OR (table_name='campaign_code_counters' AND column_name='campaign_id')
     OR (table_name='admin_search_sessions' AND column_name IN ('campaign_id','step','query_text'))
-    OR (table_name='payment_orders' AND column_name IN ('requested_code_count','card_poster_file_id'))
+    OR (table_name='payment_orders' AND column_name IN ('requested_code_count','card_poster_file_id','code_issuance_status'))
     OR (table_name='payment_bank_cards' AND column_name='poster_file_id')
     OR (table_name='admin_wizards' AND column_name='step')
     OR (table_name='admin_wizards' AND column_name='last_update_id')
@@ -371,6 +387,12 @@ WHERE table_schema=DATABASE()
     OR (table_name='campaign_discount_offer_recipients' AND column_name IN ('offer_id','participant_id','chat_id','status','discount_code_id'))
     OR (table_name='campaign_discount_redemptions' AND column_name IN ('discount_code_id','customer_type','product_group','purchase_amount_toman','discount_amount_toman','final_amount_toman','status','confirmation_expires_at'))
     OR (table_name='discount_admin_sessions' AND column_name IN ('telegram_user_id','step','campaign_id','discount_code_id','payload','last_update_id'))
+    OR (table_name='participants' AND column_name IN ('date_of_birth','national_id'))
+    OR (table_name='campaigns' AND column_name IN ('require_date_of_birth','require_national_id'))
+    OR (table_name='campaign_entries' AND column_name='required_profile_fields')
+    OR (table_name='profile_change_requests' AND column_name='previous_profile')
+    OR (table_name='participant_profile_requirement_sessions' AND column_name IN ('step','last_update_id','updated_at'))
+    OR (table_name='payment_order_code_exceptions' AND column_name IN ('order_id','campaign_id','admin_telegram_id','reason','created_at'))
   )
 ORDER BY table_name, ordinal_position;
 
@@ -379,7 +401,7 @@ SELECT table_name, constraint_name, column_name, referenced_table_name,
        referenced_column_name, ordinal_position
 FROM information_schema.key_column_usage
 WHERE table_schema=DATABASE()
-  AND table_name IN ('campaign_entries','campaign_codes','campaign_draws','draw_candidates','draw_winners')
+  AND table_name IN ('campaign_entries','campaign_codes','campaign_draws','draw_candidates','draw_winners','payment_order_code_exceptions')
   AND referenced_table_name IS NOT NULL
 ORDER BY table_name, constraint_name, ordinal_position;
 
