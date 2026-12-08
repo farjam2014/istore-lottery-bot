@@ -70,7 +70,7 @@ test('production migration preflight checks replay and campaign profile schema c
     "table_name='participants' AND column_name IN ('date_of_birth','national_id')",
     "table_name='campaigns' AND column_name IN ('require_date_of_birth','require_national_id')",
     "table_name='campaign_entries' AND column_name='required_profile_fields'",
-    "table_name='payment_orders' AND column_name='code_issuance_status'",
+    "table_name='payment_orders' AND column_name IN ('requested_code_count','card_poster_file_id','code_issuance_status')",
     "table_name='campaign_codes' AND column_name='payment_order_id'",
     "table_name='participant_profile_requirement_sessions' AND column_name IN ('step','last_update_id','updated_at')",
     "table_name='profile_change_requests' AND column_name='previous_profile'",
@@ -88,7 +88,7 @@ test('production preflight reports Telegram inbox, notification Outbox, and idem
     "SELECT status, COUNT(*) AS exact_rows, COALESCE(SUM(OCTET_LENGTH(payload)),0) AS payload_bytes",
     "SELECT ''telegram_notification_outbox_legacy_error_rows'' AS metric, COUNT(*) AS exact_rows",
     "last_error NOT IN (''invalid_payload'',''telegram_http_429'',''telegram_http_408_timeout'',''telegram_http_4xx'',''telegram_http_5xx'',''network_or_unknown'',''manually_requeued'',''legacy_error_redacted'",
-    "PENDING_MIGRATION_002",
+    "PENDING_MIGRATION_003",
     "PENDING_OR_MISSING_TABLE"
   ]){
     assert.ok(preflight.includes(fragment),'preflight is missing aggregate impact check: '+fragment);
