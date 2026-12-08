@@ -152,8 +152,8 @@ export function registerProfileRequirementHandlers(bot){
   bot.on('text',async(ctx,next)=>{
     const userId=String(ctx.from?.id||'');
     if(!userId)return next();
-    const [[session]]=await pool.execute('SELECT step,last_update_id,updated_at FROM participant_profile_requirement_sessions WHERE telegram_user_id=?',[userId]);
-    if(!session)return next();
+    const [[session]]=await pool.execute('SELECT step,last_update_id,updated_at FROM participant_profile_requirement_sessions WHERE telegram_user_id=? AND updated_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)',[userId]);
+    if(!session){const [expired]=await pool.execute('DELETE FROM participant_profile_requirement_sessions WHERE telegram_user_id=? AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)',[userId]);if(expired.affectedRows)return ctx.reply('نشست ثبت اطلاعات منقضی شده است. از بخش حساب کاربری دوباره شروع کنید.',Markup.inlineKeyboard([[Markup.button.callback('👤 حساب کاربری','user:account')],[Markup.button.callback('🏠 منوی اصلی','user:home')]]));return next();}
     const updateId=Number(ctx.update?.update_id),last=Number(session.last_update_id);
     if(!Number.isSafeInteger(updateId)||!Number.isSafeInteger(last)||updateId<=last)return;
     if(!fields.has(session.step))return next();
