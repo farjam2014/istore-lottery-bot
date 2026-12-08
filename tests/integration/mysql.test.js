@@ -1898,7 +1898,7 @@ test('administrator code exception is limited to one approved order and does not
     assert.equal(Number(exception.campaign_id),Number(campaign.insertId));
     assert.equal(String(exception.admin_telegram_id),adminId);
     assert.equal(exception.reason,null);
-    await assert.rejects(issueOrderByAdminException({from:{id:adminId}},order.insertId),/دیگر در وضعیت انتظار تکمیل اطلاعات نیست/);
+    await assert.rejects(issueOrderByAdminException({from:{id:adminId}},order.insertId),/دیگر در صف صدور استثنایی نیست/);
 
     const [futureCampaign]=await pool.execute("INSERT INTO campaigns(slug,title,status,participation_type,entry_price,codes_per_entry,require_date_of_birth) VALUES(?,?,'closed','paid',100000,1,1)",['exception-two-'+suffix,'Exception scope two']);
     campaignIds.push(futureCampaign.insertId);
