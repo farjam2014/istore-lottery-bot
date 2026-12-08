@@ -78,8 +78,8 @@ Missing fields are evaluated from the entry's requirement snapshot, not from cur
 The national ID is intentionally not encrypted, per the product owner's explicit decision. Therefore:
 
 - Do not put national-ID values in application logs, error messages, Telegram notifications, callback data, analytics, or administrator audit JSON.
-- Do not include national ID in ordinary CSV exports by default.
-- Restrict who can view or export the raw field; use masked presentation outside the narrowly authorized profile-review screen.
+- Include `date_of_birth` and the full raw `national_id` in participant CSV and campaign-code CSV exports, as explicitly requested by the product owner. Keep the existing `participant.export` permission check and append-only export audit event on both paths.
+- Outside authorized CSV exports and the super-admin correction-review screen, use masked presentation. Do not put the value in application logs, notifications, callback data, analytics, or audit JSON.
 - Keep database credentials, backups, and access controls appropriately restricted.
 - Never store a permanent exemption on the participant for an order-scoped administrator exception.
 
