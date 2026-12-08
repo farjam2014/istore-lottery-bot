@@ -18,8 +18,6 @@ This is the recorded business-owner preference, not legal approval. Qualified lo
 ## Data inventory
 
 The application may process:
-- Legacy participant consent metadata (`privacy_consent_version`, `privacy_consent_at`) from an earlier schema version may remain in existing databases. The current product flow does not collect, read, or update these fields; they are retained as historical records and are not a participant-facing consent gate. Their separate disposition requires explicit approval and legal review.
-
 - Telegram identifiers, usernames, display names, and message/update metadata.
 - Raw Telegram Update JSON stored in `telegram_update_inbox` for durable update processing and replay; depending on update type this can include message text, callback data, contact name and phone number, photo file identifiers/captions, and other message metadata. Persisted payloads are stored in a MySQL JSON column and are not application-level encrypted by this code.
 - Participant full name, phone number, and self-declared Instagram handle.
@@ -34,6 +32,8 @@ The application may process:
 - In-progress registration session payloads, which can temporarily contain a name, verified phone number, and self-declared Instagram handle before a participant profile is created.
 
 Telegram user IDs, phone numbers, Instagram handles, receipt references, and support content must be treated as personal or potentially identifying data. Access must be limited by role and business purpose.
+
+The forward migration `20261208_001_remove_privacy_consent.sql` removes the obsolete `privacy_consent_version` and `privacy_consent_at` participant columns and their index. The historical migration `20261124_002_privacy_consent.sql` remains unchanged in migration history; the forward migration changes only these schema objects and does not delete participant rows.
 
 ## Purpose limitation
 
@@ -61,7 +61,6 @@ Do not describe Instagram follow status or Instagram account ownership as verifi
 | Payment-card administration sessions and payment-settings wizard state | Temporary card and payment-setting values are held in `payment_card_admin_sessions.payload` or `admin_wizards.payload`; expired rows are deleted in bounded batches every 15 minutes after 24 hours. The operational TTL and treatment of bank/card data still require business/legal approval. |
 | Participant support/profile-change/profile-completion sessions | Text-session records, including `participant_profile_requirement_sessions`, expire 24 hours after they are started or explicitly restarted; invalid-message retries do not extend this window. Pre-cursor sessions are cleared during the replay migration and expired rows are physically deleted by the 15-minute retention worker. |
 | Participants, campaign entries, issued codes, and draw evidence | Business-owner decision: retain indefinitely by default; no automatic TTL deletion is implemented for these core records. Any exception requires a documented, authorized process and legal review. |
-| Legacy participant consent metadata (`privacy_consent_version`, `privacy_consent_at`) | If present from an earlier release, values remain untouched and are not read or updated by the current application flow. No new consent metadata is collected. Do not drop these historical columns or values without separate explicit approval and legal review. |
 | Payment orders, payment events, receipts, and related financial evidence | Business-owner decision: retain indefinitely by default; no automatic TTL deletion is implemented. Applicable statutory retention and access/correction/deletion exceptions require legal validation. |
 | Support messages and tickets | Business-owner decision: retain indefinitely by default; no automatic TTL deletion is implemented. Access remains role-restricted and legal validation is pending. |
 | Admin audit log (`admin_audit_log`) | Business-owner decision: retain indefinitely by default. Migration `20261125_004_admin_audit_append_only.sql` installs database triggers that reject UPDATE and DELETE; there is no retention/archival worker. Any legally required exception needs an explicitly reviewed archive-and-purge design; do not bypass the triggers ad hoc. |
