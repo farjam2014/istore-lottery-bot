@@ -1763,6 +1763,7 @@ test('profile-gated paid and free entries issue codes only after required fields
   const {pool}=await import('../../src/database/pool.js');
   const {migrate}=await import('../../src/database/migrate.js');
   const {issuePendingCodesForParticipant,completeFirstProfileField}=await import('../../src/modules/participants/profile-requirements.service.js');
+  const {reviewReceipt}=await import('../../src/modules/payments/payment.service.js');
   await migrate();
   const suffix=String(Date.now())+String(Math.floor(Math.random()*100000));
   const paidUid=String(830000000000000000n+(BigInt(Date.now())%100000000000n));
@@ -1776,10 +1777,25 @@ test('profile-gated paid and free entries issue codes only after required fields
     participantIds.push(paidParticipant.insertId);
     const [paidCampaign]=await pool.execute("INSERT INTO campaigns(slug,title,status,participation_type,entry_price,codes_per_entry,require_date_of_birth,require_national_id) VALUES(?,?,'closed','paid',100000,2,1,1)",['profile-paid-'+suffix,'Profile Gate Paid']);
     campaignIds.push(paidCampaign.insertId);
-    const [paidEntry]=await pool.execute("INSERT INTO campaign_entries(campaign_id,participant_id,profile_snapshot,required_profile_fields,status) VALUES(?,?,JSON_OBJECT('full_name','Profile Gate Paid'),JSON_OBJECT('date_of_birth',true,'national_id',true),'pending_profile')",[paidCampaign.insertId,paidParticipant.insertId]);
+    const [paidEntry]=await pool.execute("INSERT INTO campaign_entries(campaign_id,participant_id,profile_snapshot,required_profile_fields,status) VALUES(?,?,JSON_OBJECT('full_name','Profile Gate Paid'),JSON_OBJECT('date_of_birth',true,'national_id',true),'pending_payment')",[paidCampaign.insertId,paidParticipant.insertId]);
     entryIds.push(paidEntry.insertId);
-    const [paidOrder]=await pool.execute("INSERT INTO payment_orders(campaign_entry_id,payment_reference,amount,requested_code_count,currency,status,code_issuance_status,expires_at) VALUES(?,?,200000,2,'IRR','approved','pending_profile',DATE_ADD(UTC_TIMESTAMP(),INTERVAL 1 DAY))",[paidEntry.insertId,'PG-'+suffix.slice(-20)]);
+    const [paidOrder]=await pool.execute("INSERT INTO payment_orders(campaign_entry_id,payment_reference,amount,requested_code_count,currency,status,code_issuance_status,expires_at) VALUES(?,?,200000,2,'IRR','under_review','not_applicable',DATE_ADD(UTC_TIMESTAMP(),INTERVAL 1 DAY))",[paidEntry.insertId,'PG-'+suffix.slice(-20)]);
     orderIds.push(paidOrder.insertId);
+    const [receipt]=await pool.execute("INSERT INTO payment_receipts(order_id,telegram_file_id,telegram_file_unique_id,note,status) VALUES(?,?,?,'','submitted')",[paidOrder.insertId,'profile-gate-file-'+suffix,'profile-gate-unique-'+suffix]);
+    const approval=await reviewReceipt({adminId:'1',receiptId:receipt.insertId,decision:'approve',telegram:{getChatMember:async()=>({status:'member'})}});
+    assert.equal(approval.pendingProfile,true);
+    assert.deepEqual(approval.missingFields,['date_of_birth','national_id']);
+    const [[approvedPendingOrder]]=await pool.execute('SELECT status,code_issuance_status FROM payment_orders WHERE id=?',[paidOrder.insertId]);
+    const [[pendingEntry]]=await pool.execute('SELECT status FROM campaign_entries WHERE id=?',[paidEntry.insertId]);
+    assert.equal(approvedPendingOrder.status,'approved');
+    assert.equal(approvedPendingOrder.code_issuance_status,'pending_profile');
+    assert.equal(pendingEntry.status,'pending_profile');
+    const [[approvalNotice]]=await pool.execute('SELECT payload FROM telegram_notification_outbox WHERE chat_id=? ORDER BY id DESC LIMIT 1',[paidUid]);
+    const approvalPayload=typeof approvalNotice.payload==='string'?JSON.parse(approvalNotice.payload):approvalNotice.payload;
+    assert.ok(approvalPayload.text.includes('تاریخ تولد'));
+    assert.ok(approvalPayload.options.reply_markup.inline_keyboard.some(row=>row.some(button=>button.callback_data==='profile:complete:date_of_birth')));
+    assert.ok(approvalPayload.options.reply_markup.inline_keyboard.some(row=>row.some(button=>button.callback_data==='profile:complete:national_id')));
+    assert.ok(approvalPayload.options.reply_markup.inline_keyboard.some(row=>row.some(button=>button.callback_data==='user:home')));
 
     const firstAttempt=await issuePendingCodesForParticipant(paidUid);
     assert.deepEqual(firstAttempt[0].missing,['date_of_birth','national_id']);
