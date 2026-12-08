@@ -27,7 +27,7 @@ async function showJob(ctx,id){
   const job=await getBroadcastJob(id);
   if(!job)return showCenter(ctx);
   const audienceLabels={all_participants:'تمام شرکت‌کنندگان',winners:'برندگان',non_winners:'غیر برندگان'};
-  const kindLabel={marketing:'بازاریابی با رضایت کاربر',draw_result:'اطلاع‌رسانی نتیجه قرعه‌کشی'};
+  const kindLabel={marketing:'بازاریابی کمپین',draw_result:'اطلاع‌رسانی نتیجه قرعه‌کشی'};
   const campaignDetails=job.campaign_id
     ?'\nکمپین: '+job.campaign_title+' (#'+job.campaign_id+')'+
       '\nمخاطبان: '+(audienceLabels[job.audience_scope]||job.audience_scope)+
