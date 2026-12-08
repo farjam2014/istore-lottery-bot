@@ -1872,7 +1872,7 @@ test('administrator code exception is limited to one approved order and does not
   const {issueOrderByAdminException}=await import('../../src/bot/handlers/profile-requirements.handler.js');
   await migrate();
   const suffix=String(Date.now())+String(Math.floor(Math.random()*100000));
-  const telegramId=String(840000000000000000n+(BigInt(Date.now())%100000000000n));
+  const telegramId=String(8400000000000000n+(BigInt(Date.now())%100000000n));
   const adminId='890000000000001';
   const campaignIds=[],entryIds=[],orderIds=[];
   try{
