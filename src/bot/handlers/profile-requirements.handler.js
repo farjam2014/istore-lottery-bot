@@ -126,7 +126,7 @@ export function registerProfileRequirementHandlers(bot){
     const [[support]]=await pool.execute("SELECT step FROM support_sessions WHERE telegram_user_id=? AND step='admin_reply'",[userId]);
     if(support)return ctx.answerCbQuery('ابتدا پاسخ جاری پشتیبانی را تکمیل کنید.',{show_alert:true});
     await pool.execute(
-      'INSERT INTO participant_profile_requirement_sessions(telegram_user_id,step,last_update_id) VALUES(?,?,?) ON DUPLICATE KEY UPDATE step=IF(VALUES(last_update_id)>last_update_id,VALUES(step),step),last_update_id=GREATEST(last_update_id,VALUES(last_update_id)),updated_at=IF(VALUES(last_update_id)>last_update_id,UTC_TIMESTAMP(),updated_at)',
+      'INSERT INTO participant_profile_requirement_sessions(telegram_user_id,step,last_update_id) VALUES(?,?,?) ON DUPLICATE KEY UPDATE updated_at=IF(VALUES(last_update_id)>last_update_id,UTC_TIMESTAMP(),updated_at),step=IF(VALUES(last_update_id)>last_update_id,VALUES(step),step),last_update_id=GREATEST(last_update_id,VALUES(last_update_id))',
       [userId,field,updateId]
     );
     await ctx.answerCbQuery();
