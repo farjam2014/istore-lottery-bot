@@ -77,7 +77,7 @@ export function generateCampaignCode({campaignId, sequenceNumber}) {
 }
 
 // The caller must execute this function inside its existing MySQL transaction.
-export async function issueCampaignCodes(connection, entryId, campaignId, requestedCount) {
+export async function issueCampaignCodes(connection, entryId, campaignId, requestedCount, paymentOrderId = null) {
   const count = normalizeRequestedCodeCount(requestedCount);
   await connection.execute(
     'INSERT IGNORE INTO campaign_code_counters(campaign_id,last_sequence) VALUES(?,0)',
