@@ -252,7 +252,7 @@ async function createProfileChangeRequest(ctx,field,value){
   const c=await pool.getConnection();let requestId;
   try{
     await c.beginTransaction();
-    const [[participant]]=await c.execute('SELECT id FROM participants WHERE telegram_user_id=? FOR UPDATE',[String(ctx.from.id)]);
+    const [[participant]]=await c.execute('SELECT id,full_name,phone,instagram_handle,date_of_birth,national_id FROM participants WHERE telegram_user_id=? FOR UPDATE',[String(ctx.from.id)]);
     if(!participant)throw new Error('پروفایل کاربری پیدا نشد.');
     if(['date_of_birth','national_id'].includes(field)&&!participant[field])throw new Error('این فیلد هنوز ثبت نشده است؛ برای ثبت اولیه از بخش حساب کاربری استفاده کنید.');
     const [[session]]=await c.execute('SELECT step,last_update_id FROM profile_change_sessions WHERE telegram_user_id=? AND step=? AND created_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR) FOR UPDATE',[String(ctx.from.id),field]);
