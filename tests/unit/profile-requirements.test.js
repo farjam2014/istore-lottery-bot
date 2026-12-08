@@ -50,7 +50,7 @@ test('profile requirements are additive and do not alter initial registration or
   assert.match(registration,/awaiting_instagram/);
   assert.doesNotMatch(registration,/date_of_birth|national_id/);
   assert.match(participantRepository,/INSERT INTO participants\(telegram_user_id,telegram_username,full_name,phone,instagram_handle\)/);
-  assert.match(profileHandler,/profile:complete:\\(date_of_birth\\|national_id\\)/);
+  assert.match(profileHandler,/profile:complete:\(date_of_birth\|national_id\)/);
   assert.match(profileHandler,/updated_at>=DATE_SUB\(UTC_TIMESTAMP\(\),INTERVAL 24 HOUR\)/);
   assert.match(userHandler,/issuePendingCodesForParticipant\(ctx.from.id\)/);
   assert.match(userHandler,/safeRequestedValue/);
