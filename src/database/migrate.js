@@ -106,13 +106,14 @@ async function migrationStatementAlreadyApplied(connection,file,index){
   if(file==='20261208_001_remove_privacy_consent.sql'&&index===0){const [a,b,i]=await Promise.all([hasColumn(connection,'participants','privacy_consent_version'),hasColumn(connection,'participants','privacy_consent_at'),hasIndex(connection,'participants','idx_participant_privacy_consent')]);if(!a&&!b&&!i)return true;if(a&&b&&i)return false;throw new Error('Partial historical privacy-consent schema detected. Inspect participants before removing obsolete columns.');}
   if(file==='20261208_002_campaign_profile_requirements.sql'){
     if(index===0){
-      const [dob,nationalId,nationalIndex]=await Promise.all([
+      const [dob,nationalId,nationalHash,nationalIndex]=await Promise.all([
         hasColumn(connection,'participants','date_of_birth'),
         hasColumn(connection,'participants','national_id'),
-        hasIndex(connection,'participants','uq_participant_national_id')
+        hasColumn(connection,'participants','national_id_hash'),
+        hasIndex(connection,'participants','uq_participant_national_id_hash')
       ]);
-      if(!dob&&!nationalId&&!nationalIndex)return false;
-      if(dob&&nationalId&&nationalIndex)return true;
+      if(!dob&&!nationalId&&!nationalHash&&!nationalIndex)return false;
+      if(dob&&nationalId&&nationalHash&&nationalIndex)return true;
       throw new Error('Partial participant profile-requirements schema detected. Inspect participants before migration recovery.');
     }
     if(index===1){
