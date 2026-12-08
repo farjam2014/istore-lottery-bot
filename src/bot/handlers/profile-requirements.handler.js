@@ -78,14 +78,20 @@ async function issueOrderByAdminException(ctx,orderId){
     if(!reference)throw new Error('سفارش پیدا نشد.');
     campaignId=Number(reference.campaign_id);
     const [[campaign]]=await connection.execute('SELECT id,status FROM campaigns WHERE id=? FOR UPDATE',[campaignId]);
+    const [[orderReference]]=await connection.execute('SELECT campaign_entry_id FROM payment_orders WHERE id=?',[orderId]);
+    if(!campaign||!orderReference)throw new Error('این سفارش دیگر در صف صدور کد نیست.');
+    const [[entryReference]]=await connection.execute('SELECT participant_id FROM campaign_entries WHERE id=?',[orderReference.campaign_entry_id]);
+    if(!entryReference)throw new Error('ورودی کمپین سفارش پیدا نشد.');
+    const [[participant]]=await connection.execute('SELECT id,telegram_user_id,date_of_birth,national_id FROM participants WHERE id=? FOR UPDATE',[entryReference.participant_id]);
+    if(!participant)throw new Error('پروفایل مشتری پیدا نشد.');
+    const [[entry]]=await connection.execute('SELECT id,participant_id,required_profile_fields FROM campaign_entries WHERE id=? FOR UPDATE',[orderReference.campaign_entry_id]);
     const [[order]]=await connection.execute("SELECT id,status,code_issuance_status,campaign_entry_id,requested_code_count FROM payment_orders WHERE id=? FOR UPDATE",[orderId]);
-    if(!campaign||!order||order.status!=='approved'||order.code_issuance_status!=='pending_profile')throw new Error('این سفارش دیگر در صف صدور کد نیست.');
-    const [[entry]]=await connection.execute('SELECT id,participant_id,required_profile_fields FROM campaign_entries WHERE id=? FOR UPDATE',[order.campaign_entry_id]);
-    const [[participant]]=await connection.execute('SELECT telegram_user_id,date_of_birth,national_id FROM participants WHERE id=? FOR UPDATE',[entry.participant_id]);
+    if(!order||order.status!=='approved'||order.code_issuance_status!=='pending_profile')throw new Error('این سفارش دیگر در صف صدور کد نیست.');
     const [[draw]]=await connection.execute("SELECT COUNT(*) AS total FROM campaign_draws WHERE campaign_id=? AND status IN ('prepared','completed')",[campaignId]);
     if(Number(draw.total)>0||campaign.status==='drawn')throw new Error('پس از آماده‌سازی یا تکمیل قرعه‌کشی، صدور کد جدید مجاز نیست.');
     const missing=missingRequiredProfileFields(participant,entry.required_profile_fields);
     const [existingException]=await connection.execute('SELECT order_id FROM payment_order_code_exceptions WHERE order_id=?',[orderId]);
+    usedException=existingException.length>0;
     if(missing.length&&!existingException.length){
       await connection.execute('INSERT INTO payment_order_code_exceptions(order_id,campaign_id,admin_telegram_id,reason) VALUES(?,?,?,NULL)',[orderId,campaignId,String(ctx.from.id)]);
       usedException=true;
