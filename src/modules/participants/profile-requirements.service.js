@@ -56,7 +56,7 @@ async function issueOnePendingEntry({entryId,orderId,telegramUserId,database}){
     const [[campaign]]=await connection.execute("SELECT id,codes_per_entry,status,(SELECT COUNT(*) FROM campaign_draws d WHERE d.campaign_id=campaigns.id AND d.status IN ('prepared','completed')) AS locked_draw_count FROM campaigns WHERE id=? FOR UPDATE",[reference.campaign_id]);
     if(!campaign){await connection.commit();return {issued:false};}
     if(Number(campaign.locked_draw_count)>0||campaign.status==='drawn'){await connection.commit();return {issued:false,blockedByDraw:true};}
-    const [[participant]]=await connection.execute('SELECT id,telegram_user_id,date_of_birth,national_id,status FROM participants WHERE telegram_user_id=? FOR UPDATE',[String(telegramUserId)]);
+    const [[participant]]=await connection.execute('SELECT id,telegram_user_id,(date_of_birth IS NOT NULL) AS date_of_birth,(national_id IS NOT NULL) AS national_id,status FROM participants WHERE telegram_user_id=? FOR UPDATE',[String(telegramUserId)]);
     if(!participant||participant.status!=='active'){await connection.commit();return {issued:false};}
     const [[entry]]=await connection.execute('SELECT id,participant_id,campaign_id,status,required_profile_fields FROM campaign_entries WHERE id=? FOR UPDATE',[entryId]);
     if(!entry||Number(entry.participant_id)!==Number(participant.id)||entry.status!=='pending_profile'){await connection.commit();return {issued:false};}
@@ -117,12 +117,12 @@ export async function completeFirstProfileField({telegramUserId,field,value,expe
   const connection=await database.getConnection();
   try{
     await connection.beginTransaction();
-    const [[participant]]=await connection.execute('SELECT id,date_of_birth,national_id,status FROM participants WHERE telegram_user_id=? FOR UPDATE',[userId]);
+    const [[participant]]=await connection.execute('SELECT id,(date_of_birth IS NOT NULL) AS has_date_of_birth,(national_id IS NOT NULL) AS has_national_id,status FROM participants WHERE telegram_user_id=? FOR UPDATE',[userId]);
     if(!participant)throw new Error('پروفایل کاربری پیدا نشد.');
     if(participant.status!=='active')throw new Error('حساب کاربری فعال نیست و امکان ثبت اطلاعات وجود ندارد.');
     const [[session]]=await connection.execute('SELECT step,last_update_id,updated_at FROM participant_profile_requirement_sessions WHERE telegram_user_id=? FOR UPDATE',[userId]);
     if(!session||session.step!==field||Number(session.last_update_id)!==expected||incoming<=Number(session.last_update_id)||!session.updated_at||Date.now()-new Date(session.updated_at).getTime()>24*60*60*1000)throw new Error('نشست ثبت اطلاعات تغییر کرده یا منقضی شده است؛ دوباره از حساب کاربری شروع کنید.');
-    if(participant[FIELD_COLUMNS[field]])throw new Error('این اطلاعات قبلاً ثبت شده است؛ برای اصلاح آن باید درخواست بررسی مدیر ثبت کنید.');
+    if(participant['has_'+field])throw new Error('این اطلاعات قبلاً ثبت شده است؛ برای اصلاح آن باید درخواست بررسی مدیر ثبت کنید.');
     await connection.execute('UPDATE participants SET '+FIELD_COLUMNS[field]+'=? WHERE id=? AND '+FIELD_COLUMNS[field]+' IS NULL',[normalized,participant.id]);
     const [removed]=await connection.execute('DELETE FROM participant_profile_requirement_sessions WHERE telegram_user_id=? AND step=? AND last_update_id=?',[userId,field,expected]);
     if(!removed.affectedRows)throw new Error('نشست ثبت اطلاعات هم‌زمان تغییر کرد؛ دوباره تلاش کنید.');
