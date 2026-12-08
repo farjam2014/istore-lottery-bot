@@ -1755,3 +1755,81 @@ test('MySQL integration: Telegram inbox enforces completed, pending/failed and s
     await pool.execute('DELETE FROM telegram_update_inbox WHERE update_id IN (?,?,?,?)',ids);
   }
 });
+
+
+test('profile-gated paid and free entries issue codes only after required fields are present and remain idempotent',{skip:!enabled},async()=>{
+  const {pool}=await import('../../src/database/pool.js');
+  const {migrate}=await import('../../src/database/migrate.js');
+  const {issuePendingCodesForParticipant}=await import('../../src/modules/participants/profile-requirements.service.js');
+  await migrate();
+  const suffix=String(Date.now())+String(Math.floor(Math.random()*100000));
+  const paidUid=String(830000000000000000n+(BigInt(Date.now())%100000000000n));
+  const freeUid=String(BigInt(paidUid)+1n);
+  const nationalDigits=String(paidUid).slice(-9).padStart(9,'0').split('').map(Number);
+  const checksum=nationalDigits.reduce((sum,digit,index)=>sum+digit*(10-index),0)%11;
+  const nationalId=nationalDigits.join('')+String(checksum<2?checksum:11-checksum);
+  const participantIds=[],campaignIds=[],entryIds=[],orderIds=[];
+  try{
+    const [paidParticipant]=await pool.execute('INSERT INTO participants(telegram_user_id,full_name,phone,instagram_handle) VALUES(?,?,?,?)',[paidUid,'Profile Gate Paid','+989120000001','profile_paid_'+suffix]);
+    participantIds.push(paidParticipant.insertId);
+    const [paidCampaign]=await pool.execute("INSERT INTO campaigns(slug,title,status,participation_type,entry_price,codes_per_entry,require_date_of_birth,require_national_id) VALUES(?,?,'closed','paid',100000,2,1,1)",['profile-paid-'+suffix,'Profile Gate Paid']);
+    campaignIds.push(paidCampaign.insertId);
+    const [paidEntry]=await pool.execute("INSERT INTO campaign_entries(campaign_id,participant_id,profile_snapshot,required_profile_fields,status) VALUES(?,?,JSON_OBJECT('full_name','Profile Gate Paid'),JSON_OBJECT('date_of_birth',true,'national_id',true),'pending_profile')",[paidCampaign.insertId,paidParticipant.insertId]);
+    entryIds.push(paidEntry.insertId);
+    const [paidOrder]=await pool.execute("INSERT INTO payment_orders(campaign_entry_id,payment_reference,amount,requested_code_count,currency,status,code_issuance_status,expires_at) VALUES(?,?,200000,2,'IRR','approved','pending_profile',DATE_ADD(UTC_TIMESTAMP(),INTERVAL 1 DAY))",[paidEntry.insertId,'PG-'+suffix.slice(-20)]);
+    orderIds.push(paidOrder.insertId);
+
+    const firstAttempt=await issuePendingCodesForParticipant(paidUid);
+    assert.deepEqual(firstAttempt[0].missing,['date_of_birth','national_id']);
+    const [[noCodes]]=await pool.execute('SELECT COUNT(*) AS total FROM campaign_codes WHERE payment_order_id=?',[paidOrder.insertId]);
+    assert.equal(Number(noCodes.total),0);
+
+    await pool.execute('UPDATE participants SET date_of_birth=? WHERE id=?',['2000-02-29',paidParticipant.insertId]);
+    const secondAttempt=await issuePendingCodesForParticipant(paidUid);
+    assert.deepEqual(secondAttempt[0].missing,['national_id']);
+    const [[stillNoCodes]]=await pool.execute('SELECT COUNT(*) AS total FROM campaign_codes WHERE payment_order_id=?',[paidOrder.insertId]);
+    assert.equal(Number(stillNoCodes.total),0);
+
+    await pool.execute('UPDATE participants SET national_id=? WHERE id=?',[nationalId,paidParticipant.insertId]);
+    await Promise.all([issuePendingCodesForParticipant(paidUid),issuePendingCodesForParticipant(paidUid)]);
+    await issuePendingCodesForParticipant(paidUid);
+    const [[paidState]]=await pool.execute('SELECT status,code_issuance_status FROM payment_orders WHERE id=?',[paidOrder.insertId]);
+    const [[paidEntryState]]=await pool.execute('SELECT status FROM campaign_entries WHERE id=?',[paidEntry.insertId]);
+    const [[paidCodes]]=await pool.execute('SELECT COUNT(*) AS total,COUNT(DISTINCT code) AS distinct_total,COUNT(DISTINCT payment_order_id) AS order_total FROM campaign_codes WHERE payment_order_id=?',[paidOrder.insertId]);
+    assert.equal(paidState.status,'approved','profile completion must not alter final payment approval');
+    assert.equal(paidState.code_issuance_status,'issued');
+    assert.equal(paidEntryState.status,'eligible');
+    assert.equal(Number(paidCodes.total),2);
+    assert.equal(Number(paidCodes.distinct_total),2);
+    assert.equal(Number(paidCodes.order_total),1);
+
+    const [freeParticipant]=await pool.execute('INSERT INTO participants(telegram_user_id,full_name,phone,instagram_handle) VALUES(?,?,?,?)',[freeUid,'Profile Gate Free','+989120000002','profile_free_'+suffix]);
+    participantIds.push(freeParticipant.insertId);
+    const [freeCampaign]=await pool.execute("INSERT INTO campaigns(slug,title,status,participation_type,codes_per_entry,require_date_of_birth) VALUES(?,?,'closed','free',1,1)",['profile-free-'+suffix,'Profile Gate Free']);
+    campaignIds.push(freeCampaign.insertId);
+    const [freeEntry]=await pool.execute("INSERT INTO campaign_entries(campaign_id,participant_id,profile_snapshot,required_profile_fields,status) VALUES(?,?,JSON_OBJECT('full_name','Profile Gate Free'),JSON_OBJECT('date_of_birth',true,'national_id',false),'pending_profile')",[freeCampaign.insertId,freeParticipant.insertId]);
+    entryIds.push(freeEntry.insertId);
+    const freeAttempt=await issuePendingCodesForParticipant(freeUid);
+    assert.deepEqual(freeAttempt[0].missing,['date_of_birth']);
+    await pool.execute('UPDATE participants SET date_of_birth=? WHERE id=?',['1999-12-31',freeParticipant.insertId]);
+    await issuePendingCodesForParticipant(freeUid);
+    const [[freeState]]=await pool.execute('SELECT status FROM campaign_entries WHERE id=?',[freeEntry.insertId]);
+    const [[freeCodes]]=await pool.execute('SELECT COUNT(*) AS total FROM campaign_codes WHERE campaign_entry_id=?',[freeEntry.insertId]);
+    assert.equal(freeState.status,'eligible');
+    assert.equal(Number(freeCodes.total),1);
+  }finally{
+    for(const campaignId of campaignIds){
+      await pool.execute('DELETE FROM campaign_codes WHERE campaign_id=?',[campaignId]);
+      await pool.execute('DELETE FROM campaign_code_counters WHERE campaign_id=?',[campaignId]);
+    }
+    for(const orderId of orderIds)await pool.execute('DELETE FROM payment_events WHERE order_id=?',[orderId]);
+    for(const participantId of participantIds){
+      const [[participant]]=await pool.execute('SELECT telegram_user_id FROM participants WHERE id=?',[participantId]);
+      if(participant)await pool.execute('DELETE FROM telegram_notification_outbox WHERE chat_id=?',[String(participant.telegram_user_id)]);
+    }
+    for(const orderId of orderIds)await pool.execute('DELETE FROM payment_orders WHERE id=?',[orderId]);
+    for(const campaignId of campaignIds)await pool.execute('DELETE FROM campaign_entries WHERE campaign_id=?',[campaignId]);
+    for(const campaignId of campaignIds)await pool.execute('DELETE FROM campaigns WHERE id=?',[campaignId]);
+    for(const participantId of participantIds)await pool.execute('DELETE FROM participants WHERE id=?',[participantId]);
+  }
+});
