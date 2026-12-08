@@ -71,7 +71,7 @@ export async function createOrGetOrder({telegramUserId,campaignId,requestedCodeC
     if(o&&['cancelled','expired','approved'].includes(o.status))o=null;
     await c.execute("UPDATE campaign_entries SET status='pending_payment' WHERE id=? AND status='cancelled'",[eid]);
     const [[personIssued]]=await c.execute("SELECT COUNT(*) total FROM campaign_codes WHERE campaign_entry_id=?",[eid]);
-    const [[personReserved]]=await c.execute("SELECT COALESCE(SUM(requested_code_count),0) total FROM payment_orders WHERE campaign_entry_id=? AND (status='under_review' OR (status IN ('awaiting_receipt','rejected') AND expires_at>UTC_TIMESTAMP()))",[eid]);
+    const [[personReserved]]=await c.execute("SELECT COALESCE(SUM(requested_code_count),0) total FROM payment_orders WHERE campaign_entry_id=? AND (status='under_review' OR (status IN ('awaiting_receipt','rejected') AND expires_at>UTC_TIMESTAMP()) OR (status='approved' AND code_issuance_status='pending_profile'))",[eid]);
     const remaining=maxCount-Number(personIssued.total)-Number(personReserved.total);
     if(requested>remaining)throw Error('تعداد کد درخواستی از سقف باقی‌مانده شما بیشتر است. کدهای صادرشده و سفارش‌های فعال در سقف مجاز محاسبه می‌شوند.');
     if(ca.capacity!==null){
