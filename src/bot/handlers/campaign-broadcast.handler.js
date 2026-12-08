@@ -5,7 +5,7 @@ import {CAMPAIGN_AUDIENCE_LABELS,createCampaignBroadcastDraft,previewCampaignAud
 import {getDiscountReport} from '../../modules/discounts/discount.service.js';
 import {parseJalaliDateTime,formatTehranDateTime} from '../../shared/datetime.js';
 
-const allowed=ctx=>Boolean(ctx.from?.id&&hasPermission(ctx.from.id,'campaign.write'));
+const allowed=async ctx=>Boolean(ctx.from?.id&&await hasPermission(ctx.from.id,'campaign.write'));
 const denied=ctx=>ctx.answerCbQuery('برای ارسال هدفمند کمپین مجوز مدیریت کمپین لازم است.',{show_alert:true});
 const money=value=>Number(value||0).toLocaleString('fa-IR');
 async function respond(ctx,text,keyboard){
@@ -132,7 +132,7 @@ async function showCampaignReport(ctx,campaignId){
 
 export function registerCampaignBroadcastHandlers(bot){
   bot.action('admin:message-center:targeted',async ctx=>{
-    if(!allowed(ctx))return denied(ctx);
+    if(!await allowed(ctx))return denied(ctx);
     await pool.execute('DELETE FROM campaign_broadcast_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
     await pool.execute('DELETE FROM broadcast_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
     await pool.execute('DELETE FROM discount_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
@@ -140,7 +140,7 @@ export function registerCampaignBroadcastHandlers(bot){
     return showCampaigns(ctx);
   });
   bot.action(/^admin:campaign-broadcast:campaign:(\d+)$/,async ctx=>{
-    if(!allowed(ctx))return denied(ctx);
+    if(!await allowed(ctx))return denied(ctx);
     try{
       const session=await saveSession(ctx,'audience',{campaignId:Number(ctx.match[1]),audienceScope:null,messageKind:'marketing',mode:null,scheduledAt:null});
       await ctx.answerCbQuery();
@@ -148,7 +148,7 @@ export function registerCampaignBroadcastHandlers(bot){
     }catch(error){return ctx.answerCbQuery(error.message||'انتخاب کمپین ناموفق بود.',{show_alert:true});}
   });
   bot.action(/^admin:campaign-broadcast:result:(\d+)$/,async ctx=>{
-    if(!allowed(ctx))return denied(ctx);
+    if(!await allowed(ctx))return denied(ctx);
     try{
       const session=await saveSession(ctx,'audience',{campaignId:Number(ctx.match[1]),audienceScope:null,messageKind:'draw_result',mode:null,scheduledAt:null});
       await ctx.answerCbQuery();
@@ -156,13 +156,13 @@ export function registerCampaignBroadcastHandlers(bot){
     }catch(error){return ctx.answerCbQuery(error.message||'شروع اطلاع‌رسانی نتیجه ناموفق بود.',{show_alert:true});}
   });
   bot.action(/^admin:campaign-broadcast:report:(\d+)$/,async ctx=>{
-    if(!allowed(ctx))return denied(ctx);
+    if(!await allowed(ctx))return denied(ctx);
     await ctx.answerCbQuery();
     try{return await showCampaignReport(ctx,Number(ctx.match[1]));}
     catch(error){return respond(ctx,error.message||'نمایش گزارش ناموفق بود.',Markup.inlineKeyboard([[Markup.button.callback('↩️ بازگشت','admin:message-center:targeted')]]));}
   });
   bot.action(/^cb:a:(\d+):(all_participants|winners|non_winners):(\d+)$/,async ctx=>{
-    if(!allowed(ctx))return denied(ctx);
+    if(!await allowed(ctx))return denied(ctx);
     const campaignId=Number(ctx.match[1]),scope=ctx.match[2],expected=Number(ctx.match[3]);
     const current=await getSession(ctx.from.id);
     if(!current||current.step!=='audience'||Number(current.last_update_id)!==expected||Number(current.campaign_id)!==campaignId)return ctx.answerCbQuery('این دکمه مربوط به مرحله قبلی است.',{show_alert:true});
@@ -175,7 +175,7 @@ export function registerCampaignBroadcastHandlers(bot){
     }catch(error){return ctx.answerCbQuery(error.message||'انتخاب مخاطب ناموفق بود.',{show_alert:true});}
   });
   bot.action(/^admin:campaign-broadcast:mode:(forward|copy):(\d+)$/,async ctx=>{
-    if(!allowed(ctx))return denied(ctx);
+    if(!await allowed(ctx))return denied(ctx);
     const current=await getSession(ctx.from.id);
     if(!current||current.step!=='mode'||Number(current.last_update_id)!==Number(ctx.match[2]))return ctx.answerCbQuery('این دکمه مربوط به مرحله قبلی است.',{show_alert:true});
     try{
@@ -185,14 +185,14 @@ export function registerCampaignBroadcastHandlers(bot){
     }catch(error){return ctx.answerCbQuery(error.message||'انتخاب روش ارسال ناموفق بود.',{show_alert:true});}
   });
   bot.action(/^admin:campaign-broadcast:send-now:(\d+)$/,async ctx=>{
-    if(!allowed(ctx))return denied(ctx);
+    if(!await allowed(ctx))return denied(ctx);
     const current=await getSession(ctx.from.id);
     if(!current||current.step!=='schedule'||Number(current.last_update_id)!==Number(ctx.match[1]))return ctx.answerCbQuery('این دکمه مربوط به مرحله قبلی است.',{show_alert:true});
     try{await startSourceCapture(ctx,null);await ctx.answerCbQuery();}
     catch(error){return ctx.answerCbQuery(error.message||'شروع ارسال ناموفق بود.',{show_alert:true});}
   });
   bot.action(/^admin:campaign-broadcast:schedule:(\d+)$/,async ctx=>{
-    if(!allowed(ctx))return denied(ctx);
+    if(!await allowed(ctx))return denied(ctx);
     const current=await getSession(ctx.from.id);
     if(!current||current.step!=='schedule'||Number(current.last_update_id)!==Number(ctx.match[1]))return ctx.answerCbQuery('این دکمه مربوط به مرحله قبلی است.',{show_alert:true});
     try{
@@ -202,14 +202,14 @@ export function registerCampaignBroadcastHandlers(bot){
     }catch(error){return ctx.answerCbQuery(error.message||'شروع زمان‌بندی ناموفق بود.',{show_alert:true});}
   });
   bot.action(/^admin:campaign-broadcast:cancel:(\d+)$/,async ctx=>{
-    if(!allowed(ctx))return denied(ctx);
+    if(!await allowed(ctx))return denied(ctx);
     const [deleted]=await pool.execute('DELETE FROM campaign_broadcast_admin_sessions WHERE telegram_user_id=? AND last_update_id=?',[String(ctx.from.id),Number(ctx.match[1])]);
     if(!deleted.affectedRows)return ctx.answerCbQuery('این دکمه مربوط به نشست قبلی است.',{show_alert:true});
     await ctx.answerCbQuery('فرایند لغو شد.');
     return showCampaigns(ctx);
   });
   bot.on('message',async(ctx,next)=>{
-    if(!allowed(ctx))return next();
+    if(!await allowed(ctx))return next();
     const session=await getSession(ctx.from.id);
     if(!session||!['schedule_input','source'].includes(session.step))return next();
     const updateId=Number(ctx.update?.update_id);
