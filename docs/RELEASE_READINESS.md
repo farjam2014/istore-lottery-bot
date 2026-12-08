@@ -128,6 +128,9 @@ Perform these checks first in staging. Production write tests require separate a
 - [ ] New code format, sequence boundaries, per-campaign counter isolation, and database uniqueness are correct.
 - [ ] Post-migration integrity SQL returns no missing/invalid draw encryption metadata, unsupported algorithms, code-counter drift, or duplicate sequence values.
 - [ ] Paid-order creation, receipt submission, approval/rejection, and code issuance work end-to-end.
+- [ ] Free and paid campaigns with DOB/national-ID requirements are tested end-to-end: missing-only prompts after receipt approval, approved-payment/pending-code state, Account completion, automatic exactly-once issuance, capacity reservation, and no eligibility before code issuance.
+- [ ] Per-campaign requirement toggles and the approved-paid-order queue are permission-checked; the administrator exception is audited and limited to one order/campaign without changing or exempting the participant profile.
+- [ ] Profile corrections preserve old/new values and require administrator review; national-ID values are absent from logs, notifications, callback data, and routine exports. Registration has no privacy-consent gate.
 - [ ] Admin role and permission checks are enforced server-side.
 - [ ] Campaign editing opens the input prompt for every editable field (title, description, prize title/description, terms, start/end/draw dates, capacity, price, and codes per participant); invalid inputs are rejected without changing campaign data, and valid inputs persist and appear in campaign details.
 - [ ] Campaign closure blocks new entries and pending payments prevent draw preparation.
