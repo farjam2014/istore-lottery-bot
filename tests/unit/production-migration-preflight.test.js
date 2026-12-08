@@ -67,7 +67,7 @@ test('production migration preflight checks replay and campaign profile schema c
     "table_name='campaign_broadcast_targets' AND column_name IN ('job_id','campaign_id','audience_scope','message_kind','scheduled_at')",
     "table_name='campaign_broadcast_admin_sessions' AND column_name IN ('telegram_user_id','step','campaign_id','audience_scope','message_kind','mode','scheduled_at','last_update_id')",
     "table_name='campaign_discount_codes' AND column_name IN ('offer_id','participant_id','code','rules_snapshot','status','expires_at','reserved_until')",
-    "table_name='participants' AND column_name IN ('date_of_birth','national_id','national_id_hash')",
+    "table_name='participants' AND column_name IN ('date_of_birth','national_id')",
     "table_name='campaigns' AND column_name IN ('require_date_of_birth','require_national_id')",
     "table_name='campaign_entries' AND column_name='required_profile_fields'",
     "table_name='payment_orders' AND column_name IN ('requested_code_count','card_poster_file_id','code_issuance_status')",

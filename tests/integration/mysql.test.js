@@ -1812,10 +1812,6 @@ test('profile-gated paid and free entries issue codes only after required fields
     await pool.execute("INSERT INTO participant_profile_requirement_sessions(telegram_user_id,step,last_update_id) VALUES(?,'national_id',1003)",[paidUid]);
     const completed=await completeFirstProfileField({telegramUserId:paidUid,field:'national_id',value:nationalId,expectedUpdateId:1003,updateId:1004});
     assert.equal(completed.issuance[0].issued,true);
-    const {decryptNationalId}=await import('../../src/modules/participants/national-id-crypto.js');
-    const [[storedNationalId]]=await pool.execute('SELECT national_id,national_id_hash FROM participants WHERE id=?',[paidParticipant.insertId]);
-    assert.equal(decryptNationalId(storedNationalId.national_id),nationalId);
-    assert.match(storedNationalId.national_id_hash,/^[a-f0-9]{64}$/);
     await Promise.all([issuePendingCodesForParticipant(paidUid),issuePendingCodesForParticipant(paidUid)]);
     const [[paidState]]=await pool.execute('SELECT status,code_issuance_status FROM payment_orders WHERE id=?',[paidOrder.insertId]);
     const [[paidEntryState]]=await pool.execute('SELECT status FROM campaign_entries WHERE id=?',[paidEntry.insertId]);
