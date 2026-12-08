@@ -26,7 +26,8 @@ test('campaign managers with campaign.write can use targeted messaging without g
   const campaignHandler=read('../../src/bot/handlers/campaign-broadcast.handler.js');
   const adminHandler=read('../../src/bot/handlers/admin.handler.js');
   const genericBroadcast=read('../../src/bot/handlers/broadcast-admin.handler.js');
-  assert.match(campaignHandler,/hasPermission\(ctx\.from\?\.id,'campaign\.write'\)/);
+  assert.match(campaignHandler,/await hasPermission\(ctx\.from\.id,'campaign\.write'\)/);
+  assert.doesNotMatch(campaignHandler,/if\(!allowed\(ctx\)\)/);
   assert.doesNotMatch(campaignHandler,/isConfiguredSuperAdmin/);
   assert.match(adminHandler,/allow\('campaign\.write'\).*admin:message-center:targeted/);
   assert.match(genericBroadcast,/isConfiguredSuperAdmin/);
