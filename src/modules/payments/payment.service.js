@@ -140,7 +140,7 @@ export async function reviewReceipt({adminId,receiptId,decision,reason='',telegr
       missingFields=missingRequiredProfileFields({date_of_birth:r.date_of_birth,national_id:r.national_id},r.required_profile_fields);
       const target=normalizeRequestedCodeCount(r.requested_code_count);
       if(missingFields.length){
-        await c.execute("UPDATE campaign_entries SET status='pending_profile' WHERE id=?",[r.campaign_entry_id]);
+        await c.execute("UPDATE campaign_entries SET status=IF(status='eligible','eligible','pending_profile') WHERE id=?",[r.campaign_entry_id]);
         notificationText='پرداخت سفارش #'+r.order_id+' تأیید شد. برای صدور کد قرعه‌کشی، ثبت اطلاعات زیر لازم است:\n'+missingFields.map(profileFieldLabel).join('، ')+'\nاز دکمه زیر اطلاعات را ثبت کنید؛ یا بعداً از بخش «حساب کاربری» تکمیل کنید.';
         const rows=missingFields.map(field=>[{text:'ثبت '+profileFieldLabel(field),callback_data:'profile:complete:'+field}]);
         rows.push([{text:'🏠 منوی اصلی',callback_data:'user:home'}]);
