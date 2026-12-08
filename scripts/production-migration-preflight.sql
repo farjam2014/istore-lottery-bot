@@ -370,6 +370,23 @@ PREPARE preflight_session_stmt FROM @preflight_sql;
 EXECUTE preflight_session_stmt;
 DEALLOCATE PREPARE preflight_session_stmt;
 
+-- Campaign broadcast and discount tables are introduced by migration 20261207_001.
+-- Report their presence without querying tables that may not exist on a legacy baseline.
+SELECT expected.table_name,
+       CASE WHEN actual.TABLE_NAME IS NULL THEN 'PENDING_OR_MISSING_TABLE' ELSE 'PRESENT' END AS check_status
+FROM (
+  SELECT 'campaign_broadcast_targets' AS table_name
+  UNION ALL SELECT 'campaign_broadcast_admin_sessions'
+  UNION ALL SELECT 'campaign_discount_offers'
+  UNION ALL SELECT 'campaign_discount_codes'
+  UNION ALL SELECT 'campaign_discount_offer_recipients'
+  UNION ALL SELECT 'campaign_discount_redemptions'
+  UNION ALL SELECT 'discount_admin_sessions'
+) expected
+LEFT JOIN information_schema.TABLES actual
+  ON actual.TABLE_SCHEMA=DATABASE() AND actual.TABLE_NAME=expected.table_name
+ORDER BY expected.table_name;
+
 -- Current schema capabilities required by the new application.
 SELECT table_name, column_name, column_type, is_nullable, column_default
 FROM information_schema.columns
