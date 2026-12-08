@@ -47,3 +47,14 @@ WHERE sequence_number IS NOT NULL
 GROUP BY campaign_id,sequence_number
 HAVING COUNT(*)>1
 ORDER BY campaign_id,sequence_number;
+
+
+-- Migration 20261208_001 must remove both legacy participant consent columns and their index.
+SELECT
+  CASE WHEN SUM(CASE WHEN COLUMN_NAME IN ('privacy_consent_version','privacy_consent_at') THEN 1 ELSE 0 END)=0
+       THEN 'PASS' ELSE 'FAIL' END AS legacy_consent_columns_absent,
+  (SELECT COUNT(*) FROM information_schema.STATISTICS
+   WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='participants'
+     AND INDEX_NAME='idx_participant_privacy_consent') AS legacy_consent_index_remaining
+FROM information_schema.COLUMNS
+WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='participants';
