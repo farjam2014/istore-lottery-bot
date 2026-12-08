@@ -31,4 +31,5 @@ test('campaign managers with campaign.write can use targeted messaging without g
   assert.match(adminHandler,/allow\('campaign\.write'\).*admin:message-center:targeted/);
   assert.match(genericBroadcast,/isConfiguredSuperAdmin/);
   assert.doesNotMatch(genericBroadcast,/دارای رضایت/);
+  assert.match(genericBroadcast,/marketing:'بازاریابی کمپین'/);
 });
