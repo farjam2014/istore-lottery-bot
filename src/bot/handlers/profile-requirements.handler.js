@@ -65,7 +65,7 @@ async function showPendingProfileOrder(ctx,orderId){
   if(!row)return adminRespond(ctx,'سفارش پیدا نشد.');
   const missing=missingRequiredProfileFields(row,row.required_profile_fields);
   const buttons=[];
-  if(row.status==='approved'&&row.code_issuance_status==='pending_profile')buttons.push([Markup.button.callback('⚠️ صدور کد با استثنای همین سفارش','admin:campaign:profile-exception:'+orderId)]);
+  if(row.status==='approved'&&row.code_issuance_status==='pending_profile')buttons.push([Markup.button.callback('⚠️ صدور کد با استثنای همین سفارش','admin:campaign:profile-exception-confirm:'+orderId)]);
   buttons.push([Markup.button.callback('بازگشت به صف','admin:campaign:profile-pending:'+row.campaign_id)],[Markup.button.callback('بازگشت به کمپین','admin:campaign:detail:'+row.campaign_id)]);
   return adminRespond(ctx,'سفارش #'+row.id+'\nکمپین: '+row.campaign_title+'\nمشتری: '+row.full_name+'\nمبلغ: '+Number(row.amount).toLocaleString('fa-IR')+' ریال\nتعداد کد: '+Number(row.requested_code_count)+'\nوضعیت پرداخت: تأییدشده\nوضعیت کد: در انتظار اطلاعات\nاطلاعات ناقص: '+(missing.length?missing.map(profileFieldLabel).join('، '):'اطلاعات تکمیل شده؛ صدور خودکار در حال انجام است.')+'\n\nاستثنا فقط برای همین سفارش و همین کمپین ثبت می‌شود و هیچ معافیت دائمی برای مشتری ایجاد نمی‌کند.',Markup.inlineKeyboard(buttons));
 }
@@ -201,6 +201,14 @@ export function registerProfileRequirementHandlers(bot){
     if(!await requireCampaignWrite(ctx))return;
     await ctx.answerCbQuery();
     return showPendingProfileOrder(ctx,Number(ctx.match[1]));
+  });
+  bot.action(/^admin:campaign:profile-exception-confirm:(\d+)$/,async ctx=>{
+    if(!await requireCampaignWrite(ctx))return;
+    const orderId=Number(ctx.match[1]);
+    const [[order]]=await pool.execute("SELECT o.id,o.status,o.code_issuance_status,e.campaign_id,c.title FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id JOIN campaigns c ON c.id=e.campaign_id WHERE o.id=?",[orderId]);
+    if(!order||order.status!=='approved'||order.code_issuance_status!=='pending_profile')return ctx.answerCbQuery('این سفارش دیگر در صف صدور استثنایی نیست.',{show_alert:true});
+    await ctx.answerCbQuery();
+    return adminRespond(ctx,'تأیید نهایی صدور استثنایی برای سفارش #'+orderId+'\nکمپین: '+order.title+'\n\nبا تأیید، کدهای این سفارش بدون تکمیل اطلاعات ناقص صادر می‌شوند. استثنا فقط به همین سفارش و همین کمپین محدود است و برای سفارش‌ها یا کمپین‌های آینده معافیتی ایجاد نمی‌کند.',Markup.inlineKeyboard([[Markup.button.callback('تأیید صدور فقط برای همین سفارش','admin:campaign:profile-exception:'+orderId)],[Markup.button.callback('انصراف','admin:campaign:profile-pending:order:'+orderId)]]));
   });
   bot.action(/^admin:campaign:profile-exception:(\d+)$/,async ctx=>{
     if(!await requireCampaignWrite(ctx))return;
