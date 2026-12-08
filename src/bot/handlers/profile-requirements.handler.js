@@ -50,7 +50,7 @@ async function showPendingProfileQueue(ctx,campaignId,page=0){
   const [[count]]=await pool.execute("SELECT COUNT(*) AS total FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id WHERE e.campaign_id=? AND o.status='approved' AND o.code_issuance_status='pending_profile'",[campaignId]);
   const total=Number(count.total),pages=Math.max(1,Math.ceil(total/limit)),safePage=Math.min(current,pages-1);
   const [rows]=await pool.execute(
-    "SELECT o.id order_id,o.amount,o.requested_code_count,o.approved_at,p.full_name,p.telegram_user_id,e.required_profile_fields,p.date_of_birth,p.national_id FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id JOIN participants p ON p.id=e.participant_id WHERE e.campaign_id=? AND o.status='approved' AND o.code_issuance_status='pending_profile' ORDER BY o.approved_at,o.id LIMIT ? OFFSET ?",
+    "SELECT o.id order_id,o.amount,o.requested_code_count,o.approved_at,p.full_name,p.telegram_user_id,e.required_profile_fields,(p.date_of_birth IS NOT NULL) AS date_of_birth,(p.national_id IS NOT NULL) AS national_id FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id JOIN participants p ON p.id=e.participant_id WHERE e.campaign_id=? AND o.status='approved' AND o.code_issuance_status='pending_profile' ORDER BY o.approved_at,o.id LIMIT ? OFFSET ?",
     [campaignId,limit,safePage*limit]
   );
   const buttons=rows.map(row=>{
@@ -63,7 +63,7 @@ async function showPendingProfileQueue(ctx,campaignId,page=0){
 }
 async function showPendingProfileOrder(ctx,orderId){
   const [[row]]=await pool.execute(
-    "SELECT o.id,o.status,o.code_issuance_status,o.requested_code_count,o.amount,e.id entry_id,e.campaign_id,e.required_profile_fields,c.title campaign_title,p.full_name,p.date_of_birth,p.national_id FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id JOIN campaigns c ON c.id=e.campaign_id JOIN participants p ON p.id=e.participant_id WHERE o.id=?",
+    "SELECT o.id,o.status,o.code_issuance_status,o.requested_code_count,o.amount,e.id entry_id,e.campaign_id,e.required_profile_fields,c.title campaign_title,p.full_name,(p.date_of_birth IS NOT NULL) AS date_of_birth,(p.national_id IS NOT NULL) AS national_id FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id JOIN campaigns c ON c.id=e.campaign_id JOIN participants p ON p.id=e.participant_id WHERE o.id=?",
     [orderId]
   );
   if(!row)return adminRespond(ctx,'سفارش پیدا نشد.');
@@ -86,7 +86,7 @@ export async function issueOrderByAdminException(ctx,orderId){
     if(!campaign||!orderReference)throw new Error('این سفارش دیگر در صف صدور کد نیست.');
     const [[entryReference]]=await connection.execute('SELECT participant_id FROM campaign_entries WHERE id=?',[orderReference.campaign_entry_id]);
     if(!entryReference)throw new Error('ورودی کمپین سفارش پیدا نشد.');
-    const [[participant]]=await connection.execute('SELECT id,telegram_user_id,date_of_birth,national_id,status FROM participants WHERE id=? FOR UPDATE',[entryReference.participant_id]);
+    const [[participant]]=await connection.execute('SELECT id,telegram_user_id,(date_of_birth IS NOT NULL) AS date_of_birth,(national_id IS NOT NULL) AS national_id,status FROM participants WHERE id=? FOR UPDATE',[entryReference.participant_id]);
     if(!participant)throw new Error('پروفایل مشتری پیدا نشد.');
     if(participant.status!=='active')throw new Error('حساب مشتری مسدود یا غیرفعال است؛ صدور کد استثنایی مجاز نیست.');
     const [[entry]]=await connection.execute('SELECT id,participant_id,required_profile_fields FROM campaign_entries WHERE id=? FOR UPDATE',[orderReference.campaign_entry_id]);
@@ -130,9 +130,9 @@ export function registerProfileRequirementHandlers(bot){
     const connection=await pool.getConnection();
     try{
       await connection.beginTransaction();
-      const [[participant]]=await connection.execute("SELECT id,"+field+" AS value FROM participants WHERE telegram_user_id=? AND status='active' FOR UPDATE",[userId]);
+      const [[participant]]=await connection.execute("SELECT id,("+field+" IS NOT NULL) AS has_value FROM participants WHERE telegram_user_id=? AND status='active' FOR UPDATE",[userId]);
       if(!participant)throw new Error('ابتدا ثبت‌نام را تکمیل کنید.');
-      if(participant.value)throw new Error('این اطلاعات قبلاً ثبت شده است؛ برای اصلاح آن درخواست بررسی مدیر ثبت کنید.');
+      if(participant.has_value)throw new Error('این اطلاعات قبلاً ثبت شده است؛ برای اصلاح آن درخواست بررسی مدیر ثبت کنید.');
       await connection.execute('DELETE FROM support_sessions WHERE telegram_user_id=? AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)',[userId]);
       await connection.execute('DELETE FROM profile_change_sessions WHERE telegram_user_id=? AND created_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)',[userId]);
       const [[support]]=await connection.execute('SELECT step,last_update_id FROM support_sessions WHERE telegram_user_id=? FOR UPDATE',[userId]);
