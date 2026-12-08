@@ -58,7 +58,7 @@ export async function createOrGetOrder({telegramUserId,campaignId,requestedCodeC
       await c.execute("UPDATE campaign_entries SET status='cancelled' WHERE id=? AND status='pending_payment'",[eid]);
       o=null;
     }
-    if(o?.status==='approved'){await c.commit();return {paid:true,codePending:o.code_issuance_status==='pending_profile',order:o,campaignTitle:ca.title};}
+    if(o?.status==='approved'&&['pending_profile','not_applicable'].includes(o.code_issuance_status)){await c.commit();return {paid:true,codePending:o.code_issuance_status==='pending_profile',order:o,campaignTitle:ca.title};}
     if(o?.status==='under_review')throw Error('رسید سفارش قبلی در حال بررسی است؛ تا تعیین نتیجه امکان تغییر تعداد کد وجود ندارد.');
     if(o&&['awaiting_receipt','rejected'].includes(o.status)&&Number(o.requested_code_count)===requested){
       await c.commit();
