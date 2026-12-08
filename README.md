@@ -32,11 +32,9 @@ The approved per-campaign date-of-birth and national-ID requirements, paid-order
 
 The product decision for this project is to retain core business records indefinitely by default: participant profiles, campaign definitions (including closed campaigns), campaign entries, issued raffle codes (including used, expired, or revoked codes), draw snapshots and evidence, payment orders and receipts, support history, discount offers/codes/redemptions, and administrative audit/security history. Campaign closure or code expiry changes the record's status; it does not trigger deletion. These core records must not be added to automatic TTL cleanup.
 
-Campaign-specific profile requirements can request date of birth and national ID independently. National ID is stored as AES-256-GCM ciphertext with a separate keyed HMAC lookup hash; production requires the independent `PARTICIPANT_NATIONAL_ID_ENCRYPTION_KEY` and a protected recovery copy. The key must never be reused from the draw-seed keyring.
-
 Temporary operational state remains separate and keeps its existing bounded lifecycle, including registration/admin/payment/support sessions, rate-limit buckets, processed-update cursors, and Telegram inbox payloads under their existing TTL rules. Do not broaden or alter those TTLs as part of the core-record retention decision without an explicit product request.
 
-**No in-bot privacy-consent or privacy-acceptance flow is part of the product.** Do not add a privacy notice acceptance screen, consent checkbox/button, consent gate in registration, consent-version/timestamp tracking, or equivalent participant-facing consent mechanism. Do not propose reintroducing these features in future PRs or feature plans unless the product owner explicitly asks to revisit this decision.
+**No in-bot privacy-consent or privacy-acceptance flow is part of the product.** Do not add a privacy notice acceptance screen, consent checkbox/button, consent gate in registration, new consent-version/timestamp collection, or equivalent participant-facing consent mechanism. Legacy historical metadata from earlier releases, if present, remains inert and is not read or updated by the current flow. Do not propose reintroducing these features in future PRs or feature plans unless the product owner explicitly asks to revisit this decision.
 
 This product decision does not waive applicable privacy, data-protection, security, transparency, or statutory recordkeeping obligations. Legal requirements must be handled separately and must not be converted into an in-bot consent workflow without explicit product-owner direction. See docs/PRIVACY_AND_RETENTION.md for the engineering data inventory and the outstanding legal review requirement.
 
@@ -70,7 +68,6 @@ export MYSQL_RESTORE_RUNTIME_PASSWORD="$(openssl rand -hex 32)"
 export MYSQL_TEST_ADMIN_PASSWORD="$(openssl rand -hex 32)"
 export MYSQL_TEST_READONLY_PASSWORD="$(openssl rand -hex 32)"
 export DRAW_SEED_ENCRYPTION_KEY="$(openssl rand -hex 32)"
-export PARTICIPANT_NATIONAL_ID_ENCRYPTION_KEY="$(openssl rand -hex 32)"
 
 sudo --preserve-env=MYSQL_TEST_DATABASE,MYSQL_RESTORE_DATABASE,MYSQL_PREFLIGHT_DATABASE,MYSQL_DRAW_GUARD_DATABASE,MYSQL_TEST_USER,MYSQL_MIGRATION_USER,MYSQL_BACKUP_USER,MYSQL_RESTORE_USER,MYSQL_RESTORE_RUNTIME_USER,MYSQL_TEST_ADMIN_USER,MYSQL_TEST_READONLY_USER,MYSQL_TEST_PASSWORD,MYSQL_MIGRATION_PASSWORD,MYSQL_BACKUP_PASSWORD,MYSQL_RESTORE_PASSWORD,MYSQL_RESTORE_RUNTIME_PASSWORD,MYSQL_TEST_ADMIN_PASSWORD,MYSQL_TEST_READONLY_PASSWORD ./scripts/prepare-integration-db.sh
 

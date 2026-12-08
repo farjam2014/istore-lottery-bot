@@ -77,7 +77,7 @@ The migration runner sorts SQL files lexicographically by filename. The current 
 34. `20261204_001_custom_button_placement.sql` — adds the `after_lottery` and `bottom` placement groups and an index for active custom-button ordering.
 35. `20261204_002_custom_button_placement_session_step.sql` — adds `create_placement` to the replay-aware custom-button admin session state enum.
 36. `20261207_001_campaign_marketing_discounts.sql` — adds campaign messaging/result-message targets, one-group/one-method discount offers and one-time codes, redemption confirmations, and replay-aware admin sessions.
-37. `20261208_001_remove_privacy_consent.sql` — removes obsolete participant consent metadata.
+37. `20261208_001_remove_privacy_consent.sql` — records removal of the participant-facing consent flow while preserving legacy consent metadata and historical values.
 38. `20261208_002_campaign_profile_requirements.sql` — adds participant DOB/national-ID fields, per-campaign requirement flags and entry snapshots, paid order code-issuance state, order-level admin exceptions, and profile-completion sessions.
 
 Important migration properties:
@@ -95,8 +95,6 @@ Important migration properties:
 - Migration 006 fails closed if any legacy `draw_candidates` or `draw_winners` rows exist. It does not infer historical candidate snapshots or participant ownership. Existing draw evidence must be reviewed and reconciled explicitly before this migration can be applied.
 - Assigning `legacy-env` does not create missing ciphertext. A legacy prepared draw without ciphertext/nonce/tag cannot be recovered from its seed hash.
 - Never automatically cancel, re-prepare, or replace a prepared draw to work around a missing key or unsupported algorithm.
-
-Before live use of national-ID requirements, provision `PARTICIPANT_NATIONAL_ID_ENCRYPTION_KEY` as a random 32-byte hex secret, verify it is distinct from every draw-seed key, and include it in a separately protected recovery backup. Verify key recovery before collecting national IDs; key loss makes ciphertext unrecoverable and rotation requires a controlled re-encryption/HMAC rebuild.
 
 Run production migrations only after explicit approval, a verified backup, and a read-only inventory. The migration guard requires both `ALLOW_DATABASE_MIGRATIONS=1` and `ALLOW_PRODUCTION_MIGRATIONS=1`, with `MIGRATION_TARGET_DATABASE` exactly matching `MYSQL_DATABASE`. Run the migration process as root (or a dedicated deployment identity with read access to the protected migration file); never grant the migration credentials to `ustorebot`.
 

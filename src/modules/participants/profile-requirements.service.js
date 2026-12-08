@@ -2,7 +2,6 @@ import {pool} from '../../database/pool.js';
 import {issueCampaignCodes,normalizeRequestedCodeCount} from '../codes/code-issuance.service.js';
 import {enqueueTelegramNotification} from '../notifications/outbox.service.js';
 import {parseJalaliDateTime} from '../../shared/datetime.js';
-import {encryptNationalId,hashNationalId} from './national-id-crypto.js';
 
 const FIELD_COLUMNS=Object.freeze({date_of_birth:'date_of_birth',national_id:'national_id'});
 const FIELD_LABELS=Object.freeze({date_of_birth:'تاریخ تولد',national_id:'کد ملی'});
@@ -126,13 +125,7 @@ export async function completeFirstProfileField({telegramUserId,field,value,expe
     const [[session]]=await connection.execute('SELECT step,last_update_id,updated_at FROM participant_profile_requirement_sessions WHERE telegram_user_id=? FOR UPDATE',[userId]);
     if(!session||session.step!==field||Number(session.last_update_id)!==expected||incoming<=Number(session.last_update_id)||!session.updated_at||Date.now()-new Date(session.updated_at).getTime()>24*60*60*1000)throw new Error('نشست ثبت اطلاعات تغییر کرده یا منقضی شده است؛ دوباره از حساب کاربری شروع کنید.');
     if(participant['has_'+field])throw new Error('این اطلاعات قبلاً ثبت شده است؛ برای اصلاح آن باید درخواست بررسی مدیر ثبت کنید.');
-    if(field==='national_id'){
-      const [updated]=await connection.execute('UPDATE participants SET national_id=?,national_id_hash=? WHERE id=? AND national_id IS NULL',[encryptNationalId(normalized),hashNationalId(normalized),participant.id]);
-      if(!updated.affectedRows)throw new Error('این اطلاعات قبلاً ثبت شده است؛ برای اصلاح آن باید درخواست بررسی مدیر ثبت کنید.');
-    }else{
-      const [updated]=await connection.execute('UPDATE participants SET date_of_birth=? WHERE id=? AND date_of_birth IS NULL',[normalized,participant.id]);
-      if(!updated.affectedRows)throw new Error('این اطلاعات قبلاً ثبت شده است؛ برای اصلاح آن باید درخواست بررسی مدیر ثبت کنید.');
-    }
+    await connection.execute('UPDATE participants SET '+FIELD_COLUMNS[field]+'=? WHERE id=? AND '+FIELD_COLUMNS[field]+' IS NULL',[normalized,participant.id]);
     const [removed]=await connection.execute('DELETE FROM participant_profile_requirement_sessions WHERE telegram_user_id=? AND step=? AND last_update_id=?',[userId,field,expected]);
     if(!removed.affectedRows)throw new Error('نشست ثبت اطلاعات هم‌زمان تغییر کرد؛ دوباره تلاش کنید.');
     await connection.commit();

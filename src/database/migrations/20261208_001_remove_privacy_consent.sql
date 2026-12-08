@@ -1,1 +1,3 @@
-ALTER TABLE participants DROP INDEX idx_participant_privacy_consent, DROP COLUMN privacy_consent_version, DROP COLUMN privacy_consent_at;
+-- Keep the existing legacy consent metadata untouched. The product has no participant-facing consent flow,
+-- but removing that flow does not authorize deleting historical records from participants.
+SELECT 1;

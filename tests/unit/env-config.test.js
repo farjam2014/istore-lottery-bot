@@ -9,8 +9,6 @@ const validEnvironment = {
   MYSQL_DATABASE: 'istore_lottery',
   MYSQL_USER: 'ustorebot',
   MYSQL_PASSWORD: 'test-password',
-  DRAW_SEED_ENCRYPTION_KEY: 'b'.repeat(64),
-  PARTICIPANT_NATIONAL_ID_ENCRYPTION_KEY: 'a'.repeat(64),
   PRIVACY_NOTICE_URL: 'https://ustore.ir/privacy-notice',
   PRIVACY_NOTICE_VERSION: 'v1'
 };
@@ -67,13 +65,6 @@ test('environment schema rejects invalid database identifiers and missing token'
   assert.equal(result.success, false);
   assert.ok(result.error.flatten().fieldErrors.BOT_TOKEN);
   assert.ok(result.error.flatten().fieldErrors.MYSQL_DATABASE);
-});
-
-test('production requires a dedicated participant key distinct from draw-seed keys',()=>{
-  assert.equal(parseEnvironment({...validEnvironment,PARTICIPANT_NATIONAL_ID_ENCRYPTION_KEY:undefined}).success,false);
-  assert.equal(parseEnvironment({...validEnvironment,PARTICIPANT_NATIONAL_ID_ENCRYPTION_KEY:'short'}).success,false);
-  assert.equal(parseEnvironment({...validEnvironment,DRAW_SEED_ENCRYPTION_KEY:validEnvironment.PARTICIPANT_NATIONAL_ID_ENCRYPTION_KEY}).success,false);
-  assert.equal(parseEnvironment({...validEnvironment,DRAW_SEED_ENCRYPTION_KEYS:JSON.stringify({active:validEnvironment.PARTICIPANT_NATIONAL_ID_ENCRYPTION_KEY})}).success,false);
 });
 
 test('production requires at least one valid admin ID and a non-empty MySQL password',()=>{

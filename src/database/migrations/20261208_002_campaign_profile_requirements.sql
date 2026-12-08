@@ -1,8 +1,7 @@
 ALTER TABLE participants
   ADD COLUMN date_of_birth DATE NULL AFTER instagram_handle,
-  ADD COLUMN national_id VARBINARY(64) NULL AFTER date_of_birth,
-  ADD COLUMN national_id_hash CHAR(64) NULL AFTER national_id,
-  ADD UNIQUE KEY uq_participant_national_id_hash(national_id_hash);
+  ADD COLUMN national_id CHAR(10) NULL AFTER date_of_birth,
+  ADD UNIQUE KEY uq_participant_national_id(national_id);
 
 ALTER TABLE campaigns
   ADD COLUMN require_date_of_birth TINYINT(1) NOT NULL DEFAULT 0 AFTER codes_per_entry,

@@ -48,6 +48,7 @@ test('profile requirements are additive and do not alter initial registration or
   const entryService=readFileSync(new URL('../../src/modules/entries/entry.service.js',import.meta.url),'utf8');
   const campaignRepository=readFileSync(new URL('../../src/modules/campaigns/campaign.repository.js',import.meta.url),'utf8');
   const migration=readFileSync(new URL('../../src/database/migrations/20261208_002_campaign_profile_requirements.sql',import.meta.url),'utf8');
+  const legacyConsentMigration=readFileSync(new URL('../../src/database/migrations/20261208_001_remove_privacy_consent.sql',import.meta.url),'utf8');
   assert.match(registration,/awaiting_instagram/);
   assert.doesNotMatch(registration,/date_of_birth|national_id/);
   assert.match(participantRepository,/INSERT INTO participants\(telegram_user_id,telegram_username,full_name,phone,instagram_handle\)/);
@@ -75,6 +76,8 @@ test('profile requirements are additive and do not alter initial registration or
   assert.match(migration,/ADD COLUMN national_id CHAR\(10\) NULL/);
   assert.match(migration,/UNIQUE KEY uq_participant_national_id/);
   assert.match(migration,/ADD COLUMN previous_profile JSON NULL/);
+  assert.match(legacyConsentMigration,/SELECT 1/);
+  assert.doesNotMatch(legacyConsentMigration,/DROP COLUMN|DROP INDEX|ALTER TABLE/i,'Removing the in-bot consent flow must not delete historical participant metadata.');
   assert.doesNotMatch(profileHandler,/national_id[^\n]{0,80}JSON\.stringify/);
 });
 
