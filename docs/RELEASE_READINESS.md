@@ -25,7 +25,7 @@ For the existing release-directory deployment, follow [`PRODUCTION_STAGED_DEPLOY
 - [ ] No historical prepared draw needs recovery; the database reset removes old draw records before the versioned migration runner executes.
 - [ ] Record the current database name and migration history for audit context only. The old database contents will be discarded; do not attempt to reconcile legacy draw or payment data.
 - [ ] Run `bash scripts/production-host-preflight.sh` as root from the staged release; retain its sanitized host/grant/runner/backup output privately and close every reported blocker.
-- The baseline SQL preflight reports all six replay-cleanup tables and both retained-but-cursorless search-session tables; after the approved empty-database reset, confirm the schema is clean and execute only the versioned migration runner.
+- The baseline SQL preflight reports all seven replay-cleanup tables and both retained-but-cursorless search-session tables; after the approved empty-database reset, confirm the schema is clean and execute only the versioned migration runner.
 - [ ] The business owner has approved permanent loss of all existing application rows; per-table legacy data-impact counts are not a release gate. Confirm the exact target database identity before resetting it.
 - [ ] After stopping the service, verify the exact target database was recreated empty and that no unrelated database was touched. Then run the versioned migration runner against that empty target.
 
