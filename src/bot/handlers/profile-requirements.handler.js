@@ -133,6 +133,8 @@ export function registerProfileRequirementHandlers(bot){
       const [[participant]]=await connection.execute("SELECT id,"+field+" AS value FROM participants WHERE telegram_user_id=? AND status='active' FOR UPDATE",[userId]);
       if(!participant)throw new Error('ابتدا ثبت‌نام را تکمیل کنید.');
       if(participant.value)throw new Error('این اطلاعات قبلاً ثبت شده است؛ برای اصلاح آن درخواست بررسی مدیر ثبت کنید.');
+      await connection.execute('DELETE FROM support_sessions WHERE telegram_user_id=? AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)',[userId]);
+      await connection.execute('DELETE FROM profile_change_sessions WHERE telegram_user_id=? AND created_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)',[userId]);
       const [[support]]=await connection.execute('SELECT step,last_update_id FROM support_sessions WHERE telegram_user_id=? FOR UPDATE',[userId]);
       if(support?.step==='admin_reply')throw new Error('ابتدا پاسخ جاری پشتیبانی را تکمیل کنید.');
       const [[profileSession]]=await connection.execute('SELECT step FROM profile_change_sessions WHERE telegram_user_id=? FOR UPDATE',[userId]);
