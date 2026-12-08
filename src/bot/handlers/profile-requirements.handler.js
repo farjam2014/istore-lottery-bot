@@ -91,7 +91,7 @@ export async function issueOrderByAdminException(ctx,orderId){
     if(participant.status!=='active')throw new Error('حساب مشتری مسدود یا غیرفعال است؛ صدور کد استثنایی مجاز نیست.');
     const [[entry]]=await connection.execute('SELECT id,participant_id,required_profile_fields,status FROM campaign_entries WHERE id=? FOR UPDATE',[orderReference.campaign_entry_id]);
     if(!entry)throw new Error('ورودی کمپین سفارش پیدا نشد.');
-    if(entry.status!=='pending_profile')throw new Error('ورودی این سفارش دیگر در وضعیت انتظار تکمیل اطلاعات نیست.');
+    if(!['pending_profile','eligible'].includes(entry.status))throw new Error('ورودی این سفارش دیگر در وضعیت انتظار تکمیل اطلاعات نیست.');
     const [[order]]=await connection.execute("SELECT id,status,code_issuance_status,campaign_entry_id,requested_code_count FROM payment_orders WHERE id=? FOR UPDATE",[orderId]);
     if(!order||order.status!=='approved'||order.code_issuance_status!=='pending_profile')throw new Error('این سفارش دیگر در صف صدور کد نیست.');
     const [[draw]]=await connection.execute("SELECT COUNT(*) AS total FROM campaign_draws WHERE campaign_id=? AND status IN ('prepared','completed')",[campaignId]);
