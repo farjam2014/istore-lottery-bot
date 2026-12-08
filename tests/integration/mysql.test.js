@@ -1843,3 +1843,65 @@ test('profile-gated paid and free entries issue codes only after required fields
     for(const participantId of participantIds)await pool.execute('DELETE FROM participants WHERE id=?',[participantId]);
   }
 });
+
+
+test('administrator code exception is limited to one approved order and does not change participant profile',{skip:!enabled},async()=>{
+  const {pool}=await import('../../src/database/pool.js');
+  const {migrate}=await import('../../src/database/migrate.js');
+  const {issuePendingCodesForParticipant}=await import('../../src/modules/participants/profile-requirements.service.js');
+  const {issueOrderByAdminException}=await import('../../src/bot/handlers/profile-requirements.handler.js');
+  await migrate();
+  const suffix=String(Date.now())+String(Math.floor(Math.random()*100000));
+  const telegramId=String(840000000000000000n+(BigInt(Date.now())%100000000000n));
+  const adminId='890000000000000001';
+  const campaignIds=[],entryIds=[],orderIds=[];
+  try{
+    const [participant]=await pool.execute('INSERT INTO participants(telegram_user_id,full_name,phone,instagram_handle) VALUES(?,?,?,?)',[telegramId,'Exception Scope Tester','+989120000003','exception_'+suffix]);
+    const [campaign]=await pool.execute("INSERT INTO campaigns(slug,title,status,participation_type,entry_price,codes_per_entry,require_date_of_birth) VALUES(?,?,'closed','paid',100000,2,1)",['exception-one-'+suffix,'Exception scope one']);
+    campaignIds.push(campaign.insertId);
+    const [entry]=await pool.execute("INSERT INTO campaign_entries(campaign_id,participant_id,profile_snapshot,required_profile_fields,status) VALUES(?,?,JSON_OBJECT('full_name','Exception Scope Tester'),JSON_OBJECT('date_of_birth',true,'national_id',false),'pending_profile')",[campaign.insertId,participant.insertId]);
+    entryIds.push(entry.insertId);
+    const [order]=await pool.execute("INSERT INTO payment_orders(campaign_entry_id,payment_reference,amount,requested_code_count,currency,status,code_issuance_status,expires_at) VALUES(?,?,200000,2,'IRR','approved','pending_profile',DATE_ADD(UTC_TIMESTAMP(),INTERVAL 1 DAY))",[entry.insertId,'EX1-'+suffix.slice(-20)]);
+    orderIds.push(order.insertId);
+
+    const result=await issueOrderByAdminException({from:{id:adminId}},order.insertId);
+    assert.equal(result.usedException,true);
+    assert.equal(result.codes.length,2);
+    const [[approvedOrder]]=await pool.execute('SELECT status,code_issuance_status FROM payment_orders WHERE id=?',[order.insertId]);
+    const [[approvedEntry]]=await pool.execute('SELECT status FROM campaign_entries WHERE id=?',[entry.insertId]);
+    const [[profile]]=await pool.execute('SELECT date_of_birth FROM participants WHERE id=?',[participant.insertId]);
+    const [[exception]]=await pool.execute('SELECT campaign_id,admin_telegram_id,reason FROM payment_order_code_exceptions WHERE order_id=?',[order.insertId]);
+    assert.equal(approvedOrder.status,'approved');
+    assert.equal(approvedOrder.code_issuance_status,'exception_issued');
+    assert.equal(approvedEntry.status,'eligible');
+    assert.equal(profile.date_of_birth,null,'An order exception must not write or waive participant profile data.');
+    assert.equal(Number(exception.campaign_id),Number(campaign.insertId));
+    assert.equal(String(exception.admin_telegram_id),adminId);
+    assert.equal(exception.reason,null);
+    await assert.rejects(issueOrderByAdminException({from:{id:adminId}},order.insertId),/دیگر در صف صدور کد نیست/);
+
+    const [futureCampaign]=await pool.execute("INSERT INTO campaigns(slug,title,status,participation_type,entry_price,codes_per_entry,require_date_of_birth) VALUES(?,?,'closed','paid',100000,1,1)",['exception-two-'+suffix,'Exception scope two']);
+    campaignIds.push(futureCampaign.insertId);
+    const [futureEntry]=await pool.execute("INSERT INTO campaign_entries(campaign_id,participant_id,profile_snapshot,required_profile_fields,status) VALUES(?,?,JSON_OBJECT('full_name','Exception Scope Tester'),JSON_OBJECT('date_of_birth',true,'national_id',false),'pending_profile')",[futureCampaign.insertId,participant.insertId]);
+    entryIds.push(futureEntry.insertId);
+    const [futureOrder]=await pool.execute("INSERT INTO payment_orders(campaign_entry_id,payment_reference,amount,requested_code_count,currency,status,code_issuance_status,expires_at) VALUES(?,?,100000,1,'IRR','approved','pending_profile',DATE_ADD(UTC_TIMESTAMP(),INTERVAL 1 DAY))",[futureEntry.insertId,'EX2-'+suffix.slice(-20)]);
+    orderIds.push(futureOrder.insertId);
+    const futureAttempt=await issuePendingCodesForParticipant(telegramId);
+    assert.deepEqual(futureAttempt[0].missing,['date_of_birth'],'The first order exception must not exempt a future campaign.');
+    const [[futureCodes]]=await pool.execute('SELECT COUNT(*) AS total FROM campaign_codes WHERE payment_order_id=?',[futureOrder.insertId]);
+    assert.equal(Number(futureCodes.total),0);
+  }finally{
+    await pool.execute('DELETE FROM telegram_notification_outbox WHERE chat_id=?',[telegramId]);
+    for(const campaignId of campaignIds)await pool.execute('DELETE FROM campaign_codes WHERE campaign_id=?',[campaignId]);
+    for(const orderId of orderIds){
+      await pool.execute('DELETE FROM payment_order_code_exceptions WHERE order_id=?',[orderId]);
+      await pool.execute('DELETE FROM payment_events WHERE order_id=?',[orderId]);
+      await pool.execute('DELETE FROM payment_receipts WHERE order_id=?',[orderId]);
+      await pool.execute('DELETE FROM campaign_codes WHERE payment_order_id=?',[orderId]);
+      await pool.execute('DELETE FROM payment_orders WHERE id=?',[orderId]);
+    }
+    for(const campaignId of campaignIds)await pool.execute('DELETE FROM campaign_entries WHERE campaign_id=?',[campaignId]);
+    for(const campaignId of campaignIds)await pool.execute('DELETE FROM campaigns WHERE id=?',[campaignId]);
+    await pool.execute('DELETE FROM participants WHERE telegram_user_id=?',[telegramId]);
+  }
+});
