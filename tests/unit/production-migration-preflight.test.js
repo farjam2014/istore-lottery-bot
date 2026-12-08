@@ -119,7 +119,7 @@ test('production preflight reports exact row counts for every replay-cleanup ses
 });
 
 test('consent removal preflight inventories participant rows and post-migration check requires columns and index absent',()=>{
-  assert.match(preflight,/COUNT\\(\\*\\) AS participant_rows_before_consent_schema_removal/);
+  assert.ok(preflight.includes('COUNT(*) AS participant_rows_before_consent_schema_removal'));
   assert.doesNotMatch(preflight,/privacy_consent_version|privacy_consent_at/);
   assert.match(postMigrationIntegrity,/privacy_consent_version/);
   assert.match(postMigrationIntegrity,/privacy_consent_at/);
