@@ -59,7 +59,9 @@ async function issueOnePendingEntry({entryId,orderId,telegramUserId,database}){
     const [[participant]]=await connection.execute('SELECT id,(date_of_birth IS NOT NULL) AS date_of_birth,(national_id IS NOT NULL) AS national_id,status FROM participants WHERE telegram_user_id=? FOR UPDATE',[String(telegramUserId)]);
     if(!participant||participant.status!=='active'){await connection.commit();return {issued:false};}
     const [[entry]]=await connection.execute('SELECT id,participant_id,campaign_id,status,required_profile_fields FROM campaign_entries WHERE id=? FOR UPDATE',[entryId]);
-    if(!entry||Number(entry.participant_id)!==Number(participant.id)||entry.status!=='pending_profile'){await connection.commit();return {issued:false};}
+    if(!entry||Number(entry.participant_id)!==Number(participant.id)){await connection.commit();return {issued:false};}
+    if(orderId&&!['pending_profile','eligible'].includes(entry.status)){await connection.commit();return {issued:false};}
+    if(!orderId&&entry.status!=='pending_profile'){await connection.commit();return {issued:false};}
     const missing=missingRequiredProfileFields(participant,entry.required_profile_fields);
     if(missing.length){await connection.commit();return {issued:false,missing};}
     if(orderId){
