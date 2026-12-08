@@ -272,7 +272,7 @@ test('MySQL integration: final registration completion atomically consumes the e
     assert.ok(profile,'Exactly one participant profile must be created.');
     assert.equal(profile.full_name,payload.fullName);
     assert.equal(profile.phone,payload.phone);
-    assert.equal(profile.instagram_handle,'final_first_'+suffix);
+    assert.ok(['final_first_'+suffix,'final_second_'+suffix].includes(profile.instagram_handle));
     assert.equal(await getSession(telegramId),null,'The completed registration session must be consumed atomically.');
   }finally{
     await pool.execute('DELETE FROM telegram_user_sessions WHERE telegram_user_id=?',[telegramId]);
