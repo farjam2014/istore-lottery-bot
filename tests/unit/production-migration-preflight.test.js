@@ -180,14 +180,13 @@ test('production host preflight is read-only and included in the release runbook
   assert.ok(runbook.includes('A non-zero exit is a release blocker'));
 });
 
-test('release runbook applies the approved full-reset decision without treating legacy row counts as blockers',()=>{
+test('release runbook preserves the existing database unless a fresh destructive approval is granted',()=>{
   const runbook=readFileSync(new URL('../../docs/PRODUCTION_STAGED_DEPLOYMENT.md',import.meta.url),'utf8');
-  assert.match(runbook,/diagnostic snapshot of the legacy database only/);
-  assert.ok(runbook.includes('are **not release blockers**'));
-  assert.match(runbook,/recreate only that application database as an empty schema/);
-  assert.match(runbook,/Re-run the read-only host and target-identity checks after the service is stopped/);
-  assert.match(runbook,/No active release path is assumed/);
-  assert.doesNotMatch(runbook,/ed490912df9eacbd15e344f4ae00a785cda09646/);
+  assert.match(runbook,/No destructive database reset is currently authorized/);
+  assert.match(runbook,/Preserve existing participant, campaign, payment, receipt, code, draw-evidence, and historical draw-key data/);
+  assert.match(runbook,/any destructive reset requires fresh, explicit approval naming the exact database/);
+  assert.match(runbook,/Treat unexpected counts and schema mismatches as release blockers until reconciled/);
+  assert.doesNotMatch(runbook,/recreate only that application database as an empty schema/);
 });
 
 test('release runbook verifies append-only admin audit triggers after migration',()=>{
@@ -211,7 +210,7 @@ test('append-only audit trigger recovery rejects additional trigger statements',
 });
 
 
-const postMigrationIntegrity=readFileSync(new URL('../../scripts/post-migration-integrity-check.sql',import.meta.url),'utf8');
+
 
 test('post-migration integrity checks cover prepared draw encryption and keyring references',()=>{
   for(const fragment of [
