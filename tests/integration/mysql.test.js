@@ -1763,6 +1763,7 @@ test('profile-gated paid and free entries issue codes only after required fields
   const {pool}=await import('../../src/database/pool.js');
   const {migrate}=await import('../../src/database/migrate.js');
   const {issuePendingCodesForParticipant,completeFirstProfileField}=await import('../../src/modules/participants/profile-requirements.service.js');
+  const {joinFreeCampaign}=await import('../../src/modules/entries/entry.service.js');
   const {reviewReceipt}=await import('../../src/modules/payments/payment.service.js');
   await migrate();
   const suffix=String(Date.now())+String(Math.floor(Math.random()*100000));
@@ -1824,17 +1825,20 @@ test('profile-gated paid and free entries issue codes only after required fields
 
     const [freeParticipant]=await pool.execute('INSERT INTO participants(telegram_user_id,full_name,phone,instagram_handle) VALUES(?,?,?,?)',[freeUid,'Profile Gate Free','+989120000002','profile_free_'+suffix]);
     participantIds.push(freeParticipant.insertId);
-    const [freeCampaign]=await pool.execute("INSERT INTO campaigns(slug,title,status,participation_type,codes_per_entry,require_date_of_birth) VALUES(?,?,'closed','free',1,1)",['profile-free-'+suffix,'Profile Gate Free']);
+    const [freeCampaign]=await pool.execute("INSERT INTO campaigns(slug,title,status,participation_type,codes_per_entry,require_date_of_birth) VALUES(?,?,'open','free',1,1)",['profile-free-'+suffix,'Profile Gate Free']);
     campaignIds.push(freeCampaign.insertId);
-    const [freeEntry]=await pool.execute("INSERT INTO campaign_entries(campaign_id,participant_id,profile_snapshot,required_profile_fields,status) VALUES(?,?,JSON_OBJECT('full_name','Profile Gate Free'),JSON_OBJECT('date_of_birth',true,'national_id',false),'pending_profile')",[freeCampaign.insertId,freeParticipant.insertId]);
-    entryIds.push(freeEntry.insertId);
+    const freeJoin=await joinFreeCampaign({telegramUserId:freeUid,campaignId:freeCampaign.insertId,telegram:{getChatMember:async()=>({status:'member'})}});
+    assert.equal(freeJoin.pendingProfile,true);
+    assert.deepEqual(freeJoin.missingFields,['date_of_birth']);
+    const freeEntryId=freeJoin.entryId;
+    entryIds.push(freeEntryId);
     const freeAttempt=await issuePendingCodesForParticipant(freeUid);
     assert.deepEqual(freeAttempt[0].missing,['date_of_birth']);
     await pool.execute("INSERT INTO participant_profile_requirement_sessions(telegram_user_id,step,last_update_id) VALUES(?,'date_of_birth',2001)",[freeUid]);
     const freeCompleted=await completeFirstProfileField({telegramUserId:freeUid,field:'date_of_birth',value:'1999-12-31',expectedUpdateId:2001,updateId:2002});
     assert.equal(freeCompleted.issuance[0].issued,true);
-    const [[freeState]]=await pool.execute('SELECT status FROM campaign_entries WHERE id=?',[freeEntry.insertId]);
-    const [[freeCodes]]=await pool.execute('SELECT COUNT(*) AS total FROM campaign_codes WHERE campaign_entry_id=?',[freeEntry.insertId]);
+    const [[freeState]]=await pool.execute('SELECT status FROM campaign_entries WHERE id=?',[freeEntryId]);
+    const [[freeCodes]]=await pool.execute('SELECT COUNT(*) AS total FROM campaign_codes WHERE campaign_entry_id=?',[freeEntryId]);
     assert.equal(freeState.status,'eligible');
     assert.equal(Number(freeCodes.total),1);
   }finally{
