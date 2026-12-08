@@ -117,10 +117,10 @@ export async function completeFirstProfileField({telegramUserId,field,value,expe
   const connection=await database.getConnection();
   try{
     await connection.beginTransaction();
-    const [[session]]=await connection.execute('SELECT step,last_update_id,updated_at FROM participant_profile_requirement_sessions WHERE telegram_user_id=? FOR UPDATE',[userId]);
-    if(!session||session.step!==field||Number(session.last_update_id)!==expected||incoming<=Number(session.last_update_id)||!session.updated_at||Date.now()-new Date(session.updated_at).getTime()>24*60*60*1000)throw new Error('نشست ثبت اطلاعات تغییر کرده یا منقضی شده است؛ دوباره از حساب کاربری شروع کنید.');
     const [[participant]]=await connection.execute('SELECT id,date_of_birth,national_id FROM participants WHERE telegram_user_id=? FOR UPDATE',[userId]);
     if(!participant)throw new Error('پروفایل کاربری پیدا نشد.');
+    const [[session]]=await connection.execute('SELECT step,last_update_id,updated_at FROM participant_profile_requirement_sessions WHERE telegram_user_id=? FOR UPDATE',[userId]);
+    if(!session||session.step!==field||Number(session.last_update_id)!==expected||incoming<=Number(session.last_update_id)||!session.updated_at||Date.now()-new Date(session.updated_at).getTime()>24*60*60*1000)throw new Error('نشست ثبت اطلاعات تغییر کرده یا منقضی شده است؛ دوباره از حساب کاربری شروع کنید.');
     if(participant[FIELD_COLUMNS[field]])throw new Error('این اطلاعات قبلاً ثبت شده است؛ برای اصلاح آن باید درخواست بررسی مدیر ثبت کنید.');
     await connection.execute('UPDATE participants SET '+FIELD_COLUMNS[field]+'=? WHERE id=? AND '+FIELD_COLUMNS[field]+' IS NULL',[normalized,participant.id]);
     const [removed]=await connection.execute('DELETE FROM participant_profile_requirement_sessions WHERE telegram_user_id=? AND step=? AND last_update_id=?',[userId,field,expected]);
