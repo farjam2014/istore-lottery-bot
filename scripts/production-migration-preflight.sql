@@ -316,6 +316,20 @@ PREPARE preflight_session_stmt FROM @preflight_sql;
 EXECUTE preflight_session_stmt;
 DEALLOCATE PREPARE preflight_session_stmt;
 
+-- Order-scoped code-issuance exception audit records.
+SET @preflight_exception_table_exists := (
+  SELECT COUNT(*)=1 FROM information_schema.TABLES
+  WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='payment_order_code_exceptions'
+);
+SET @preflight_sql := IF(
+  @preflight_exception_table_exists,
+  'SELECT ''payment_order_code_exceptions'' AS table_name, COUNT(*) AS exact_rows, ''PRESENT'' AS check_status FROM payment_order_code_exceptions',
+  'SELECT ''payment_order_code_exceptions'' AS table_name, NULL AS exact_rows, ''PENDING_OR_MISSING_TABLE'' AS check_status'
+);
+PREPARE preflight_exception_stmt FROM @preflight_sql;
+EXECUTE preflight_exception_stmt;
+DEALLOCATE PREPARE preflight_exception_stmt;
+
 -- admin_search_sessions are retained by 20261125_002 but existing rows receive a NULL cursor;
 -- candidate replay guards reject these legacy in-progress searches, so users must start a new search.
 SET @preflight_session_table_exists := (
