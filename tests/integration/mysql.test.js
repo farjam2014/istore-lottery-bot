@@ -1767,7 +1767,7 @@ test('profile-gated paid and free entries issue codes only after required fields
   const {reviewReceipt}=await import('../../src/modules/payments/payment.service.js');
   await migrate();
   const suffix=String(Date.now())+String(Math.floor(Math.random()*100000));
-  const paidUid=String(830000000000000000n+(BigInt(Date.now())%100000000000n));
+  const paidUid=String(830000000000000n+(BigInt(Date.now())%100000000n));
   const freeUid=String(BigInt(paidUid)+1n);
   const nationalDigits=String(paidUid).slice(-9).padStart(9,'0').split('').map(Number);
   const checksum=nationalDigits.reduce((sum,digit,index)=>sum+digit*(10-index),0)%11;
@@ -1873,7 +1873,7 @@ test('administrator code exception is limited to one approved order and does not
   await migrate();
   const suffix=String(Date.now())+String(Math.floor(Math.random()*100000));
   const telegramId=String(840000000000000000n+(BigInt(Date.now())%100000000000n));
-  const adminId='890000000000000001';
+  const adminId='890000000000001';
   const campaignIds=[],entryIds=[],orderIds=[];
   try{
     const [participant]=await pool.execute('INSERT INTO participants(telegram_user_id,full_name,phone,instagram_handle) VALUES(?,?,?,?)',[telegramId,'Exception Scope Tester','+989120000003','exception_'+suffix]);
