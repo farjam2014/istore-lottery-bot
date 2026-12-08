@@ -120,15 +120,23 @@ export function registerProfileRequirementHandlers(bot){
   bot.action(/^profile:complete:(date_of_birth|national_id)$/,async ctx=>{
     const field=ctx.match[1],userId=String(ctx.from.id),updateId=Number(ctx.update?.update_id);
     if(!Number.isSafeInteger(updateId))return ctx.answerCbQuery('درخواست معتبر نیست.',{show_alert:true});
-    const [[participant]]=await pool.execute('SELECT '+field+' AS value FROM participants WHERE telegram_user_id=? AND status=\'active\'',[userId]);
-    if(!participant)return ctx.answerCbQuery('ابتدا ثبت‌نام را تکمیل کنید.',{show_alert:true});
-    if(participant.value)return ctx.answerCbQuery('این اطلاعات قبلاً ثبت شده است؛ برای اصلاح آن درخواست بررسی مدیر ثبت کنید.',{show_alert:true});
-    const [[support]]=await pool.execute("SELECT step FROM support_sessions WHERE telegram_user_id=? AND step='admin_reply'",[userId]);
-    if(support)return ctx.answerCbQuery('ابتدا پاسخ جاری پشتیبانی را تکمیل کنید.',{show_alert:true});
-    await pool.execute(
-      'INSERT INTO participant_profile_requirement_sessions(telegram_user_id,step,last_update_id) VALUES(?,?,?) ON DUPLICATE KEY UPDATE updated_at=IF(VALUES(last_update_id)>last_update_id,UTC_TIMESTAMP(),updated_at),step=IF(VALUES(last_update_id)>last_update_id,VALUES(step),step),last_update_id=GREATEST(last_update_id,VALUES(last_update_id))',
-      [userId,field,updateId]
-    );
+    const connection=await pool.getConnection();
+    try{
+      await connection.beginTransaction();
+      const [[participant]]=await connection.execute('SELECT id,'+field+' AS value FROM participants WHERE telegram_user_id=? AND status=\\'active\\' FOR UPDATE',[userId]);
+      if(!participant)throw new Error('ابتدا ثبت‌نام را تکمیل کنید.');
+      if(participant.value)throw new Error('این اطلاعات قبلاً ثبت شده است؛ برای اصلاح آن درخواست بررسی مدیر ثبت کنید.');
+      const [[support]]=await connection.execute('SELECT step,last_update_id FROM support_sessions WHERE telegram_user_id=? FOR UPDATE',[userId]);
+      if(support?.step==='admin_reply')throw new Error('ابتدا پاسخ جاری پشتیبانی را تکمیل کنید.');
+      await connection.execute('DELETE FROM profile_change_sessions WHERE telegram_user_id=?',[userId]);
+      await connection.execute("DELETE FROM support_sessions WHERE telegram_user_id=? AND step IN ('new_message','user_reply')",[userId]);
+      await connection.execute(
+        'INSERT INTO participant_profile_requirement_sessions(telegram_user_id,step,last_update_id) VALUES(?,?,?) ON DUPLICATE KEY UPDATE updated_at=IF(VALUES(last_update_id)>last_update_id,UTC_TIMESTAMP(),updated_at),step=IF(VALUES(last_update_id)>last_update_id,VALUES(step),step),last_update_id=GREATEST(last_update_id,VALUES(last_update_id))',
+        [userId,field,updateId]
+      );
+      await connection.commit();
+    }catch(error){await connection.rollback();return ctx.answerCbQuery(error.message||'شروع ثبت اطلاعات ناموفق بود.',{show_alert:true});}
+    finally{connection.release();}
     await ctx.answerCbQuery();
     return ctx.reply(prompt[field],Markup.inlineKeyboard([[Markup.button.callback('❌ لغو','profile:complete:cancel:'+updateId)],[Markup.button.callback('🏠 منوی اصلی','user:home')]]));
   });
