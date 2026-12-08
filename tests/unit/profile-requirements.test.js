@@ -96,3 +96,15 @@ test('paid approval and administrator exceptions are order-scoped and auditable'
   assert.match(profileHandler,/codeCount/);
   assert.match(profileHandler,/reason:null/);
 });
+
+test('participant and campaign-code CSV exports include DOB and raw national ID behind export permission and audit',()=>{
+  const admin=readFileSync(new URL('../../src/bot/handlers/admin.handler.js',import.meta.url),'utf8');
+  const participantExport=admin.slice(admin.indexOf("bot.action('admin:participants:export'"));
+  const campaignExport=admin.slice(admin.indexOf("bot.action(/^admin:campaign:codes:export"));
+  for(const source of [participantExport,campaignExport]){
+    assert.match(source,/date_of_birth/);
+    assert.match(source,/national_id/);
+    assert.match(source,/participant\.export/);
+    assert.match(source,/audit\(/);
+  }
+});
