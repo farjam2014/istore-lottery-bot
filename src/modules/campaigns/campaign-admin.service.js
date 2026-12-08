@@ -148,7 +148,7 @@ export async function createCampaignFromWizard({telegramUserId,actorId,expectedL
     const payload=typeof wizard.payload==='string'?JSON.parse(wizard.payload):wizard.payload;
     const value=validateCampaignWizardPayload(payload);
     const [created]=await connection.execute(
-      "INSERT INTO campaigns(slug,title,description,poster_file_id,prize_title,prize_description,prize_value,status,participation_type,entry_price,payment_methods,starts_at,ends_at,draw_at,terms,capacity,codes_per_entry) VALUES(?,?,?,?,?,?,?,'draft',?,?,?,?,?,?,?,?,?)",
+      "INSERT INTO campaigns(slug,title,description,poster_file_id,prize_title,prize_description,prize_value,status,participation_type,entry_price,payment_methods,starts_at,ends_at,draw_at,terms,capacity,codes_per_entry,require_date_of_birth,require_national_id) VALUES(?,?,?,?,?,?,?,'draft',?,?,?,?,?,?,?,?,?,?,?)",
       [makeCampaignSlug(value.title),value.title,value.description,value.posterFileId,value.prizeTitle,value.prizeDescription,value.prizeValue,value.type,value.price,JSON.stringify(value.paymentMethods),value.startsAt,value.endsAt,value.drawAt,value.terms,value.capacity,value.codes]
     );
     await connection.execute(
@@ -185,7 +185,7 @@ export async function copyCampaign({campaignId,actorId,idempotencyKey,database=p
     const title=String(source.title||'').slice(0,180-copySuffix.length)+copySuffix;
     const [created]=await connection.execute(
       "INSERT INTO campaigns(slug,title,description,poster_file_id,prize_title,prize_description,prize_value,status,participation_type,entry_price,payment_methods,starts_at,ends_at,draw_at,terms,capacity,codes_per_entry) VALUES(?,?,?,?,?,?,?,'draft',?,?,?,?,?,?,?,?,?)",
-      [makeCampaignSlug(String(source.title||'')+'-copy'),title,source.description,source.poster_file_id,source.prize_title,source.prize_description,source.prize_value,source.participation_type,source.entry_price,typeof source.payment_methods==='string'?source.payment_methods:JSON.stringify(source.payment_methods||[]),source.starts_at,source.ends_at,source.draw_at,source.terms,source.capacity,source.codes_per_entry]
+      [makeCampaignSlug(String(source.title||'')+'-copy'),title,source.description,source.poster_file_id,source.prize_title,source.prize_description,source.prize_value,source.participation_type,source.entry_price,typeof source.payment_methods==='string'?source.payment_methods:JSON.stringify(source.payment_methods||[]),source.starts_at,source.ends_at,source.draw_at,source.terms,source.capacity,source.codes_per_entry,Number(source.require_date_of_birth)||0,Number(source.require_national_id)||0]
     );
     await connection.execute(
       'INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?,?)',
