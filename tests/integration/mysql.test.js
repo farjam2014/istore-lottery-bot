@@ -519,7 +519,7 @@ test('MySQL integration: paid order receipt review is idempotent and codes issue
     assert.deepEqual(codes.map(x=>Number(x.sequence_number)),[1,2]);
     assert.ok(codes.every(x=>Number(x.format_version)===2));
     await assert.rejects(reviewReceipt({adminId:'1',receiptId:retry.receiptId,decision:'approve'}),/قبلاً/);
-    const [[order]]=await pool.execute('SELECT status,requested_code_count FROM payment_orders WHERE id=?',[orderId]);assert.equal(order.status,'approved');assert.equal(Number(order.requested_code_count),2);
+    const [[order]]=await pool.execute('SELECT status,requested_code_count,code_issuance_status FROM payment_orders WHERE id=?',[orderId]);assert.equal(order.status,'approved');assert.equal(order.code_issuance_status,'issued');assert.equal(Number(order.requested_code_count),2);
     
     await assert.rejects(createOrGetOrder({telegramUserId:secondTelegramId,campaignId,requestedCodeCount:2}),/ظرفیت باقی/);
     const secondOrder=await createOrGetOrder({telegramUserId:secondTelegramId,campaignId,requestedCodeCount:1});secondOrderId=secondOrder.order.id;assert.equal(Number(secondOrder.order.amount),150000);assert.equal(Number(secondOrder.order.requested_code_count),1);
