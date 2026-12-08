@@ -21,7 +21,7 @@ async function showCenter(ctx){
   rows.unshift([Markup.button.callback('➕ فوروارد همگانی با حفظ مبدأ','admin:message-center:new:forward')]);
   rows.unshift([Markup.button.callback('➕ پیام همگانی بدون مبدأ','admin:message-center:new:copy')]);
   rows.push([Markup.button.callback('↩️ بازگشت به پنل مدیریت','admin:home')]);
-  return respond(ctx,'📣 مرکز پیام مدیریت\n\nفوروارد و کپی همگانی مطابق رفتار فعلی به کاربران ثبت‌نام‌شده و فعال ارسال می‌شوند. ارسال هدفمند کمپین برای پیام‌های بازاریابی فقط به کاربران دارای رضایت ارسال می‌شود؛ اطلاع‌رسانی نتیجه قرعه‌کشی پس از تأیید مدیر به برندگان یا غیر برندگان می‌رسد.',Markup.inlineKeyboard(rows));
+  return respond(ctx,'📣 مرکز پیام مدیریت\n\nفوروارد و کپی همگانی مطابق رفتار فعلی به کاربران ثبت‌نام‌شده و فعال ارسال می‌شوند. ارسال هدفمند کمپین بر اساس کمپین و گروه مخاطبان انتخاب‌شده انجام می‌شود؛ پیش از ارسال، پیش‌نویس باید توسط مدیر تأیید شود. اطلاع‌رسانی نتیجه قرعه‌کشی نیز پس از تأیید مدیر به برندگان یا غیر برندگان می‌رسد.',Markup.inlineKeyboard(rows));
 }
 async function showJob(ctx,id){
   const job=await getBroadcastJob(id);
