@@ -6,14 +6,14 @@ This feature adds campaign-targeted messaging and discount workflows to the exis
 
 ## Message types and audiences
 
-Campaign promotional messages and campaign result notices are controlled by the super-admin. Participants do not have a bot setting to enable or disable promotional messages.
+Campaign promotional messages and campaign result notices can be prepared by administrators with the `campaign.write` permission (including campaign managers). Participants do not have a bot setting to enable or disable promotional messages. Generic all-user broadcasts and discount redemption remain super-admin-only.
 
 Supported campaign audiences:
 - All eligible participants in the selected campaign
 - Winners (only after a completed draw)
 - Non-winners (only after a completed draw)
 
-A super-admin selects a campaign, audience, source Telegram message, and immediate or scheduled delivery. The administrator receives a draft and explicitly confirms it before any message is sent. Scheduling is limited to the next 90 days. The admin enters Tehran-local date/time; UTC is stored.
+An administrator with `campaign.write` selects a campaign, audience, source Telegram message, and immediate or scheduled delivery. The administrator receives a draft and explicitly confirms it before any message is sent. Scheduling is limited to the next 90 days. The admin enters Tehran-local date/time; UTC is stored.
 
 The existing broadcast queue, pause/resume/cancel controls, recipient snapshots, delivery accounting, and uncertain-delivery protections are reused. Only active participants in the selected audience are included. Telegram can still reject delivery to users who blocked the bot, deactivated their account, or are otherwise unreachable; those outcomes are recorded rather than bypassed.
 
@@ -37,7 +37,7 @@ All discount values and purchase amounts are in Iranian tomans. Percentage value
 
 ## In-store redemption
 
-This release provides a manual in-store workflow, not a POS integration. An authorized super-admin enters the code, selects the matching product group, records whether the customer is new or existing, and enters the purchase amount in tomans. The bot calculates the discount and sends the transaction details to the code owner in Telegram for confirmation.
+This release provides a manual in-store workflow, not a POS integration. An authorized super-admin enters the discount code, selects the matching product group, records whether the customer is new or existing, and enters the purchase amount in tomans. The bot calculates the discount and sends the transaction details to the code owner in Telegram for confirmation.
 
 - A code is reserved for at most 10 minutes, or until its own expiry if sooner.
 - Customer confirmation consumes the code once.
