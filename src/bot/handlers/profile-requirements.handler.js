@@ -90,6 +90,7 @@ async function issueOrderByAdminException(ctx,orderId){
     if(!participant)throw new Error('پروفایل مشتری پیدا نشد.');
     if(participant.status!=='active')throw new Error('حساب مشتری مسدود یا غیرفعال است؛ صدور کد استثنایی مجاز نیست.');
     const [[entry]]=await connection.execute('SELECT id,participant_id,required_profile_fields FROM campaign_entries WHERE id=? FOR UPDATE',[orderReference.campaign_entry_id]);
+    if(!entry)throw new Error('ورودی کمپین سفارش پیدا نشد.');
     const [[order]]=await connection.execute("SELECT id,status,code_issuance_status,campaign_entry_id,requested_code_count FROM payment_orders WHERE id=? FOR UPDATE",[orderId]);
     if(!order||order.status!=='approved'||order.code_issuance_status!=='pending_profile')throw new Error('این سفارش دیگر در صف صدور کد نیست.');
     const [[draw]]=await connection.execute("SELECT COUNT(*) AS total FROM campaign_draws WHERE campaign_id=? AND status IN ('prepared','completed')",[campaignId]);
@@ -112,7 +113,7 @@ async function issueOrderByAdminException(ctx,orderId){
     await connection.execute("UPDATE campaign_entries SET status='eligible' WHERE id=?",[entry.id]);
     await connection.execute("UPDATE payment_orders SET code_issuance_status=? WHERE id=? AND status='approved' AND code_issuance_status='pending_profile'",[usedException?'exception_issued':'issued',orderId]);
     await connection.execute('INSERT INTO payment_events(order_id,actor_telegram_id,event_type,details) VALUES(?,?,?,?)',[orderId,String(ctx.from.id),usedException?'admin_exception_codes_issued':'codes_issued_after_profile_completion',JSON.stringify({codeCount:codes.length})]);
-    await connection.execute('INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?,?)',[String(ctx.from.id),getCorrelationId(),'payment.code_issuance_exception','payment_order',orderId,JSON.stringify({campaignId,exceptionApplied:usedException,codeCount:codes.length,reason:null})]);
+    await connection.execute('INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?,?)',[String(ctx.from.id),getCorrelationId(),usedException?'payment.code_issuance_exception':'payment.codes_issued_by_admin','payment_order',orderId,JSON.stringify({campaignId,exceptionApplied:usedException,codeCount:codes.length,reason:null})]);
     ownerId=String(participant.telegram_user_id);
     await enqueueTelegramNotification({chatId:ownerId,text:'کدهای سفارش پرداخت‌شده شما صادر شد:\n'+codes.join('\n'),executor:connection});
     await connection.commit();
