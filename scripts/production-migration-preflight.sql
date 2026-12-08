@@ -24,6 +24,20 @@ SELECT 'telegram_update_inbox' AS table_name, COUNT(*) AS table_exists
 FROM information_schema.TABLES
 WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='telegram_update_inbox';
 
+-- Migration 002 introduces the durable Telegram inbox. Report its pending state explicitly on legacy schemas.
+SET @preflight_inbox_exists := (
+  SELECT COUNT(*)=1 FROM information_schema.TABLES
+  WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='telegram_update_inbox'
+);
+SET @preflight_sql := IF(
+  @preflight_inbox_exists,
+  'SELECT ''telegram_update_inbox'' AS table_name, ''PRESENT'' AS check_status',
+  'SELECT ''telegram_update_inbox'' AS table_name, ''PENDING_MIGRATION_002'' AS check_status'
+);
+PREPARE preflight_inbox_stmt FROM @preflight_sql;
+EXECUTE preflight_inbox_stmt;
+DEALLOCATE PREPARE preflight_inbox_stmt;
+
 -- Admin idempotency table presence.
 SELECT 'admin_action_idempotency' AS table_name, COUNT(*) AS table_exists
 FROM information_schema.TABLES
@@ -399,6 +413,7 @@ WHERE table_schema=DATABASE()
     OR (table_name='campaign_code_counters' AND column_name='campaign_id')
     OR (table_name='admin_search_sessions' AND column_name IN ('campaign_id','step','query_text'))
     OR (table_name='payment_orders' AND column_name IN ('requested_code_count','card_poster_file_id','code_issuance_status'))
+    OR (table_name='payment_orders' AND column_name='code_issuance_status')
     OR (table_name='payment_bank_cards' AND column_name='poster_file_id')
     OR (table_name='admin_wizards' AND column_name='step')
     OR (table_name='admin_wizards' AND column_name='last_update_id')
