@@ -158,10 +158,10 @@ export async function reviewReceipt({adminId,receiptId,decision,reason='',telegr
     }
     await c.execute('INSERT INTO payment_events(order_id,actor_telegram_id,event_type,details) VALUES(?,?,?,?)',[
       r.order_id,String(adminId),decision==='approve'?'payment_approved':'payment_rejected',
-      JSON.stringify({receiptId,codeIssuanceStatus:decision==='approve'?(missingFields.length?'pending_profile':'issued'):'not_applicable',missingFields})
+      JSON.stringify({receiptId})
     ]);
     await c.execute('INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?,?)',[
-      String(adminId),getCorrelationId(),decision==='approve'?'payment.approved':'payment.rejected','payment_order',r.order_id,JSON.stringify({receiptId,missingFields})
+      String(adminId),getCorrelationId(),decision==='approve'?'payment.approved':'payment.rejected','payment_order',r.order_id,JSON.stringify({receiptId})
     ]);
     const [[owner]]=await c.execute('SELECT p.telegram_user_id FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id JOIN participants p ON p.id=e.participant_id WHERE o.id=?',[r.order_id]);
     await enqueueTelegramNotification({chatId:owner.telegram_user_id,text:notificationText,options:notificationOptions,executor:c});
