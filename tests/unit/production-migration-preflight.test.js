@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 
 const preflight=readFileSync(new URL('../../scripts/production-migration-preflight.sql',import.meta.url),'utf8');
+const postMigrationIntegrity=readFileSync(new URL('../../scripts/post-migration-integrity-check.sql',import.meta.url),'utf8');
 
 const expectedReleaseMigrations=[
   '20261114_001_payment_expiry_reference.sql',
@@ -89,7 +90,8 @@ test('production preflight reports Telegram inbox, notification Outbox, and idem
     "SELECT ''telegram_notification_outbox_legacy_error_rows'' AS metric, COUNT(*) AS exact_rows",
     "last_error NOT IN (''invalid_payload'',''telegram_http_429'',''telegram_http_408_timeout'',''telegram_http_4xx'',''telegram_http_5xx'',''network_or_unknown'',''manually_requeued'',''legacy_error_redacted'",
     "PENDING_MIGRATION_003",
-    "PENDING_OR_MISSING_TABLE"
+    "PENDING_OR_MISSING_TABLE",
+    "participant_rows_before_consent_schema_removal"
   ]){
     assert.ok(preflight.includes(fragment),'preflight is missing aggregate impact check: '+fragment);
   }
@@ -114,6 +116,14 @@ test('production preflight reports exact row counts for every replay-cleanup ses
   }
   assert.match(preflight,/FROM support_sessions GROUP BY step/);
   assert.match(preflight,/PENDING_OR_MISSING_TABLE/);
+});
+
+test('consent removal preflight inventories participant rows and post-migration check requires columns and index absent',()=>{
+  assert.match(preflight,/COUNT\\(\\*\\) AS participant_rows_before_consent_schema_removal/);
+  assert.doesNotMatch(preflight,/privacy_consent_version|privacy_consent_at/);
+  assert.match(postMigrationIntegrity,/privacy_consent_version/);
+  assert.match(postMigrationIntegrity,/privacy_consent_at/);
+  assert.match(postMigrationIntegrity,/idx_participant_privacy_consent/);
 });
 
 test('baseline preflight gates migration-added tables and columns before querying them',()=>{
