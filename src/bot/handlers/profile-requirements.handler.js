@@ -86,8 +86,9 @@ async function issueOrderByAdminException(ctx,orderId){
     if(!campaign||!orderReference)throw new Error('این سفارش دیگر در صف صدور کد نیست.');
     const [[entryReference]]=await connection.execute('SELECT participant_id FROM campaign_entries WHERE id=?',[orderReference.campaign_entry_id]);
     if(!entryReference)throw new Error('ورودی کمپین سفارش پیدا نشد.');
-    const [[participant]]=await connection.execute('SELECT id,telegram_user_id,date_of_birth,national_id FROM participants WHERE id=? FOR UPDATE',[entryReference.participant_id]);
+    const [[participant]]=await connection.execute('SELECT id,telegram_user_id,date_of_birth,national_id,status FROM participants WHERE id=? FOR UPDATE',[entryReference.participant_id]);
     if(!participant)throw new Error('پروفایل مشتری پیدا نشد.');
+    if(participant.status!=='active')throw new Error('حساب مشتری مسدود یا غیرفعال است؛ صدور کد استثنایی مجاز نیست.');
     const [[entry]]=await connection.execute('SELECT id,participant_id,required_profile_fields FROM campaign_entries WHERE id=? FOR UPDATE',[orderReference.campaign_entry_id]);
     const [[order]]=await connection.execute("SELECT id,status,code_issuance_status,campaign_entry_id,requested_code_count FROM payment_orders WHERE id=? FOR UPDATE",[orderId]);
     if(!order||order.status!=='approved'||order.code_issuance_status!=='pending_profile')throw new Error('این سفارش دیگر در صف صدور کد نیست.');
