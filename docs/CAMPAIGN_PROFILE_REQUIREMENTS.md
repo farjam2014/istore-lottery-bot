@@ -2,7 +2,7 @@
 
 ## Product decision and boundaries
 
-This feature adds two optional participant profile fields: date of birth and Iranian national ID. Both are stored in dedicated participant columns. The national ID is stored as plain text; no application-level encryption, encryption key, or reuse of the draw-seed key is introduced for this field.
+This feature adds two optional participant profile fields: date of birth and Iranian national ID. Date of birth is stored as a SQL DATE. National ID is stored only as AES-256-GCM ciphertext in a dedicated VARBINARY column; a keyed HMAC-SHA-256 lookup hash enforces uniqueness without storing plaintext or an unsalted hash.
 
 The existing initial registration flow must remain unchanged. The two new fields are collected only after the user has completed the existing registration, either from **Account** or at the final participation/code-issuance step when the selected campaign requires them.
 
@@ -51,7 +51,8 @@ The exception action records the administrator ID, order ID, campaign ID, timest
 The implementation should use:
 
 - `participants.date_of_birth` — nullable SQL DATE
-- `participants.national_id` — nullable CHAR(10) or VARCHAR(10), plain text
+- `participants.national_id` — nullable VARBINARY(64) AES-256-GCM ciphertext with version byte, random 96-bit nonce, and authentication tag
+- `participants.national_id_hash` — nullable CHAR(64) HMAC-SHA-256 lookup hash using a derived key
 - `campaigns.require_date_of_birth` and `campaigns.require_national_id` — independent boolean flags
 - Per-entry snapshots of both requirement flags, so campaign edits do not rewrite existing entry rules
 - A distinct `pending_profile` entry state for free entries waiting for required data
@@ -75,12 +76,13 @@ Missing fields are evaluated from the entry's requirement snapshot, not from cur
 
 ## Privacy and operational handling
 
-The national ID is intentionally not encrypted, per the product owner's explicit decision. Therefore:
+National-ID handling:
 
-- Do not put national-ID values in application logs, error messages, Telegram notifications, callback data, analytics, or administrator audit JSON.
-- Do not include national ID in ordinary CSV exports by default.
-- Restrict who can view or export the raw field; use masked presentation outside the narrowly authorized profile-review screen.
-- Keep database credentials, backups, and access controls appropriately restricted.
+- The raw value is encrypted before database persistence and is decrypted only in the narrowly authorized super-admin correction-review screen.
+- Do not put plaintext national-ID values in application logs, error messages, Telegram notifications, callback data, analytics, or administrator audit JSON.
+- Do not include national ID or its lookup hash in ordinary CSV exports.
+- The independent `PARTICIPANT_NATIONAL_ID_ENCRYPTION_KEY` must be exactly 32 random bytes encoded as 64 hex characters and must not match any draw-seed key.
+- The key must be stored in the protected runtime secret file and included in a separately protected recovery backup. Key loss makes stored national IDs unrecoverable; rotation requires a controlled decrypt/re-encrypt and HMAC rebuild procedure.
 - Never store a permanent exemption on the participant for an order-scoped administrator exception.
 
 Date of birth and national ID are durable profile/business records under the project's current retention decision. Do not add them to temporary-session TTL cleanup. Legal/privacy review remains separate from the product UX decision.
