@@ -31,6 +31,14 @@ test('campaign managers with campaign.write can use targeted messaging without g
   assert.doesNotMatch(campaignHandler,/isConfiguredSuperAdmin/);
   assert.match(adminHandler,/allow\('campaign\.write'\).*admin:message-center:targeted/);
   assert.match(genericBroadcast,/isConfiguredSuperAdmin/);
+  assert.match(genericBroadcast,/async function canAccessJob/);
+  assert.match(genericBroadcast,/hasPermission\(ctx\.from\.id,'campaign\.write'\)/);
+  assert.match(genericBroadcast,/String\(job\.created_by\)===String\(ctx\.from\.id\)/);
+  assert.match(genericBroadcast,/canAccessJob\(ctx,id\)/);
   assert.doesNotMatch(genericBroadcast,/دارای رضایت/);
+  const broadcastService=read('../../src/modules/broadcast/broadcast.service.js');
+  assert.match(broadcastService,/فقط سازنده مجازِ این پیام هدفمند/);
+  assert.match(broadcastService,/ارسال همگانی فقط توسط مدیر کل/);
+  assert.match(broadcastService,/مدیریت ارسال همگانی فقط در اختیار مدیر کل/);
   assert.match(genericBroadcast,/marketing:'بازاریابی کمپین'/);
 });
