@@ -305,7 +305,7 @@ export async function getDiscountCodeForRedemption(code){
   return {...row,rules,selectedProductGroup:selectedRule?.label||null};
 }
 
-export async function createDiscountRedemption({codeId,adminTelegramId,customerType,purchaseAmountToman}={}){
+export async function createDiscountRedemption({codeId,adminTelegramId,customerType,purchaseAmountToman,expectedProductGroupId}={}){
   const amount=Number(purchaseAmountToman);
   if(!Number.isSafeInteger(amount)||amount<1||amount>9000000000000000)throw new RangeError('مبلغ خرید باید به تومان و به‌صورت عدد صحیح معتبر وارد شود.');
   if(!/^\d{5,20}$/.test(String(adminTelegramId??'')))throw new TypeError('شناسه مدیر معتبر نیست.');
@@ -321,6 +321,7 @@ export async function createDiscountRedemption({codeId,adminTelegramId,customerT
     if(Number(code.is_expired)===1)throw new Error('اعتبار این کد تخفیف به پایان رسیده است.');
     const rules=parseJson(code.rules_snapshot);
     const productGroupId=Number(code.selected_product_group_id||0);
+    if(!Number.isSafeInteger(Number(expectedProductGroupId))||Number(expectedProductGroupId)<1||productGroupId!==Number(expectedProductGroupId))throw new Error('مشتری پس از استعلام، گروه کالایی دیگری را انتخاب کرده است. کد را دوباره استعلام کنید تا اطلاعات خرید با انتخاب فعلی تطبیق داشته باشد.');
     const rule=rules[String(productGroupId)];
     if(!productGroupId||!rule)throw new Error('مشتری هنوز گروه کالایی این کد را انتخاب نکرده است. از او بخواهید از پیام کد تخفیف یا بخش «کدهای تخفیف من» گروه را انتخاب کند.');
     const productGroup=String(rule.label||'');
