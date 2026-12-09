@@ -59,6 +59,15 @@ SELECT
 FROM information_schema.COLUMNS
 WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='participants';
 
+-- Resolved profile correction requests must not retain raw old/new identity values.
+SELECT
+  (SELECT COUNT(*) FROM information_schema.COLUMNS
+   WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='profile_change_requests'
+     AND COLUMN_NAME='previous_profile') AS previous_profile_columns_remaining,
+  (SELECT COUNT(*) FROM profile_change_requests
+   WHERE status IN ('approved','rejected')
+     AND JSON_CONTAINS_PATH(requested_profile,'one','$.value')) AS resolved_requests_with_raw_values;
+
 -- Configurable discount groups must exist, and campaign-scoped issuance/use must remain singular.
 SELECT id,group_key,status,created_at,updated_at
 FROM discount_product_groups
