@@ -38,7 +38,7 @@ A paid order blocked on profile data must never return to receipt review, become
 
 If the participant leaves the message and later fills the missing information through Account, the bot must automatically issue codes for every now-satisfied pending order and pending free entry. The participant must not have to reopen the campaign or order.
 
-The Account screen shows whether date of birth and national ID are present. A field that has never been supplied can be entered directly. Once set, it cannot be edited directly; a correction request must go through administrator review and retain an auditable old/new value history.
+The Account screen shows whether date of birth and national ID are present. A field that has never been supplied can be entered directly. Once set, it cannot be edited directly; a correction request must go through super-admin review. While pending, the requested value is retained for review and the old value is read from the current `participants` row; it is not copied into the request. Once approved or rejected, raw old/new values are cleared from the request, leaving only request metadata (field, status, requester/participant reference, reviewer, and timestamps). The approved current value remains only in `participants`.
 
 ### Administrator exception
 
@@ -58,7 +58,7 @@ The implementation should use:
 - An order-level code-issuance state separate from `payment_orders.status`, so payment approval remains final while code issuance is pending
 - A link from each paid issued code to its payment order, so one order can be retried idempotently without issuing duplicate codes
 - Order-scoped exception metadata and append-only administrator audit events
-- A durable correction-request record for already-populated profile fields
+- A durable correction-request record for already-populated profile fields; raw requested values exist only while the request is pending, and resolved requests retain metadata only
 
 Missing fields are evaluated from the entry's requirement snapshot, not from current campaign settings. Legacy entries default to no new requirements.
 
@@ -79,7 +79,8 @@ The national ID is intentionally not encrypted, per the product owner's explicit
 
 - Do not put national-ID values in application logs, error messages, Telegram notifications, callback data, analytics, or administrator audit JSON.
 - Include `date_of_birth` and the full raw `national_id` in participant CSV and campaign-code CSV exports, as explicitly requested by the product owner. Keep the existing `participant.export` permission check and append-only export audit event on both paths.
-- Outside authorized CSV exports and the super-admin correction-review screen, use masked presentation. Do not put the value in application logs, notifications, callback data, analytics, or audit JSON.
+- Outside authorized CSV exports and the super-admin correction-review screen for pending requests, use masked presentation. Do not put the value in application logs, notifications, callback data, analytics, or audit JSON.
+- For profile corrections, read the previous value from `participants` during review rather than duplicating it in the request. Keep the requested value only while status is `pending`; after either approval or rejection, replace the request payload with field metadata only. The current value remains in `participants` after approval; rejection leaves it unchanged.
 - Keep database credentials, backups, and access controls appropriately restricted.
 - Never store a permanent exemption on the participant for an order-scoped administrator exception.
 
@@ -103,4 +104,4 @@ At minimum, tests must cover:
 12. Capacity remains reserved while paid code issuance is pending.
 13. Pending-profile entries are excluded from draw eligibility until codes are issued.
 14. National ID values do not appear in logs, notifications, or audit details.
-15. Correction requests require administrator approval and preserve auditable old/new values without allowing direct overwrite.
+15. Correction requests require super-admin approval; old value is read from `participants`, new value is retained only while pending, and both raw values are cleared from the request after approval/rejection while metadata remains.
