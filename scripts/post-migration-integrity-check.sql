@@ -58,3 +58,20 @@ SELECT
      AND INDEX_NAME='idx_participant_privacy_consent') AS legacy_consent_index_remaining
 FROM information_schema.COLUMNS
 WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='participants';
+
+-- Configurable discount groups must exist, and campaign-scoped issuance/use must remain singular.
+SELECT id,group_key,status,created_at,updated_at
+FROM discount_product_groups
+ORDER BY id;
+
+SELECT campaign_id,participant_id,COUNT(*) AS issued_code_count
+FROM campaign_discount_codes
+GROUP BY campaign_id,participant_id
+HAVING COUNT(*)>1;
+
+SELECT d.campaign_id,d.participant_id,
+       SUM(r.status='confirmed') AS confirmed_use_count
+FROM campaign_discount_codes d
+JOIN campaign_discount_redemptions r ON r.discount_code_id=d.id
+GROUP BY d.campaign_id,d.participant_id
+HAVING SUM(r.status='confirmed')>1;
