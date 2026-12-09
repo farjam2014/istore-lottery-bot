@@ -49,6 +49,7 @@ test('profile requirements are additive and do not alter initial registration or
   const campaignRepository=readFileSync(new URL('../../src/modules/campaigns/campaign.repository.js',import.meta.url),'utf8');
   const migration=readFileSync(new URL('../../src/database/migrations/20261208_002_campaign_profile_requirements.sql',import.meta.url),'utf8');
   const profileRetentionMigration=readFileSync(new URL('../../src/database/migrations/20261209_002_profile_change_request_value_retention.sql',import.meta.url),'utf8');
+  const migrationRunner=readFileSync(new URL('../../src/database/migrate.js',import.meta.url),'utf8');
   const legacyConsentMigration=readFileSync(new URL('../../src/database/migrations/20261208_001_remove_privacy_consent.sql',import.meta.url),'utf8');
   assert.match(registration,/awaiting_instagram/);
   assert.doesNotMatch(registration,/date_of_birth|national_id/);
@@ -85,6 +86,7 @@ test('profile requirements are additive and do not alter initial registration or
   assert.match(profileRetentionMigration,/status IN \('approved','rejected'\)/);
   assert.match(profileRetentionMigration,/JSON_CONTAINS_PATH\(requested_profile,'one','\$\.value'\)/);
   assert.match(profileRetentionMigration,/DROP COLUMN previous_profile/);
+  assert.match(migrationRunner,/20261209_002_profile_change_request_value_retention\.sql[\s\S]*?SELECT COUNT\(\*\) AS total FROM schema_migrations WHERE version=\?/);
   assert.match(adminHandler,/JSON\.stringify\(\{participant_id:r\.participant_id,field:column\}\)/);
   assert.ok(legacyConsentMigration.includes('ALTER TABLE participants'));
   assert.ok(legacyConsentMigration.includes('DROP INDEX idx_participant_privacy_consent'));
