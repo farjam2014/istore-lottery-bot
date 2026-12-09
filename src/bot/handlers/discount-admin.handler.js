@@ -20,6 +20,7 @@ const canRedeem=ctx=>Boolean(ctx.from?.id&&isConfiguredSuperAdmin(ctx.from.id));
 const denied=ctx=>ctx.answerCbQuery('برای این عملیات مجوز ندارید.',{show_alert:true});
 const digits=value=>String(value??'').replace(/[۰-۹٠-٩]/g,d=>({'۰':'0','۱':'1','۲':'2','۳':'3','۴':'4','۵':'5','۶':'6','۷':'7','۸':'8','۹':'9','٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9'}[d]));
 const money=value=>Number(value||0).toLocaleString('fa-IR');
+const GROUP_PAGE_SIZE=20;
 
 async function respond(ctx,text,keyboard){
   const message=ctx.callbackQuery?.message;
@@ -90,28 +91,42 @@ async function showDiscountHome(ctx){
 
 async function showGroupManager(ctx,session){
   const groups=await listDiscountProductGroups({includeInactive:true});
+  const pageCount=Math.max(1,Math.ceil(groups.length/GROUP_PAGE_SIZE));
+  const page=Math.max(0,Math.min(pageCount-1,Number(session.payload.page)||0));
+  const visible=groups.slice(page*GROUP_PAGE_SIZE,(page+1)*GROUP_PAGE_SIZE);
   const buttons=[];
   buttons.push([Markup.button.callback('➕ افزودن گروه کالایی','admin:discount:group-add:'+session.last_update_id)]);
-  for(const group of groups){
+  for(const group of visible){
     const nextStatus=group.status==='active'?'inactive':'active';
     const statusLabel=group.status==='active'?'🟢 فعال — غیرفعال‌سازی':'⚪ غیرفعال — فعال‌سازی';
     buttons.push([Markup.button.callback(statusLabel+' | '+group.name,'admin:discount:group-status:'+group.id+':'+nextStatus+':'+session.last_update_id)]);
     buttons.push([Markup.button.callback('✏️ تغییر نام | '+group.name,'admin:discount:group-rename:'+group.id+':'+session.last_update_id)]);
   }
+  const navigation=[];
+  if(page>0)navigation.push(Markup.button.callback('⬅️ قبلی','admin:discount:groups-page:'+(page-1)+':'+session.last_update_id));
+  if(page<pageCount-1)navigation.push(Markup.button.callback('بعدی ➡️','admin:discount:groups-page:'+(page+1)+':'+session.last_update_id));
+  if(navigation.length)buttons.push(navigation);
   buttons.push([Markup.button.callback('↩️ بازگشت به تخفیف‌ها','admin:discounts')]);
   const active=groups.filter(group=>group.status==='active').length;
-  return respond(ctx,'🗂 گروه‌های کالایی تخفیف\n\nگروه فعال: '+money(active)+'\nگروه غیرفعال: '+money(groups.length-active)+'\n\nمی‌توانید هر تعداد گروه با نام دلخواه بسازید، نام آن‌ها را تغییر دهید یا گروه را از انتخاب‌های جدید خارج کنید. غیرفعال‌کردن گروه، کدهای قبلی و قوانین ثبت‌شده آن‌ها را تغییر نمی‌دهد.',Markup.inlineKeyboard(buttons));
+  return respond(ctx,'🗂 گروه‌های کالایی تخفیف\n\nگروه فعال: '+money(active)+'\nگروه غیرفعال: '+money(groups.length-active)+'\n\nمی‌توانید هر تعداد گروه با نام دلخواه بسازید، نام آن‌ها را تغییر دهید یا گروه را از انتخاب‌های جدید خارج کنید. غیرفعال‌کردن گروه فقط روی طرح‌های جدید اثر دارد؛ کدهای قبلی طبق snapshot خودشان معتبر می‌مانند.\nصفحه '+(page+1)+' از '+pageCount,Markup.inlineKeyboard(buttons));
 }
 
 async function showOfferGroup(ctx,session){
   const groups=await listDiscountProductGroups({includeInactive:false});
+  const pageCount=Math.max(1,Math.ceil(groups.length/GROUP_PAGE_SIZE));
+  const page=Math.max(0,Math.min(pageCount-1,Number(session.payload.groupPage)||0));
+  const visible=groups.slice(page*GROUP_PAGE_SIZE,(page+1)*GROUP_PAGE_SIZE);
   const selected=new Set((session.payload.selectedGroupIds||[]).map(Number));
-  const buttons=groups.map(group=>[
+  const buttons=visible.map(group=>[
     Markup.button.callback((selected.has(Number(group.id))?'✅ ':'▫️ ')+group.name,'admin:discount:offer-group:'+group.id+':'+session.last_update_id)
   ]);
+  const navigation=[];
+  if(page>0)navigation.push(Markup.button.callback('⬅️ قبلی','admin:discount:offer-groups-page:'+(page-1)+':'+session.last_update_id));
+  if(page<pageCount-1)navigation.push(Markup.button.callback('بعدی ➡️','admin:discount:offer-groups-page:'+(page+1)+':'+session.last_update_id));
+  if(navigation.length)buttons.push(navigation);
   buttons.push([Markup.button.callback('✅ ثبت گروه‌های انتخاب‌شده','admin:discount:offer-groups-done:'+session.last_update_id)]);
   buttons.push([Markup.button.callback('✖️ لغو','admin:discount:cancel:'+session.last_update_id)]);
-  return respond(ctx,'گروه‌های مشمول این تخفیف را انتخاب کنید. می‌توانید چند گروه را هم‌زمان انتخاب کنید؛ برای هر گروه در مرحله بعد نرخ جداگانه تعیین می‌شود.\n\nانتخاب‌شده: '+money(selected.size),Markup.inlineKeyboard(buttons));
+  return respond(ctx,'گروه‌های مشمول این تخفیف را انتخاب کنید. می‌توانید چند گروه را هم‌زمان انتخاب کنید؛ برای هر گروه در مرحله بعد نرخ جداگانه تعیین می‌شود.\n\nانتخاب‌شده: '+money(selected.size)+'\nصفحه '+(page+1)+' از '+pageCount,Markup.inlineKeyboard(buttons));
 }
 
 async function showRuleMode(ctx,session){
@@ -192,16 +207,25 @@ export function registerDiscountAdminHandlers(bot){
     if(!canManage(ctx))return denied(ctx);
     const session=await getSession(ctx.from.id);
     if(!session||session.step!=='group_manage'||Number(session.last_update_id)!==Number(ctx.match[1]))return ctx.answerCbQuery('این دکمه مربوط به نشست قبلی است.',{show_alert:true});
-    const saved=await saveSession(ctx,'group_name',{payload:{}});
+    const saved=await saveSession(ctx,'group_name',{payload:{page:Number(session.payload.page)||0}});
     await ctx.answerCbQuery();
     return respond(ctx,'نام گروه کالایی جدید را ارسال کنید. حداکثر ۸۰ نویسه.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+saved.last_update_id)]]));
+  });
+
+  bot.action(/^admin:discount:groups-page:(\d+):(\d+)$/,async ctx=>{
+    if(!canManage(ctx))return denied(ctx);
+    const session=await getSession(ctx.from.id);
+    if(!session||session.step!=='group_manage'||Number(session.last_update_id)!==Number(ctx.match[2]))return ctx.answerCbQuery('این دکمه مربوط به نشست قبلی است.',{show_alert:true});
+    const saved=await saveSession(ctx,'group_manage',{payload:{page:Number(ctx.match[1])}});
+    await ctx.answerCbQuery();
+    return showGroupManager(ctx,saved);
   });
 
   bot.action(/^admin:discount:group-rename:(\d+):(\d+)$/,async ctx=>{
     if(!canManage(ctx))return denied(ctx);
     const session=await getSession(ctx.from.id);
     if(!session||session.step!=='group_manage'||Number(session.last_update_id)!==Number(ctx.match[2]))return ctx.answerCbQuery('این دکمه مربوط به نشست قبلی است.',{show_alert:true});
-    const saved=await saveSession(ctx,'group_rename',{payload:{groupId:Number(ctx.match[1])}});
+    const saved=await saveSession(ctx,'group_rename',{payload:{groupId:Number(ctx.match[1]),page:Number(session.payload.page)||0}});
     await ctx.answerCbQuery();
     return respond(ctx,'نام جدید گروه را ارسال کنید. نام گروه در کدهای تخفیف صادرشده قبلی تغییر نمی‌کند.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+saved.last_update_id)]]));
   });
@@ -212,7 +236,7 @@ export function registerDiscountAdminHandlers(bot){
     if(!session||session.step!=='group_manage'||Number(session.last_update_id)!==Number(ctx.match[3]))return ctx.answerCbQuery('این دکمه مربوط به نشست قبلی است.',{show_alert:true});
     try{
       await setDiscountProductGroupStatus({groupId:Number(ctx.match[1]),status:ctx.match[2],updatedBy:ctx.from.id});
-      const saved=await saveSession(ctx,'group_manage',{payload:{}});
+      const saved=await saveSession(ctx,'group_manage',{payload:{page:Number(session.payload.page)||0}});
       await ctx.answerCbQuery('وضعیت گروه به‌روزرسانی شد.');
       return showGroupManager(ctx,saved);
     }catch(error){return ctx.answerCbQuery(error.message||'تغییر وضعیت گروه ناموفق بود.',{show_alert:true});}
@@ -228,7 +252,7 @@ export function registerDiscountAdminHandlers(bot){
       if(count<1)return ctx.answerCbQuery('شرکت‌کننده غیر برنده واجد شرایط وجود ندارد.',{show_alert:true});
       const groups=await listDiscountProductGroups({includeInactive:false});
       if(!groups.length)return ctx.answerCbQuery('ابتدا حداقل یک گروه کالایی فعال ایجاد کنید.',{show_alert:true});
-      const session=await saveSession(ctx,'offer_group',{campaign_id:campaignId,discount_code_id:null,payload:{selectedGroupIds:[],rules:{}}});
+      const session=await saveSession(ctx,'offer_group',{campaign_id:campaignId,discount_code_id:null,payload:{selectedGroupIds:[],rules:{},groupPage:0}});
       await ctx.answerCbQuery();
       return showOfferGroup(ctx,session);
     }catch(error){return ctx.answerCbQuery(error.message||'شروع طرح تخفیف ناموفق بود.',{show_alert:true});}
@@ -244,7 +268,16 @@ export function registerDiscountAdminHandlers(bot){
     const selected=new Set((session.payload.selectedGroupIds||[]).map(Number));
     if(selected.has(Number(group.id)))selected.delete(Number(group.id));
     else selected.add(Number(group.id));
-    const saved=await saveSession(ctx,'offer_group',{payload:{...session.payload,selectedGroupIds:[...selected]}});
+    const saved=await saveSession(ctx,'offer_group',{payload:{...session.payload,selectedGroupIds:[...selected],groupPage:Number(session.payload.groupPage)||0}});
+    await ctx.answerCbQuery();
+    return showOfferGroup(ctx,saved);
+  });
+
+  bot.action(/^admin:discount:offer-groups-page:(\d+):(\d+)$/,async ctx=>{
+    if(!canManage(ctx))return denied(ctx);
+    const session=await getSession(ctx.from.id);
+    if(!session||session.step!=='offer_group'||Number(session.last_update_id)!==Number(ctx.match[2]))return ctx.answerCbQuery('این دکمه مربوط به نشست قبلی است.',{show_alert:true});
+    const saved=await saveSession(ctx,'offer_group',{payload:{...session.payload,groupPage:Number(ctx.match[1])}});
     await ctx.answerCbQuery();
     return showOfferGroup(ctx,saved);
   });
@@ -331,14 +364,14 @@ export function registerDiscountAdminHandlers(bot){
     try{
       if(session.step==='group_name'){
         if(!canManage(ctx))return respond(ctx,'برای تعریف گروه کالایی مجوز ندارید.');
-        const group=await createDiscountProductGroup({name:raw,createdBy:ctx.from.id});
-        const saved=await saveSession(ctx,'group_manage',{payload:{}});
+        await createDiscountProductGroup({name:raw,createdBy:ctx.from.id});
+        const saved=await saveSession(ctx,'group_manage',{payload:{page:Number(session.payload.page)||0}});
         return showGroupManager(ctx,saved);
       }
       if(session.step==='group_rename'){
         if(!canManage(ctx))return respond(ctx,'برای تغییر نام گروه مجوز ندارید.');
         await renameDiscountProductGroup({groupId:session.payload.groupId,name:raw,updatedBy:ctx.from.id});
-        const saved=await saveSession(ctx,'group_manage',{payload:{}});
+        const saved=await saveSession(ctx,'group_manage',{payload:{page:Number(session.payload.page)||0}});
         return showGroupManager(ctx,saved);
       }
       if(session.step==='offer_values'){
