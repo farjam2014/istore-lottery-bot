@@ -135,7 +135,7 @@ export async function selectDiscountCodeProductGroup({codeId,groupId,telegramUse
   try{
     await c.beginTransaction();
     const [[row]]=await c.execute(
-      "SELECT d.id,d.code,d.status,d.expires_at,d.rules_snapshot,d.campaign_id,d.selected_product_group_id,(d.expires_at<=UTC_TIMESTAMP()) AS is_expired FROM campaign_discount_codes d JOIN participants p ON p.id=d.participant_id WHERE d.id=? AND p.telegram_user_id=? FOR UPDATE",
+      "SELECT d.id,d.code,d.status,d.expires_at,d.rules_snapshot,d.campaign_id,d.selected_product_group_id,c.title campaign_title,(d.expires_at<=UTC_TIMESTAMP()) AS is_expired FROM campaign_discount_codes d JOIN participants p ON p.id=d.participant_id JOIN campaigns c ON c.id=d.campaign_id WHERE d.id=? AND p.telegram_user_id=? FOR UPDATE",
       [id,String(telegramUserId)]
     );
     if(!row)throw new Error('کد تخفیف متعلق به حساب شما نیست.');
@@ -150,7 +150,7 @@ export async function selectDiscountCodeProductGroup({codeId,groupId,telegramUse
       ['0',getCorrelationId(),id,JSON.stringify({campaignId:Number(row.campaign_id),telegramUserId:String(telegramUserId),productGroupId,label:rule.label})]
     );
     await c.commit();
-    return {codeId:id,code:row.code,groupId:productGroupId,label:rule.label};
+    return {codeId:id,code:row.code,campaignTitle:row.campaign_title,groupId:productGroupId,label:rule.label};
   }catch(error){await c.rollback();throw error;}
   finally{c.release();}
 }
