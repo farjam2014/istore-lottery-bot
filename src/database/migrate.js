@@ -113,7 +113,7 @@ async function migrationStatementAlreadyApplied(connection,file,index){
   if(file==='20261209_001_configurable_discount_product_groups.sql'){
     if(index===0){
       if(!await hasTable(connection,'discount_product_groups'))return false;
-      return allSchemaChecks(connection,[
+      const checks=await Promise.all([
         hasColumn(connection,'discount_product_groups','group_key'),
         hasColumn(connection,'discount_product_groups','name'),
         hasColumn(connection,'discount_product_groups','status'),
@@ -123,7 +123,9 @@ async function migrationStatementAlreadyApplied(connection,file,index){
         hasIndex(connection,'discount_product_groups','PRIMARY'),
         hasIndex(connection,'discount_product_groups','uq_discount_product_group_key'),
         hasIndex(connection,'discount_product_groups','uq_discount_product_group_name')
-      ],'Incompatible discount_product_groups table exists. Inspect it before migration recovery.');
+      ]);
+      if(checks.every(Boolean))return true;
+      throw new Error('Incompatible or partial discount_product_groups table exists. Inspect it before migration recovery.');
     }
     if(index===1)return false; // Seed inserts are idempotent and preserve the two legacy group IDs.
     if(index===2)return false; // Only legacy JSON keys are transformed; replay becomes a no-op.
@@ -143,7 +145,8 @@ async function migrationStatementAlreadyApplied(connection,file,index){
         getColumnDefinition(connection,'campaign_discount_redemptions','product_group'),
         getColumnDefinition(connection,'campaign_discount_redemptions','product_group_id')
       ]);
-      if(!labelColumn&&!groupColumn)return false;
+      const legacyLabel=labelColumn&&String(labelColumn.COLUMN_TYPE).toLowerCase()==="enum('phone','accessories')"&&labelColumn.IS_NULLABLE==='NO';
+      if(legacyLabel&&!groupColumn)return false;
       const labelReady=labelColumn&&String(labelColumn.COLUMN_TYPE).toLowerCase()==='varchar(100)'&&labelColumn.IS_NULLABLE==='NO';
       const groupReady=groupColumn&&String(groupColumn.COLUMN_TYPE).toLowerCase()==='bigint unsigned'&&groupColumn.IS_NULLABLE==='YES';
       if(labelReady&&groupReady)return true;
