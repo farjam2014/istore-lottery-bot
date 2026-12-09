@@ -1,27 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {calculateDiscount,validateDiscountRules,DISCOUNT_GROUPS} from '../../src/modules/discounts/discount.service.js';
+import {calculateDiscount,validateDiscountRules} from '../../src/modules/discounts/discount.service.js';
 import {CAMPAIGN_AUDIENCE_LABELS} from '../../src/modules/broadcast/campaign-broadcast.service.js';
 
-test('a discount offer supports exactly one of the two approved product groups',()=>{
-  const phone=validateDiscountRules({phone:{mode:'percent',percentBasisPoints:1250}});
-  const accessories=validateDiscountRules({accessories:{mode:'fixed',fixedAmount:2_000_000}});
-  assert.equal(phone.phone.percentBasisPoints,1250);
-  assert.equal(accessories.accessories.fixedAmount,2_000_000);
-  assert.deepEqual(Object.keys(DISCOUNT_GROUPS),['phone','accessories']);
-  assert.throws(()=>validateDiscountRules({
-    phone:{mode:'percent',percentBasisPoints:500},
-    accessories:{mode:'fixed',fixedAmount:1000}
-  }),/فقط یک گروه کالایی/);
-  assert.throws(()=>validateDiscountRules({other:{mode:'fixed',fixedAmount:1000}}),/گروه کالایی/);
+test('a campaign discount offer supports multiple dynamically identified product groups with independent rules',()=>{
+  const rules=validateDiscountRules({
+    11:{mode:'percent',percentBasisPoints:1250},
+    28:{mode:'fixed',fixedAmount:2_000_000},
+    93:{mode:'percent',percentBasisPoints:750}
+  });
+  assert.deepEqual(Object.keys(rules),['11','28','93']);
+  assert.equal(rules['11'].percentBasisPoints,1250);
+  assert.equal(rules['28'].fixedAmount,2_000_000);
+  assert.equal(rules['93'].percentBasisPoints,750);
+  assert.equal(rules['11'].groupId,11);
 });
 
-test('discount rules allow only percentage or fixed amount, never a combined method',()=>{
-  assert.throws(()=>validateDiscountRules({phone:{mode:'both',percentBasisPoints:500,fixedAmount:500_000}}),/روش تخفیف/);
-  assert.throws(()=>validateDiscountRules({phone:{mode:'cashback',percentBasisPoints:500}}),/روش تخفیف/);
-  assert.throws(()=>validateDiscountRules({phone:{mode:'percent',percentBasisPoints:10001}}),/درصد تخفیف/);
-  assert.throws(()=>validateDiscountRules({phone:{mode:'fixed',fixedAmount:0}}),/مبلغ ثابت/);
-  assert.throws(()=>validateDiscountRules({}),/فقط یک گروه کالایی/);
+test('discount rules reject missing or malformed product group identifiers',()=>{
+  assert.throws(()=>validateDiscountRules({}),/حداقل یک گروه/);
+  assert.throws(()=>validateDiscountRules({phone:{mode:'percent',percentBasisPoints:500}}),/گروه کالایی/);
+  assert.throws(()=>validateDiscountRules({0:{mode:'fixed',fixedAmount:1000}}),/گروه کالایی/);
+  assert.throws(()=>validateDiscountRules({'-1':{mode:'fixed',fixedAmount:1000}}),/گروه کالایی/);
+});
+
+test('each selected product group must have exactly one valid discount method',()=>{
+  assert.throws(()=>validateDiscountRules({1:{mode:'both',percentBasisPoints:500,fixedAmount:500_000}}),/روش تخفیف/);
+  assert.throws(()=>validateDiscountRules({2:{mode:'cashback',percentBasisPoints:500}}),/روش تخفیف/);
+  assert.throws(()=>validateDiscountRules({3:{mode:'percent',percentBasisPoints:10001}}),/درصد تخفیف/);
+  assert.throws(()=>validateDiscountRules({4:{mode:'fixed',fixedAmount:0}}),/مبلغ ثابت/);
 });
 
 test('percentage discount uses basis points and rounds down to whole tomans',()=>{
