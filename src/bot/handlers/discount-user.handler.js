@@ -41,7 +41,6 @@ async function showDiscountCodePage(ctx,page=0){
   const lines=result.rows.map((row,index)=>{
     const selected=Number(row.selected_product_group_id||0);
     const selectedRule=selected?(row.rules||{})[String(selected)]:null;
-    const ruleLines=Object.values(row.rules||{}).map(rule=>'• '+discountRuleDescription(rule));
     return (index+1)+') '+row.campaign_title+
       '\nکد: '+row.code+
       '\nوضعیت: '+discountCodeStatusLabel(row.status)+
@@ -72,7 +71,8 @@ async function showDiscountCodeDetails(ctx,codeId,page=0){
   if(!detail)throw new Error('کد تخفیف پیدا نشد یا متعلق به حساب شما نیست.');
   const selected=Number(detail.selected_product_group_id||0);
   const selectedRule=selected?(detail.rules||{})[String(selected)]:null;
-  const rules=Object.values(detail.rules||{}).map(rule=>'• '+discountRuleDescription(rule));
+  const allRules=Object.values(detail.rules||{}).map(rule=>'• '+discountRuleDescription(rule));
+  const rules=allRules.slice(0,12);
   const lines=[
     '🎫 جزئیات کد تخفیف',
     '',
@@ -84,7 +84,8 @@ async function showDiscountCodeDetails(ctx,codeId,page=0){
     'گروه انتخاب‌شده: '+(selectedRule?.label||'انتخاب نشده'),
     '',
     'گروه‌های مجاز و میزان تخفیف:',
-    ...(rules.length?rules:['• اطلاعات قانون تخفیف موجود نیست.'])
+    ...(rules.length?rules:['• اطلاعات قانون تخفیف موجود نیست.']),
+    ...(allRules.length>rules.length?['• '+(allRules.length-rules.length)+' گروه دیگر وجود دارد؛ همه گروه‌ها در بخش انتخاب گروه قابل مشاهده‌اند.']:[])
   ];
   if(detail.redeemed_at)lines.push('','تاریخ مصرف: '+formatTehranDateTime(detail.redeemed_at));
   if(detail.redemptions.length){
