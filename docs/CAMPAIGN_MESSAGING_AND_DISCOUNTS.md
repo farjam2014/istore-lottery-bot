@@ -23,21 +23,21 @@ Draw-result notices are restricted to winners or non-winners and are prepared af
 
 One discount offer can be created for a campaign after its draw is completed. Codes are issued to all active, eligible non-winners in that campaign; there is no participant-side marketing preference gate. Each eligible participant receives one unique code for that offer.
 
-Each offer is restricted to exactly one product group:
-- Phones
-- Accessories
+Product groups are a configurable catalog, not a hard-coded two-value enum. Super-admins can create any number of groups with administrator-defined names, rename them, and deactivate them. The two initial groups are **Phones** and **Accessories**. Deactivating a group removes it from new offers and new customer selections, but does not rewrite rules already snapshotted into previously issued codes or completed sales.
 
-The offer uses exactly one discount method:
+An offer can include any number of active product groups. The administrator selects the groups included in that campaign offer and configures an independent discount rule for each group. Each group rule uses exactly one method:
 - Percentage discount
 - Fixed amount discount
 
-A code cannot combine both product groups or both discount methods. Rules are copied into each issued code and cannot be silently changed later. Each code is unique, belongs to one participant, and can be consumed only once.
+The rules, group IDs, and group-name snapshots are copied into the offer and each issued code. Changing a catalog name or deactivating a group does not silently alter an existing offer or issued code. A participant can select exactly one of the groups included in their code. They may change the selection while the code is still unused and no in-store redemption has started. The selection is locked when the seller starts redemption.
+
+The offer is campaign-scoped and each participant receives at most one code for that campaign. That code can be successfully consumed only once. A participant may receive and use a separate campaign discount in another campaign. Rejected or expired confirmation attempts release the same code while valid; they do not create another code or permit a second successful use.
 
 All discount values and purchase amounts are in Iranian tomans. Percentage values are stored as basis points. The calculated discount is capped at the purchase amount, so the final payable amount cannot become negative.
 
 ## In-store redemption
 
-This release provides a manual in-store workflow, not a POS integration. An authorized super-admin enters the discount code, selects the matching product group, records whether the customer is new or existing, and enters the purchase amount in tomans. The bot calculates the discount and sends the transaction details to the code owner in Telegram for confirmation.
+This release provides a manual in-store workflow, not a POS integration. The customer first selects one eligible product group through the Telegram bot. An authorized super-admin enters the discount code, verifies the customer's saved group selection, records whether the customer is new or existing, and enters the purchase amount in tomans. The service rechecks the selected group under a database row lock before starting the redemption, so a changed or stale selection cannot be applied accidentally. The bot calculates the discount and sends the transaction details to the code owner in Telegram for confirmation.
 
 - A code is reserved for at most 10 minutes, or until its own expiry if sooner.
 - Customer confirmation consumes the code once.
@@ -55,6 +55,6 @@ These are operational records entered during manual redemption. They are not pro
 
 ## Data and deployment notes
 
-Migration `20261207_001_campaign_marketing_discounts.sql` creates the campaign-messaging and discount tables. The participant-facing promotional-message preference is not part of the user experience or delivery decision. Deployment still requires the normal migration approval and release procedure; this PR must not be merged or deployed automatically.
+Migration `20261207_001_campaign_marketing_discounts.sql` creates the campaign-messaging and initial discount tables. Migration `20261209_001_configurable_discount_product_groups.sql` adds the configurable product-group catalog, migrates the initial phone/accessories rules and historical redemption labels, and stores the customer's selected group. The participant-facing promotional-message preference is not part of the user experience or delivery decision. Deployment still requires the normal migration approval and release procedure; this PR must not be merged or deployed automatically.
 
 Promotional messaging must still follow the laws and platform rules applicable to the business and its recipients. Removing the in-bot preference control does not override those requirements.
