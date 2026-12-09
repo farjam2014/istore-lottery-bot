@@ -350,8 +350,37 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
         await pool.execute("INSERT INTO support_sessions(telegram_user_id,step,category,last_update_id) VALUES(?,'new_message','technical',NULL)",[preCursorSessionUserId]);
         await pool.execute("INSERT INTO profile_change_sessions(telegram_user_id,step,last_update_id) VALUES(?,'full_name',900003)",[preCursorSessionUserId]);
       }
+      let retentionParticipantId=null;
+      if(version==='20261209_002_profile_change_request_value_retention.sql'){
+        // Recreate the legacy duplicate-value column and historical rows to exercise the cleanup migration.
+        await pool.execute('ALTER TABLE profile_change_requests ADD COLUMN previous_profile JSON NULL AFTER requested_profile');
+        const retentionTelegramId=String(680000000000000000n+(BigInt(Date.now())%1000000000n));
+        const [participant]=await pool.execute(
+          'INSERT INTO participants(telegram_user_id,full_name,phone,instagram_handle) VALUES(?,?,?,?)',
+          [retentionTelegramId,'Retention Migration Fixture','+989129876543','retention_fixture']
+        );
+        retentionParticipantId=participant.insertId;
+        await pool.execute(
+          "INSERT INTO profile_change_requests(participant_id,requested_profile,previous_profile,status) VALUES(?,JSON_OBJECT('field','national_id','value','1234567891'),JSON_OBJECT('field','national_id','value','1111111111'),'pending'),(?,JSON_OBJECT('field','national_id','value','2222222222'),JSON_OBJECT('field','national_id','value','3333333333'),'approved'),(?,JSON_OBJECT('field','national_id','value','4444444444'),JSON_OBJECT('field','national_id','value','5555555555'),'rejected')",
+          [retentionParticipantId,retentionParticipantId,retentionParticipantId]
+        );
+      }
       await pool.execute('DELETE FROM schema_migrations WHERE version=?',[version]);
       await migrate();
+      if(version==='20261209_002_profile_change_request_value_retention.sql'){
+        try{
+          const [requests]=await pool.execute('SELECT status,requested_profile FROM profile_change_requests WHERE participant_id=? ORDER BY id',[retentionParticipantId]);
+          const byStatus=new Map(requests.map(row=>[row.status,typeof row.requested_profile==='string'?JSON.parse(row.requested_profile):row.requested_profile]));
+          assert.equal(byStatus.get('pending').value,'1234567891','Pending requested value must remain available for super-admin review.');
+          assert.deepEqual(byStatus.get('approved'),{field:'national_id'},'Approved requests must retain metadata only.');
+          assert.deepEqual(byStatus.get('rejected'),{field:'national_id'},'Rejected requests must retain metadata only.');
+          const [[previousColumn]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='profile_change_requests' AND COLUMN_NAME='previous_profile'");
+          assert.equal(Number(previousColumn.total),0,'Legacy previous_profile column must be dropped.');
+        }finally{
+          await pool.execute('DELETE FROM profile_change_requests WHERE participant_id=?',[retentionParticipantId]);
+          await pool.execute('DELETE FROM participants WHERE id=?',[retentionParticipantId]);
+        }
+      }
       const [[recovered]]=await pool.execute('SELECT checksum FROM schema_migrations WHERE version=?',[version]);
       assert.match(recovered?.checksum||'',/^[a-f0-9]{64}$/,'Replay guard failed for '+version);
       if(preCursorRegistrationUserId){
