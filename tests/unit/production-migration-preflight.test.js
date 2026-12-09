@@ -44,11 +44,12 @@ const expectedReleaseMigrations=[
   '20261207_001_campaign_marketing_discounts.sql',
   '20261208_001_remove_privacy_consent.sql',
   '20261208_002_campaign_profile_requirements.sql',
-  '20261209_001_configurable_discount_product_groups.sql'
+  '20261209_001_configurable_discount_product_groups.sql',
+  '20261209_002_profile_change_request_value_retention.sql'
 ];
 
 test('production migration preflight enumerates every release migration in order',()=>{
-  assert.equal(expectedReleaseMigrations.length,39);
+  assert.equal(expectedReleaseMigrations.length,40);
   for(const migration of expectedReleaseMigrations){
     assert.ok(preflight.includes(migration),`preflight is missing ${migration}`);
   }
@@ -75,7 +76,7 @@ test('production migration preflight checks replay and campaign profile schema c
     "table_name='payment_orders' AND column_name IN ('requested_code_count','card_poster_file_id','code_issuance_status')",
     "table_name='campaign_codes' AND column_name IN ('sequence_number','random_prefix','random_suffix','format_version','status','payment_order_id')",
     "table_name='participant_profile_requirement_sessions' AND column_name IN ('step','last_update_id','updated_at')",
-    "table_name='profile_change_requests' AND column_name='previous_profile'",
+    "table_name='profile_change_requests' AND column_name IN ('requested_profile','status','reviewed_by','reviewed_at')",
     "table_name='campaign_discount_redemptions' AND column_name IN ('discount_code_id','customer_type','product_group_id','product_group','purchase_amount_toman','discount_amount_toman','final_amount_toman','status','confirmation_expires_at')",
     "table_name='discount_product_groups' AND column_name IN ('id','group_key','name','status','created_by')",
   ]){
@@ -225,6 +226,12 @@ test('post-migration integrity checks cover prepared draw encryption and keyring
   ]){
     assert.ok(postMigrationIntegrity.includes(fragment),`post-migration integrity check is missing ${fragment}`);
   }
+});
+
+test('post-migration integrity checks ensure resolved profile corrections retain no raw values',()=>{
+  assert.ok(postMigrationIntegrity.includes("COLUMN_NAME='previous_profile'"));
+  assert.ok(postMigrationIntegrity.includes("status IN ('approved','rejected')"));
+  assert.ok(postMigrationIntegrity.includes("JSON_CONTAINS_PATH(requested_profile,'one','$.value')"));
 });
 
 test('post-migration integrity checks cover dynamic discount groups and one-time-per-campaign usage',()=>{
