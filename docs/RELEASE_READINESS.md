@@ -39,7 +39,7 @@ Unless that separate approval explicitly authorizes otherwise, take and verify a
 
 ## 3. Migration order and behavior
 
-The migration runner sorts SQL files lexicographically by filename. The current source contains 39 migrations, applied in this order:
+The migration runner sorts SQL files lexicographically by filename. The current source contains 40 migrations, applied in this order:
 
 1. `20261114_001_payment_expiry_reference.sql` — removes the one-order-per-entry restriction, adds unique payment references, expiry metadata, and outbox delivery metadata.
 2. `20261114_002_campaign_details.sql` — adds campaign poster, prize, draw, terms, and payment-method fields and expands the campaign wizard.
@@ -80,6 +80,7 @@ The migration runner sorts SQL files lexicographically by filename. The current 
 37. `20261208_001_remove_privacy_consent.sql` — removes the obsolete participant consent version/timestamp columns and their index; the historical migration remains unchanged and participant rows are not deleted.
 38. `20261208_002_campaign_profile_requirements.sql` — adds participant DOB/national-ID fields, per-campaign requirement flags and entry snapshots, paid order code-issuance state, order-level admin exceptions, and profile-completion sessions.
 39. `20261209_001_configurable_discount_product_groups.sql` — replaces fixed discount product-group values with a dynamic catalog, migrates the initial phone/accessories rules and historical redemption labels, snapshots customer group selection, and records redemption group IDs for once-per-campaign reporting.
+40. `20261209_002_profile_change_request_value_retention.sql` — removes the duplicate previous-value column and scrubs resolved correction-request payloads to metadata-only while preserving pending requests for super-admin review.
 
 Important migration properties:
 
