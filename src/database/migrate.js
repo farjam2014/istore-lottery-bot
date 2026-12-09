@@ -270,6 +270,11 @@ async function migrationStatementAlreadyApplied(connection,file,index){
     if(index===9)return hasColumn(connection,'profile_change_requests','previous_profile');
     throw new Error('Unexpected statement index in 20261208_002_campaign_profile_requirements.sql.');
   }
+  if(file==='20261209_002_profile_change_request_value_retention.sql'){
+    if(index===0)return false; // Metadata-only rewrite is idempotent and can be replayed.
+    if(index===1)return !(await hasColumn(connection,'profile_change_requests','previous_profile'));
+    throw new Error('Unexpected statement index in 20261209_002_profile_change_request_value_retention.sql.');
+  }
   if(file==='20261207_001_campaign_marketing_discounts.sql'){
     const checks=[
       [
