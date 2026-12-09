@@ -76,7 +76,7 @@ test('production migration preflight checks replay and campaign profile schema c
     "table_name='campaign_codes' AND column_name IN ('sequence_number','random_prefix','random_suffix','format_version','status','payment_order_id')",
     "table_name='participant_profile_requirement_sessions' AND column_name IN ('step','last_update_id','updated_at')",
     "table_name='profile_change_requests' AND column_name='previous_profile'",
-    "table_name='campaign_discount_redemptions' AND column_name IN ('product_group_id','product_group')",
+    "table_name='campaign_discount_redemptions' AND column_name IN ('discount_code_id','customer_type','product_group_id','product_group','purchase_amount_toman','discount_amount_toman','final_amount_toman','status','confirmation_expires_at')",
     "table_name='discount_product_groups' AND column_name IN ('group_key','name','status')",
   ]){
     assert.ok(preflight.includes(fragment),`preflight is missing schema capability check: ${fragment}`);
@@ -228,9 +228,11 @@ test('post-migration integrity checks cover prepared draw encryption and keyring
 });
 
 test('post-migration integrity checks cover dynamic discount groups and one-time-per-campaign usage',()=>{
-  assert.match(postMigrationIntegrity,/FROM discount_product_groups/);
-  assert.match(postMigrationIntegrity,/GROUP BY campaign_id,participant_id[\\s\\S]*?HAVING COUNT\\(\\*\\)>1/);
-  assert.match(postMigrationIntegrity,/SUM\\(r\\.status='confirmed'\\)[\\s\\S]*?HAVING SUM\\(r\\.status='confirmed'\\)>1/);
+  assert.ok(postMigrationIntegrity.includes('FROM discount_product_groups'));
+  assert.ok(postMigrationIntegrity.includes('GROUP BY campaign_id,participant_id'));
+  assert.ok(postMigrationIntegrity.includes('HAVING COUNT(*)>1'));
+  assert.ok(postMigrationIntegrity.includes("SUM(r.status='confirmed')"));
+  assert.ok(postMigrationIntegrity.includes("HAVING SUM(r.status='confirmed')>1"));
 });
 
 test('post-migration integrity checks detect campaign code counter drift and duplicate sequences',()=>{
