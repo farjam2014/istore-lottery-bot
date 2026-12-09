@@ -267,7 +267,16 @@ async function migrationStatementAlreadyApplied(connection,file,index){
       if(!type.includes("'date_of_birth'")&&!type.includes("'national_id'"))return false;
       throw new Error('Partial profile-change session enum detected. Inspect profile_change_sessions before migration recovery.');
     }
-    if(index===9)return hasColumn(connection,'profile_change_requests','previous_profile');
+    if(index===9){
+      const hasPrevious=await hasColumn(connection,'profile_change_requests','previous_profile');
+      if(hasPrevious)return true;
+      const [[downstreamMigration]]=await connection.execute(
+        'SELECT COUNT(*) AS total FROM schema_migrations WHERE version=?',
+        ['20261209_002_profile_change_request_value_retention.sql']
+      );
+      if(Number(downstreamMigration.total)>0)return true;
+      return false;
+    }
     throw new Error('Unexpected statement index in 20261208_002_campaign_profile_requirements.sql.');
   }
   if(file==='20261209_002_profile_change_request_value_retention.sql'){
