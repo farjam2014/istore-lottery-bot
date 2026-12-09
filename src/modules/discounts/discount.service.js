@@ -52,54 +52,68 @@ export async function createDiscountProductGroup({name,createdBy}={}){
   const normalized=normalizeDiscountGroupName(name);
   validateDiscountAdminId(createdBy);
   const groupKey='custom-'+randomBytes(10).toString('hex');
+  const c=await pool.getConnection();
   try{
-    const [result]=await pool.execute(
+    await c.beginTransaction();
+    const [result]=await c.execute(
       "INSERT INTO discount_product_groups(group_key,name,status,created_by) VALUES(?,?,'active',?)",
       [groupKey,normalized,String(createdBy)]
     );
-    await pool.execute(
+    await c.execute(
       "INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,'discount.product_group_created','discount_product_group',?,?)",
       [String(createdBy),getCorrelationId(),Number(result.insertId),JSON.stringify({name:normalized})]
     );
+    await c.commit();
     return {id:Number(result.insertId),name:normalized,status:'active'};
   }catch(error){
+    await c.rollback();
     if(error.code==='ER_DUP_ENTRY')throw new Error('گروهی با این نام از قبل وجود دارد.');
     throw error;
-  }
+  }finally{c.release();}
 }
 
 export async function renameDiscountProductGroup({groupId,name,updatedBy}={}){
   const id=Number(groupId),normalized=normalizeDiscountGroupName(name);
   validateDiscountAdminId(updatedBy);
   if(!Number.isSafeInteger(id)||id<1)throw new TypeError('شناسه گروه معتبر نیست.');
+  const c=await pool.getConnection();
   try{
-    const [[current]]=await pool.execute('SELECT id,name FROM discount_product_groups WHERE id=?',[id]);
+    await c.beginTransaction();
+    const [[current]]=await c.execute('SELECT id,name FROM discount_product_groups WHERE id=? FOR UPDATE',[id]);
     if(!current)throw new Error('گروه کالایی پیدا نشد.');
-    await pool.execute('UPDATE discount_product_groups SET name=? WHERE id=?',[normalized,id]);
-    await pool.execute(
+    await c.execute('UPDATE discount_product_groups SET name=? WHERE id=?',[normalized,id]);
+    await c.execute(
       "INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,'discount.product_group_renamed','discount_product_group',?,?)",
       [String(updatedBy),getCorrelationId(),id,JSON.stringify({previousName:current.name,newName:normalized})]
     );
+    await c.commit();
     return {id,name:normalized};
   }catch(error){
+    await c.rollback();
     if(error.code==='ER_DUP_ENTRY')throw new Error('گروه دیگری با این نام وجود دارد.');
     throw error;
-  }
+  }finally{c.release();}
 }
 
 export async function setDiscountProductGroupStatus({groupId,status,updatedBy}={}){
   const id=Number(groupId);
   if(!Number.isSafeInteger(id)||id<1||!['active','inactive'].includes(status))throw new TypeError('وضعیت گروه کالایی معتبر نیست.');
   validateDiscountAdminId(updatedBy);
-  const [[current]]=await pool.execute('SELECT id,name,status FROM discount_product_groups WHERE id=?',[id]);
-  if(!current)throw new Error('گروه کالایی پیدا نشد.');
-  if(current.status===status)return current;
-  await pool.execute('UPDATE discount_product_groups SET status=? WHERE id=?',[status,id]);
-  await pool.execute(
-    "INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,'discount.product_group_status_changed','discount_product_group',?,?)",
-    [String(updatedBy),getCorrelationId(),id,JSON.stringify({name:current.name,previousStatus:current.status,status})]
-  );
-  return {id,name:current.name,status};
+  const c=await pool.getConnection();
+  try{
+    await c.beginTransaction();
+    const [[current]]=await c.execute('SELECT id,name,status FROM discount_product_groups WHERE id=? FOR UPDATE',[id]);
+    if(!current)throw new Error('گروه کالایی پیدا نشد.');
+    if(current.status===status){await c.commit();return current;}
+    await c.execute('UPDATE discount_product_groups SET status=? WHERE id=?',[status,id]);
+    await c.execute(
+      "INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,'discount.product_group_status_changed','discount_product_group',?,?)",
+      [String(updatedBy),getCorrelationId(),id,JSON.stringify({name:current.name,previousStatus:current.status,status})]
+    );
+    await c.commit();
+    return {id,name:current.name,status};
+  }catch(error){await c.rollback();throw error;}
+  finally{c.release();}
 }
 
 export async function getParticipantDiscountCodeForSelection({codeId,telegramUserId}={}){
@@ -115,8 +129,9 @@ export async function getParticipantDiscountCodeForSelection({codeId,telegramUse
 }
 
 export async function selectDiscountCodeProductGroup({codeId,groupId,telegramUserId}={}){
-  const id=Number(codeId),productGroupId=Number(groupId),c=await pool.getConnection();
+  const id=Number(codeId),productGroupId=Number(groupId);
   if(!Number.isSafeInteger(id)||id<1||!Number.isSafeInteger(productGroupId)||productGroupId<1)throw new TypeError('شناسه کد یا گروه کالایی معتبر نیست.');
+  const c=await pool.getConnection();
   try{
     await c.beginTransaction();
     const [[row]]=await c.execute(
