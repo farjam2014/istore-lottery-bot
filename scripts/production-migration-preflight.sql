@@ -105,7 +105,7 @@ SELECT COUNT(*) AS prepared_draw_count
 FROM campaign_draws
 WHERE status='prepared';
 
--- Migration history and presence of all 39 release migrations.
+-- Migration history and presence of all 40 release migrations.
 SELECT version, checksum, applied_at
 FROM schema_migrations
 ORDER BY version;
@@ -154,6 +154,7 @@ FROM (
   UNION ALL SELECT '20261208_001_remove_privacy_consent.sql'
   UNION ALL SELECT '20261208_002_campaign_profile_requirements.sql'
   UNION ALL SELECT '20261209_001_configurable_discount_product_groups.sql'
+  UNION ALL SELECT '20261209_002_profile_change_request_value_retention.sql'
 ) expected
 LEFT JOIN schema_migrations actual ON actual.version=expected.version
 ORDER BY expected.version;
@@ -455,7 +456,7 @@ WHERE table_schema=DATABASE()
     OR (table_name='participants' AND column_name IN ('date_of_birth','national_id'))
     OR (table_name='campaigns' AND column_name IN ('require_date_of_birth','require_national_id'))
     OR (table_name='campaign_entries' AND column_name='required_profile_fields')
-    OR (table_name='profile_change_requests' AND column_name='previous_profile')
+    OR (table_name='profile_change_requests' AND column_name IN ('requested_profile','status','reviewed_by','reviewed_at'))
     OR (table_name='participant_profile_requirement_sessions' AND column_name IN ('step','last_update_id','updated_at'))
     OR (table_name='payment_order_code_exceptions' AND column_name IN ('order_id','campaign_id','admin_telegram_id','reason','created_at'))
   )
