@@ -1,7 +1,18 @@
 import {Markup} from 'telegraf';
 import {pool} from '../../database/pool.js';
 import {isConfiguredSuperAdmin} from '../../modules/admin/admin-role.service.js';
-import {DISCOUNT_GROUPS,createCampaignDiscountOffer,createDiscountRedemption,getDiscountCodeForRedemption,getDiscountReport,listDiscountCampaigns,previewEligibleDiscountRecipients} from '../../modules/discounts/discount.service.js';
+import {
+  createCampaignDiscountOffer,
+  createDiscountProductGroup,
+  createDiscountRedemption,
+  getDiscountCodeForRedemption,
+  getDiscountReport,
+  listDiscountCampaigns,
+  listDiscountProductGroups,
+  previewEligibleDiscountRecipients,
+  renameDiscountProductGroup,
+  setDiscountProductGroupStatus
+} from '../../modules/discounts/discount.service.js';
 import {formatTehranDateTime,parseJalaliDateTime} from '../../shared/datetime.js';
 
 const canManage=ctx=>Boolean(ctx.from?.id&&isConfiguredSuperAdmin(ctx.from.id));
@@ -9,6 +20,7 @@ const canRedeem=ctx=>Boolean(ctx.from?.id&&isConfiguredSuperAdmin(ctx.from.id));
 const denied=ctx=>ctx.answerCbQuery('برای این عملیات مجوز ندارید.',{show_alert:true});
 const digits=value=>String(value??'').replace(/[۰-۹٠-٩]/g,d=>({'۰':'0','۱':'1','۲':'2','۳':'3','۴':'4','۵':'5','۶':'6','۷':'7','۸':'8','۹':'9','٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9'}[d]));
 const money=value=>Number(value||0).toLocaleString('fa-IR');
+
 async function respond(ctx,text,keyboard){
   const message=ctx.callbackQuery?.message;
   if(message){
@@ -22,7 +34,9 @@ async function respond(ctx,text,keyboard){
   }
   return ctx.reply(text,keyboard);
 }
+
 const parsePayload=value=>typeof value==='string'?JSON.parse(value):value||{};
+
 async function getSession(id){
   const [[row]]=await pool.execute(
     'SELECT step,campaign_id,discount_code_id,payload,last_update_id,updated_at FROM discount_admin_sessions WHERE telegram_user_id=? AND updated_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)',
@@ -34,6 +48,7 @@ async function getSession(id){
   }
   return {...row,payload:parsePayload(row.payload)};
 }
+
 async function saveSession(ctx,step,fields={}){
   const updateId=Number(ctx.update?.update_id);
   if(!Number.isSafeInteger(updateId))throw new TypeError('شناسه به‌روزرسانی تلگرام معتبر نیست.');
@@ -49,18 +64,20 @@ async function saveSession(ctx,step,fields={}){
   );
   return {step,campaign_id:campaignId,discount_code_id:codeId,payload,last_update_id:updateId};
 }
+
 async function clearSession(id,expectedUpdateId){
   const [result]=await pool.execute('DELETE FROM discount_admin_sessions WHERE telegram_user_id=? AND last_update_id=?',[String(id),Number(expectedUpdateId)]);
   return Number(result.affectedRows)===1;
 }
-function ruleDescription(key,rule){
-  return DISCOUNT_GROUPS[key]+': '+(rule.mode==='percent'
-    ?'درصدی ('+(Number(rule.percentBasisPoints)/100)+'٪)'
-    :'مبلغ ثابت ('+money(rule.fixedAmount)+' تومان)');
-}
+
+const ruleDescription=rule=>rule.mode==='percent'
+  ?'درصدی ('+(Number(rule.percentBasisPoints)/100)+'٪)'
+  :'مبلغ ثابت ('+money(rule.fixedAmount)+' تومان)';
+
 async function showDiscountHome(ctx){
   const campaigns=await listDiscountCampaigns();
   const buttons=[];
+  if(canManage(ctx))buttons.push([Markup.button.callback('🗂 مدیریت گروه‌های کالایی','admin:discount:groups')]);
   for(const campaign of campaigns){
     const label='#'+campaign.id+' '+String(campaign.title).slice(0,30);
     if(campaign.offer_id)buttons.push([Markup.button.callback('📊 گزارش تخفیف | '+label,'admin:discount:report:'+campaign.id)]);
@@ -68,49 +85,75 @@ async function showDiscountHome(ctx){
   }
   if(canRedeem(ctx))buttons.unshift([Markup.button.callback('🔎 استعلام و اعمال کد تخفیف','admin:discount:redeem')]);
   buttons.push([Markup.button.callback('↩️ بازگشت به پنل مدیریت','admin:home')]);
-  return respond(ctx,'🎫 مدیریت تخفیف‌های کمپین\n\nپس از تکمیل قرعه‌کشی می‌توانید برای غیر برندگان واجد شرایط، یک کد تخفیف اختصاصی صادر کنید.',Markup.inlineKeyboard(buttons));
+  return respond(ctx,'🎫 مدیریت تخفیف‌های کمپین\n\nپس از تکمیل قرعه‌کشی می‌توانید برای غیر برندگان واجد شرایط، یک کد تخفیف اختصاصی صادر کنید. گروه‌های کالا و نرخ هر گروه را خودتان تعریف می‌کنید.',Markup.inlineKeyboard(buttons));
 }
+
+async function showGroupManager(ctx,session){
+  const groups=await listDiscountProductGroups({includeInactive:true});
+  const buttons=[];
+  buttons.push([Markup.button.callback('➕ افزودن گروه کالایی','admin:discount:group-add:'+session.last_update_id)]);
+  for(const group of groups){
+    const nextStatus=group.status==='active'?'inactive':'active';
+    const statusLabel=group.status==='active'?'🟢 فعال — غیرفعال‌سازی':'⚪ غیرفعال — فعال‌سازی';
+    buttons.push([Markup.button.callback(statusLabel+' | '+group.name,'admin:discount:group-status:'+group.id+':'+nextStatus+':'+session.last_update_id)]);
+    buttons.push([Markup.button.callback('✏️ تغییر نام | '+group.name,'admin:discount:group-rename:'+group.id+':'+session.last_update_id)]);
+  }
+  buttons.push([Markup.button.callback('↩️ بازگشت به تخفیف‌ها','admin:discounts')]);
+  const active=groups.filter(group=>group.status==='active').length;
+  return respond(ctx,'🗂 گروه‌های کالایی تخفیف\n\nگروه فعال: '+money(active)+'\nگروه غیرفعال: '+money(groups.length-active)+'\n\nمی‌توانید هر تعداد گروه با نام دلخواه بسازید، نام آن‌ها را تغییر دهید یا گروه را از انتخاب‌های جدید خارج کنید. غیرفعال‌کردن گروه، کدهای قبلی و قوانین ثبت‌شده آن‌ها را تغییر نمی‌دهد.',Markup.inlineKeyboard(buttons));
+}
+
 async function showOfferGroup(ctx,session){
-  const buttons=Object.entries(DISCOUNT_GROUPS).map(([key,label])=>[
-    Markup.button.callback(label,'admin:discount:offer-group:'+key+':'+session.last_update_id)
+  const groups=await listDiscountProductGroups({includeInactive:false});
+  const selected=new Set((session.payload.selectedGroupIds||[]).map(Number));
+  const buttons=groups.map(group=>[
+    Markup.button.callback((selected.has(Number(group.id))?'✅ ':'▫️ ')+group.name,'admin:discount:offer-group:'+group.id+':'+session.last_update_id)
   ]);
+  buttons.push([Markup.button.callback('✅ ثبت گروه‌های انتخاب‌شده','admin:discount:offer-groups-done:'+session.last_update_id)]);
   buttons.push([Markup.button.callback('✖️ لغو','admin:discount:cancel:'+session.last_update_id)]);
-  return respond(ctx,'برای این طرح فقط یک گروه کالایی انتخاب کنید:',Markup.inlineKeyboard(buttons));
+  return respond(ctx,'گروه‌های مشمول این تخفیف را انتخاب کنید. می‌توانید چند گروه را هم‌زمان انتخاب کنید؛ برای هر گروه در مرحله بعد نرخ جداگانه تعیین می‌شود.\n\nانتخاب‌شده: '+money(selected.size),Markup.inlineKeyboard(buttons));
 }
+
+async function showRuleMode(ctx,session){
+  const groupId=Number(session.payload.currentGroupId);
+  const groups=await listDiscountProductGroups({includeInactive:false});
+  const group=groups.find(item=>Number(item.id)===groupId);
+  if(!group)throw new Error('گروه انتخاب‌شده حذف یا غیرفعال شده است؛ انتخاب گروه‌ها را دوباره انجام دهید.');
+  return respond(ctx,'روش تخفیف برای گروه «'+group.name+'» را انتخاب کنید:',Markup.inlineKeyboard([
+    [Markup.button.callback('فقط درصدی','admin:discount:offer-mode:percent:'+session.last_update_id)],
+    [Markup.button.callback('فقط مبلغ ثابت','admin:discount:offer-mode:fixed:'+session.last_update_id)],
+    [Markup.button.callback('✖️ لغو','admin:discount:cancel:'+session.last_update_id)]
+  ]));
+}
+
 async function showOfferConfirmation(ctx,session){
-  const [key,rule]=Object.entries(session.payload.rules||{})[0]||[];
+  const rules=Object.values(session.payload.rules||{});
+  const summary=rules.map(rule=>'• '+rule.label+': '+ruleDescription(rule)).join('\n');
   return respond(ctx,'پیش‌نمایش طرح تخفیف\n\nکمپین: #'+session.campaign_id+
     '\nمخاطبان: تمام غیر برندگان واجد شرایط'+
-    '\nگروه کالا: '+DISCOUNT_GROUPS[key]+
-    '\nروش تخفیف: '+ruleDescription(key,rule)+
-    '\nاعتبار تا: '+formatTehranDateTime(session.payload.expiresAt)+
-    '\n\nبرای هر مخاطب واجد شرایط یک کد اختصاصی و یک‌بارمصرف صادر می‌شود. با تأیید شما، صدور و ارسال کدها در صف قرار می‌گیرد.',
+    '\n\nگروه‌ها و تخفیف‌ها:\n'+summary+
+    '\n\nاعتبار تا: '+formatTehranDateTime(session.payload.expiresAt)+
+    '\n\nبرای هر مخاطب واجد شرایط یک کد اختصاصی صادر می‌شود. مشتری خودش فقط یکی از گروه‌های همین پیشنهاد را انتخاب می‌کند. تا قبل از شروع خرید می‌تواند انتخابش را تغییر دهد؛ پس از شروع خرید گروه قفل می‌شود. هر کد در هر کمپین فقط یک بار قابل مصرف است.',
     Markup.inlineKeyboard([
       [Markup.button.callback('✅ تأیید و صدور کدها','admin:discount:offer-confirm:'+session.last_update_id)],
       [Markup.button.callback('✖️ لغو','admin:discount:cancel:'+session.last_update_id)]
     ]));
 }
-async function showRedemptionGroups(ctx,session){
-  const rules=session.payload.rules||{};
-  const buttons=Object.keys(rules).map(key=>[
-    Markup.button.callback(DISCOUNT_GROUPS[key],'admin:discount:redeem-group:'+key+':'+session.last_update_id)
-  ]);
-  buttons.push([Markup.button.callback('✖️ لغو','admin:discount:cancel:'+session.last_update_id)]);
-  return respond(ctx,'کد معتبر است.\nکمپین: '+session.payload.campaignTitle+'\nکد: '+session.payload.code+
-    '\n\nگروه کالایی این کد را انتخاب کنید:',Markup.inlineKeyboard(buttons));
-}
+
 async function showCustomerType(ctx,session){
-  return respond(ctx,'مشتری از نظر سابقه خرید فروشگاه کدام گروه است؟',Markup.inlineKeyboard([
+  return respond(ctx,'گروه کالایی انتخاب‌شده توسط مشتری: '+session.payload.productGroup+'\n\nمشتری از نظر سابقه خرید فروشگاه کدام گروه است؟',Markup.inlineKeyboard([
     [Markup.button.callback('🆕 مشتری جدید','admin:discount:customer-type:new:'+session.last_update_id)],
     [Markup.button.callback('👤 مشتری قدیمی','admin:discount:customer-type:existing:'+session.last_update_id)],
     [Markup.button.callback('✖️ لغو','admin:discount:cancel:'+session.last_update_id)]
   ]));
 }
+
 async function showReport(ctx,campaignId){
   const report=await getDiscountReport(campaignId);
   if(!report.offer)return respond(ctx,'برای این کمپین طرح تخفیفی ثبت نشده است.',Markup.inlineKeyboard([[Markup.button.callback('↩️ بازگشت','admin:discounts')]]));
   const n=value=>money(Number(value||0));
   const codes=report.codes||{},sales=report.sales||{},recipients=report.recipients||{};
+  const groups=(report.groupSales||[]).map(row=>'• '+row.product_group+': '+n(row.confirmed_sales)+' خرید، '+n(row.discount_amount_toman)+' تومان تخفیف').join('\n');
   const text='📊 گزارش تخفیف کمپین #'+campaignId+
     '\nوضعیت صدور: '+report.offer.status+
     '\nاعتبار تا: '+formatTehranDateTime(report.offer.expires_at)+
@@ -126,7 +169,8 @@ async function showReport(ctx,campaignId){
     '\nمشتری قدیمی: '+n(sales.existing_customers)+
     '\nمبلغ خرید ثبت‌شده: '+n(sales.purchase_amount_toman)+' تومان'+
     '\nمجموع تخفیف: '+n(sales.discount_amount_toman)+' تومان'+
-    '\nمبلغ نهایی ثبت‌شده: '+n(sales.final_amount_toman)+' تومان';
+    '\nمبلغ نهایی ثبت‌شده: '+n(sales.final_amount_toman)+' تومان'+
+    '\n\nعملکرد به تفکیک گروه:\n'+(groups||'هنوز خرید تأییدشده‌ای ثبت نشده است.');
   return respond(ctx,text,Markup.inlineKeyboard([[Markup.button.callback('↩️ بازگشت به تخفیف‌ها','admin:discounts')]]));
 }
 
@@ -136,6 +180,44 @@ export function registerDiscountAdminHandlers(bot){
     await ctx.answerCbQuery();
     return showDiscountHome(ctx);
   });
+
+  bot.action('admin:discount:groups',async ctx=>{
+    if(!canManage(ctx))return denied(ctx);
+    const session=await saveSession(ctx,'group_manage',{campaign_id:null,discount_code_id:null,payload:{}});
+    await ctx.answerCbQuery();
+    return showGroupManager(ctx,session);
+  });
+
+  bot.action(/^admin:discount:group-add:(\d+)$/,async ctx=>{
+    if(!canManage(ctx))return denied(ctx);
+    const session=await getSession(ctx.from.id);
+    if(!session||session.step!=='group_manage'||Number(session.last_update_id)!==Number(ctx.match[1]))return ctx.answerCbQuery('این دکمه مربوط به نشست قبلی است.',{show_alert:true});
+    const saved=await saveSession(ctx,'group_name',{payload:{}});
+    await ctx.answerCbQuery();
+    return respond(ctx,'نام گروه کالایی جدید را ارسال کنید. حداکثر ۸۰ نویسه.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+saved.last_update_id)]]));
+  });
+
+  bot.action(/^admin:discount:group-rename:(\d+):(\d+)$/,async ctx=>{
+    if(!canManage(ctx))return denied(ctx);
+    const session=await getSession(ctx.from.id);
+    if(!session||session.step!=='group_manage'||Number(session.last_update_id)!==Number(ctx.match[2]))return ctx.answerCbQuery('این دکمه مربوط به نشست قبلی است.',{show_alert:true});
+    const saved=await saveSession(ctx,'group_rename',{payload:{groupId:Number(ctx.match[1])}});
+    await ctx.answerCbQuery();
+    return respond(ctx,'نام جدید گروه را ارسال کنید. نام گروه در کدهای تخفیف صادرشده قبلی تغییر نمی‌کند.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+saved.last_update_id)]]));
+  });
+
+  bot.action(/^admin:discount:group-status:(\d+):(active|inactive):(\d+)$/,async ctx=>{
+    if(!canManage(ctx))return denied(ctx);
+    const session=await getSession(ctx.from.id);
+    if(!session||session.step!=='group_manage'||Number(session.last_update_id)!==Number(ctx.match[3]))return ctx.answerCbQuery('این دکمه مربوط به نشست قبلی است.',{show_alert:true});
+    try{
+      await setDiscountProductGroupStatus({groupId:Number(ctx.match[1]),status:ctx.match[2],updatedBy:ctx.from.id});
+      const saved=await saveSession(ctx,'group_manage',{payload:{}});
+      await ctx.answerCbQuery('وضعیت گروه به‌روزرسانی شد.');
+      return showGroupManager(ctx,saved);
+    }catch(error){return ctx.answerCbQuery(error.message||'تغییر وضعیت گروه ناموفق بود.',{show_alert:true});}
+  });
+
   bot.action(/^admin:discount:offer:(\d+)$/,async ctx=>{
     if(!canManage(ctx))return denied(ctx);
     const campaignId=Number(ctx.match[1]);
@@ -144,34 +226,55 @@ export function registerDiscountAdminHandlers(bot){
       await pool.execute('DELETE FROM broadcast_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
       const count=await previewEligibleDiscountRecipients(campaignId);
       if(count<1)return ctx.answerCbQuery('شرکت‌کننده غیر برنده واجد شرایط وجود ندارد.',{show_alert:true});
-      const session=await saveSession(ctx,'offer_group',{campaign_id:campaignId,discount_code_id:null,payload:{}});
+      const groups=await listDiscountProductGroups({includeInactive:false});
+      if(!groups.length)return ctx.answerCbQuery('ابتدا حداقل یک گروه کالایی فعال ایجاد کنید.',{show_alert:true});
+      const session=await saveSession(ctx,'offer_group',{campaign_id:campaignId,discount_code_id:null,payload:{selectedGroupIds:[],rules:{}}});
       await ctx.answerCbQuery();
       return showOfferGroup(ctx,session);
     }catch(error){return ctx.answerCbQuery(error.message||'شروع طرح تخفیف ناموفق بود.',{show_alert:true});}
   });
-  bot.action(/^admin:discount:offer-group:(phone|accessories):(\d+)$/,async ctx=>{
+
+  bot.action(/^admin:discount:offer-group:(\d+):(\d+)$/,async ctx=>{
     if(!canManage(ctx))return denied(ctx);
     const session=await getSession(ctx.from.id);
     if(!session||session.step!=='offer_group'||Number(session.last_update_id)!==Number(ctx.match[2]))return ctx.answerCbQuery('این دکمه مربوط به نشست قبلی است.',{show_alert:true});
-    const saved=await saveSession(ctx,'offer_mode',{payload:{currentGroup:ctx.match[1]}});
+    const groups=await listDiscountProductGroups({includeInactive:false});
+    const group=groups.find(item=>Number(item.id)===Number(ctx.match[1]));
+    if(!group)return ctx.answerCbQuery('این گروه دیگر فعال نیست.',{show_alert:true});
+    const selected=new Set((session.payload.selectedGroupIds||[]).map(Number));
+    if(selected.has(Number(group.id)))selected.delete(Number(group.id));
+    else selected.add(Number(group.id));
+    const saved=await saveSession(ctx,'offer_group',{payload:{...session.payload,selectedGroupIds:[...selected]}});
     await ctx.answerCbQuery();
-    return respond(ctx,'روش تخفیف برای '+DISCOUNT_GROUPS[ctx.match[1]]+' را انتخاب کنید:',Markup.inlineKeyboard([
-      [Markup.button.callback('فقط درصدی','admin:discount:offer-mode:percent:'+saved.last_update_id)],
-      [Markup.button.callback('فقط مبلغ ثابت','admin:discount:offer-mode:fixed:'+saved.last_update_id)],
-      [Markup.button.callback('✖️ لغو','admin:discount:cancel:'+saved.last_update_id)]
-    ]));
+    return showOfferGroup(ctx,saved);
   });
+
+  bot.action(/^admin:discount:offer-groups-done:(\d+)$/,async ctx=>{
+    if(!canManage(ctx))return denied(ctx);
+    const session=await getSession(ctx.from.id);
+    if(!session||session.step!=='offer_group'||Number(session.last_update_id)!==Number(ctx.match[1]))return ctx.answerCbQuery('این دکمه مربوط به نشست قبلی است.',{show_alert:true});
+    const selected=(session.payload.selectedGroupIds||[]).map(Number);
+    if(!selected.length)return ctx.answerCbQuery('حداقل یک گروه کالایی انتخاب کنید.',{show_alert:true});
+    const groups=await listDiscountProductGroups({includeInactive:false});
+    const chosen=selected.map(id=>groups.find(group=>Number(group.id)===id)).filter(Boolean);
+    if(chosen.length!==selected.length)return ctx.answerCbQuery('یکی از گروه‌ها غیرفعال شده است؛ دوباره انتخاب کنید.',{show_alert:true});
+    const saved=await saveSession(ctx,'offer_mode',{payload:{...session.payload,groupIndex:0,currentGroupId:Number(chosen[0].id),currentGroupLabel:chosen[0].name,rules:{}}});
+    await ctx.answerCbQuery();
+    return showRuleMode(ctx,saved);
+  });
+
   bot.action(/^admin:discount:offer-mode:(percent|fixed):(\d+)$/,async ctx=>{
     if(!canManage(ctx))return denied(ctx);
     const session=await getSession(ctx.from.id);
-    if(!session||session.step!=='offer_mode'||Number(session.last_update_id)!==Number(ctx.match[2])||!session.payload.currentGroup)return ctx.answerCbQuery('این دکمه مربوط به نشست قبلی است.',{show_alert:true});
+    if(!session||session.step!=='offer_mode'||Number(session.last_update_id)!==Number(ctx.match[2])||!session.payload.currentGroupId)return ctx.answerCbQuery('این دکمه مربوط به نشست قبلی است.',{show_alert:true});
     const saved=await saveSession(ctx,'offer_values',{payload:{...session.payload,mode:ctx.match[1]}});
     await ctx.answerCbQuery();
     const prompt=ctx.match[1]==='percent'
-      ?'درصد تخفیف را وارد کنید؛ مثال: ۲ یا ۲٫۵'
-      :'مبلغ ثابت تخفیف را به تومان وارد کنید؛ مثال: ۲۰۰۰۰۰۰';
+      ?'درصد تخفیف برای گروه «'+session.payload.currentGroupLabel+'» را وارد کنید؛ مثال: ۲ یا ۲٫۵'
+      :'مبلغ ثابت تخفیف برای گروه «'+session.payload.currentGroupLabel+'» را به تومان وارد کنید؛ مثال: ۲۰۰۰۰۰۰';
     return respond(ctx,prompt,Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+saved.last_update_id)]]));
   });
+
   bot.action(/^admin:discount:offer-confirm:(\d+)$/,async ctx=>{
     if(!canManage(ctx))return denied(ctx);
     const session=await getSession(ctx.from.id);
@@ -183,11 +286,13 @@ export function registerDiscountAdminHandlers(bot){
       return respond(ctx,'طرح تخفیف کمپین #'+result.campaignId+' ثبت شد.\nتعداد مخاطبان در صف صدور: '+money(result.recipientCount)+'\nکدها به‌صورت دسته‌ای صادر و از طریق صف اعلان ارسال می‌شوند.',Markup.inlineKeyboard([[Markup.button.callback('📊 گزارش تخفیف','admin:discount:report:'+result.campaignId)],[Markup.button.callback('↩️ مدیریت تخفیف‌ها','admin:discounts')]]));
     }catch(error){return ctx.answerCbQuery(error.message||'ایجاد طرح تخفیف ناموفق بود.',{show_alert:true});}
   });
+
   bot.action(/^admin:discount:report:(\d+)$/,async ctx=>{
     if(!canManage(ctx)&&!canRedeem(ctx))return denied(ctx);
     await ctx.answerCbQuery();
     return showReport(ctx,Number(ctx.match[1]));
   });
+
   bot.action('admin:discount:redeem',async ctx=>{
     if(!canRedeem(ctx))return denied(ctx);
     await pool.execute('DELETE FROM campaign_broadcast_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
@@ -196,14 +301,7 @@ export function registerDiscountAdminHandlers(bot){
     await ctx.answerCbQuery();
     return respond(ctx,'کد تخفیف مشتری را وارد کنید:',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+saved.last_update_id)]]));
   });
-  bot.action(/^admin:discount:redeem-group:(phone|accessories):(\d+)$/,async ctx=>{
-    if(!canRedeem(ctx))return denied(ctx);
-    const session=await getSession(ctx.from.id);
-    if(!session||session.step!=='redeem_group'||Number(session.last_update_id)!==Number(ctx.match[2])||!session.payload.rules?.[ctx.match[1]])return ctx.answerCbQuery('این دکمه مربوط به نشست قبلی یا گروه نامعتبر است.',{show_alert:true});
-    const saved=await saveSession(ctx,'redeem_customer_type',{payload:{...session.payload,productGroup:ctx.match[1]}});
-    await ctx.answerCbQuery();
-    return showCustomerType(ctx,saved);
-  });
+
   bot.action(/^admin:discount:customer-type:(new|existing):(\d+)$/,async ctx=>{
     if(!canRedeem(ctx))return denied(ctx);
     const session=await getSession(ctx.from.id);
@@ -212,6 +310,7 @@ export function registerDiscountAdminHandlers(bot){
     await ctx.answerCbQuery();
     return respond(ctx,'مبلغ خرید را به تومان و به‌صورت عدد وارد کنید.\nمثال: ۵۰۰۰۰۰۰۰',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+saved.last_update_id)]]));
   });
+
   bot.action(/^admin:discount:cancel:(\d+)$/,async ctx=>{
     if(!canManage(ctx)&&!canRedeem(ctx))return denied(ctx);
     const [deleted]=await pool.execute('DELETE FROM discount_admin_sessions WHERE telegram_user_id=? AND last_update_id=?',[String(ctx.from.id),Number(ctx.match[1])]);
@@ -219,16 +318,29 @@ export function registerDiscountAdminHandlers(bot){
     await ctx.answerCbQuery('فرایند لغو شد.');
     return showDiscountHome(ctx);
   });
+
   bot.on('text',async(ctx,next)=>{
     if(!canManage(ctx)&&!canRedeem(ctx))return next();
     const session=await getSession(ctx.from.id);
-    if(!session||!['offer_values','offer_expiry','redeem_code','redeem_amount'].includes(session.step))return next();
+    if(!session||!['group_name','group_rename','offer_values','offer_expiry','redeem_code','redeem_amount'].includes(session.step))return next();
     const updateId=Number(ctx.update?.update_id);
     if(!Number.isSafeInteger(updateId)||updateId<=Number(session.last_update_id))return respond(ctx,'این پیام قدیمی یا تکراری است؛ مرحله فعلی را دوباره باز کنید.');
     const raw=ctx.message.text.trim();
     if(/^\/cancel(?:@\w+)?$/i.test(raw)){await clearSession(ctx.from.id,session.last_update_id);return showDiscountHome(ctx);}
     if(raw.startsWith('/'))return next();
     try{
+      if(session.step==='group_name'){
+        if(!canManage(ctx))return respond(ctx,'برای تعریف گروه کالایی مجوز ندارید.');
+        const group=await createDiscountProductGroup({name:raw,createdBy:ctx.from.id});
+        const saved=await saveSession(ctx,'group_manage',{payload:{}});
+        return showGroupManager(ctx,saved);
+      }
+      if(session.step==='group_rename'){
+        if(!canManage(ctx))return respond(ctx,'برای تغییر نام گروه مجوز ندارید.');
+        await renameDiscountProductGroup({groupId:session.payload.groupId,name:raw,updatedBy:ctx.from.id});
+        const saved=await saveSession(ctx,'group_manage',{payload:{}});
+        return showGroupManager(ctx,saved);
+      }
       if(session.step==='offer_values'){
         if(!canManage(ctx))return respond(ctx,'برای تعریف تخفیف مجوز ندارید.');
         const mode=session.payload.mode;
@@ -236,13 +348,23 @@ export function registerDiscountAdminHandlers(bot){
         if(mode==='percent'){
           const percent=Number(digits(raw).replace(/[٫]/g,'.').replace(/\s/g,''));
           if(!Number.isFinite(percent)||percent<=0||percent>100)throw new Error('درصد باید بیشتر از صفر و حداکثر ۱۰۰ باشد.');
-          rule={mode,percentBasisPoints:Math.round(percent*100),fixedAmount:0};
+          rule={groupId:Number(session.payload.currentGroupId),label:session.payload.currentGroupLabel,mode,percentBasisPoints:Math.round(percent*100),fixedAmount:0};
         }else if(mode==='fixed'){
           const amount=Number(digits(raw).replace(/[,٬\s]/g,''));
           if(!Number.isSafeInteger(amount)||amount<1)throw new Error('مبلغ ثابت باید عدد صحیح و مثبت به تومان باشد.');
-          rule={mode,percentBasisPoints:0,fixedAmount:amount};
+          rule={groupId:Number(session.payload.currentGroupId),label:session.payload.currentGroupLabel,mode,percentBasisPoints:0,fixedAmount:amount};
         }else throw new Error('روش تخفیف معتبر نیست.');
-        const saved=await saveSession(ctx,'offer_expiry',{payload:{rules:{[session.payload.currentGroup]:rule}}});
+        const rules={...session.payload.rules,[String(rule.groupId)]:rule};
+        const selected=(session.payload.selectedGroupIds||[]).map(Number);
+        const nextIndex=Number(session.payload.groupIndex||0)+1;
+        if(nextIndex<selected.length){
+          const groups=await listDiscountProductGroups({includeInactive:false});
+          const nextGroup=groups.find(group=>Number(group.id)===selected[nextIndex]);
+          if(!nextGroup)throw new Error('گروه بعدی غیرفعال شده است؛ طرح تخفیف را از ابتدا بسازید.');
+          const saved=await saveSession(ctx,'offer_mode',{payload:{...session.payload,rules,groupIndex:nextIndex,currentGroupId:Number(nextGroup.id),currentGroupLabel:nextGroup.name}});
+          return showRuleMode(ctx,saved);
+        }
+        const saved=await saveSession(ctx,'offer_expiry',{payload:{...session.payload,rules}});
         return respond(ctx,'تاریخ و ساعت پایان اعتبار کدها را به وقت تهران وارد کنید؛ مثال:\n۱۴۰۵/۰۹/۲۵ ۲۳:۵۹',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+saved.last_update_id)]]));
       }
       if(session.step==='offer_expiry'){
@@ -255,8 +377,9 @@ export function registerDiscountAdminHandlers(bot){
       if(session.step==='redeem_code'){
         if(!canRedeem(ctx))return respond(ctx,'برای استعلام کد تخفیف مجوز ندارید.');
         const code=await getDiscountCodeForRedemption(raw);
-        const saved=await saveSession(ctx,'redeem_group',{discount_code_id:Number(code.id),payload:{code:code.code,rules:code.rules,campaignTitle:code.campaign_title}});
-        return showRedemptionGroups(ctx,saved);
+        if(!code.selected_product_group_id||!code.selectedProductGroup)throw new Error('مشتری هنوز گروه کالایی را انتخاب نکرده است. از او بخواهید در پیام کد تخفیف یا بخش «کدهای تخفیف من» گروه را انتخاب کند.');
+        const saved=await saveSession(ctx,'redeem_customer_type',{discount_code_id:Number(code.id),payload:{code:code.code,campaignTitle:code.campaign_title,productGroup:code.selectedProductGroup}});
+        return showCustomerType(ctx,saved);
       }
       if(session.step==='redeem_amount'){
         if(!canRedeem(ctx))return respond(ctx,'برای اعمال کد تخفیف مجوز ندارید.');
@@ -264,13 +387,13 @@ export function registerDiscountAdminHandlers(bot){
         const result=await createDiscountRedemption({
           codeId:Number(session.discount_code_id),
           adminTelegramId:ctx.from.id,
-          productGroup:session.payload.productGroup,
           customerType:session.payload.customerType,
           purchaseAmountToman:amount
         });
         await clearSession(ctx.from.id,session.last_update_id);
         return respond(ctx,'درخواست تأیید خرید برای مشتری ارسال شد.\nشناسه معامله: #'+result.redemptionId+
           '\nکد: '+result.code+
+          '\nگروه کالا: '+result.productGroup+
           '\nمبلغ خرید: '+money(result.purchaseAmountToman)+' تومان'+
           '\nمبلغ تخفیف: '+money(result.discountAmountToman)+' تومان'+
           '\nمبلغ نهایی: '+money(result.finalAmountToman)+' تومان'+
