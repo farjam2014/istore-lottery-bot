@@ -259,6 +259,12 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
     const [[profileChangeReplayColumn]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='profile_change_sessions' AND COLUMN_NAME='last_update_id'");
     assert.equal(Number(profileChangeReplayColumn.total),1,'Profile-change sessions must persist their start update cursor.');
     assert.equal(Number(adminRoleReplayColumn.total),1,'Admin role assignment sessions must persist their start update cursor.');
+    const [[discountGroups]]=await pool.execute("SELECT COUNT(*) AS total FROM discount_product_groups WHERE id IN (1,2) AND group_key IN ('phone','accessories')");
+    assert.equal(Number(discountGroups.total),2,'The dynamic group catalog must keep the two seeded legacy categories.');
+    const [[selectedGroupColumn]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='campaign_discount_codes' AND COLUMN_NAME='selected_product_group_id'");
+    const [[redemptionGroupColumn]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='campaign_discount_redemptions' AND COLUMN_NAME='product_group_id'");
+    assert.equal(Number(selectedGroupColumn.total),1,'Issued codes must store one selected product group.');
+    assert.equal(Number(redemptionGroupColumn.total),1,'Redemption history must store the selected group ID.');
     const [[requestedCodeCountColumn]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='payment_orders' AND COLUMN_NAME='requested_code_count'");
     assert.equal(Number(requestedCodeCountColumn.total),1,'Paid order quantity snapshot column must exist.');
     const searchAdminId=String(680000000000000000n+(BigInt(Date.now())%1000000000n));
@@ -291,7 +297,8 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
       '20261125_004_admin_audit_append_only.sql',
       '20261207_001_campaign_marketing_discounts.sql',
       '20261208_001_remove_privacy_consent.sql',
-      '20261208_002_campaign_profile_requirements.sql'
+      '20261208_002_campaign_profile_requirements.sql',
+      '20261209_001_configurable_discount_product_groups.sql'
     ]){
       const [[record]]=await pool.execute('SELECT checksum FROM schema_migrations WHERE version=?',[version]);
       assert.match(record?.checksum||'',/^[a-f0-9]{64}$/,'Missing migration history record: '+version);
@@ -320,7 +327,8 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
       '20261119_001_campaign_edit_wizard_step.sql',
       '20261207_001_campaign_marketing_discounts.sql',
       '20261208_001_remove_privacy_consent.sql',
-      '20261208_002_campaign_profile_requirements.sql'
+      '20261208_002_campaign_profile_requirements.sql',
+      '20261209_001_configurable_discount_product_groups.sql'
     ]){
       let preCursorSessionUserId=null;
       let preCursorRegistrationUserId=null;
