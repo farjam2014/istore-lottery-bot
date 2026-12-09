@@ -352,8 +352,17 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
       }
       let retentionParticipantId=null;
       if(version==='20261209_002_profile_change_request_value_retention.sql'){
-        // Recreate the legacy duplicate-value column and historical rows to exercise the cleanup migration.
-        await pool.execute('ALTER TABLE profile_change_requests ADD COLUMN previous_profile JSON NULL AFTER requested_profile');
+        // Recreate the legacy duplicate-value column with the dedicated fixture admin, not the restricted runtime account.
+        const retentionAdmin=await mysql.createConnection({
+          host:process.env.MYSQL_HOST||'127.0.0.1',
+          port:Number(process.env.MYSQL_PORT||3306),
+          user:process.env.MYSQL_TEST_ADMIN_USER,
+          password:process.env.MYSQL_TEST_ADMIN_PASSWORD||'',
+          database:process.env.MYSQL_DATABASE
+        });
+        try{
+          await retentionAdmin.execute('ALTER TABLE profile_change_requests ADD COLUMN previous_profile JSON NULL AFTER requested_profile');
+        }finally{await retentionAdmin.end();}
         const retentionTelegramId=String(680000000000000000n+(BigInt(Date.now())%1000000000n));
         const [participant]=await pool.execute(
           'INSERT INTO participants(telegram_user_id,full_name,phone,instagram_handle) VALUES(?,?,?,?)',
