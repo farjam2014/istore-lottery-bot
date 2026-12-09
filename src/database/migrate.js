@@ -27,6 +27,13 @@ async function hasColumn(connection,table,column){
   );
   return Number(row.total)>0;
 }
+async function getColumnDefinition(connection,table,column){
+  const [[row]]=await connection.execute(
+    'SELECT COLUMN_TYPE,IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?',
+    [table,column]
+  );
+  return row||null;
+}
 async function hasNullableBigintColumn(connection,table,column){
   const [[row]]=await connection.execute(
     'SELECT COLUMN_TYPE,IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?',
@@ -103,6 +110,69 @@ export async function assertPaidCodeQuantityBackfillSafe(connection){
   if(missingCodes)throw new Error('Approved legacy payment order '+missingCodes.id+' has no issued codes; reconcile it before paid code quantity migration.');
 }
 async function migrationStatementAlreadyApplied(connection,file,index){
+  if(file==='20261209_001_configurable_discount_product_groups.sql'){
+    if(index===0){
+      if(!await hasTable(connection,'discount_product_groups'))return false;
+      return allSchemaChecks(connection,[
+        hasColumn(connection,'discount_product_groups','group_key'),
+        hasColumn(connection,'discount_product_groups','name'),
+        hasColumn(connection,'discount_product_groups','status'),
+        hasColumn(connection,'discount_product_groups','created_by'),
+        hasColumn(connection,'discount_product_groups','created_at'),
+        hasColumn(connection,'discount_product_groups','updated_at'),
+        hasIndex(connection,'discount_product_groups','PRIMARY'),
+        hasIndex(connection,'discount_product_groups','uq_discount_product_group_key'),
+        hasIndex(connection,'discount_product_groups','uq_discount_product_group_name')
+      ],'Incompatible discount_product_groups table exists. Inspect it before migration recovery.');
+    }
+    if(index===1)return false; // Seed inserts are idempotent and preserve the two legacy group IDs.
+    if(index===2)return false; // Only legacy JSON keys are transformed; replay becomes a no-op.
+    if(index===3)return false; // Only legacy JSON keys are transformed; replay becomes a no-op.
+    if(index===4){
+      const [column,indexExists]=await Promise.all([
+        getColumnDefinition(connection,'campaign_discount_codes','selected_product_group_id'),
+        hasIndex(connection,'campaign_discount_codes','idx_discount_code_selected_group')
+      ]);
+      if(!column&&!indexExists)return false;
+      if(column&&indexExists&&String(column.COLUMN_TYPE).toLowerCase()==='bigint unsigned'&&column.IS_NULLABLE==='YES')return true;
+      throw new Error('Partial or incompatible selected_product_group_id schema detected. Inspect campaign_discount_codes before migration recovery.');
+    }
+    if(index===5)return false; // NULL-only group backfill is safe to replay.
+    if(index===6){
+      const [labelColumn,groupColumn]=await Promise.all([
+        getColumnDefinition(connection,'campaign_discount_redemptions','product_group'),
+        getColumnDefinition(connection,'campaign_discount_redemptions','product_group_id')
+      ]);
+      if(!labelColumn&&!groupColumn)return false;
+      const labelReady=labelColumn&&String(labelColumn.COLUMN_TYPE).toLowerCase()==='varchar(100)'&&labelColumn.IS_NULLABLE==='NO';
+      const groupReady=groupColumn&&String(groupColumn.COLUMN_TYPE).toLowerCase()==='bigint unsigned'&&groupColumn.IS_NULLABLE==='YES';
+      if(labelReady&&groupReady)return true;
+      throw new Error('Partial or incompatible product_group/product_group_id schema detected. Inspect campaign_discount_redemptions before migration recovery.');
+    }
+    if(index===7)return false; // Legacy-key backfill is NULL-safe and idempotent.
+    if(index===8){
+      const [column,indexExists]=await Promise.all([
+        getColumnDefinition(connection,'campaign_discount_redemptions','product_group_id'),
+        hasIndex(connection,'campaign_discount_redemptions','idx_discount_redemption_product_group')
+      ]);
+      if(!column&&!indexExists)return false;
+      if(column&&indexExists&&String(column.COLUMN_TYPE).toLowerCase()==='bigint unsigned'&&column.IS_NULLABLE==='NO')return true;
+      if(column&&String(column.COLUMN_TYPE).toLowerCase()==='bigint unsigned'&&column.IS_NULLABLE==='YES'&&!indexExists)return false;
+      throw new Error('Partial or incompatible redemption product-group index/schema detected. Inspect campaign_discount_redemptions before migration recovery.');
+    }
+    if(index===9)return hasForeignKey(connection,'campaign_discount_codes','fk_discount_code_selected_product_group');
+    if(index===10)return hasForeignKey(connection,'campaign_discount_redemptions','fk_discount_redemption_product_group');
+    if(index===11){
+      const [[step]]=await connection.execute("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='discount_admin_sessions' AND COLUMN_NAME='step'");
+      const type=String(step?.COLUMN_TYPE||'');
+      const required=['group_manage','group_name','group_rename'];
+      const present=required.filter(value=>type.includes("'"+value+"'"));
+      if(present.length===required.length)return true;
+      if(present.length===0)return false;
+      throw new Error('Partial discount_admin_sessions.step enum detected. Inspect the enum before migration recovery.');
+    }
+    throw new Error('Unexpected statement index in 20261209_001_configurable_discount_product_groups.sql.');
+  }
   if(file==='20261208_001_remove_privacy_consent.sql'){
     if(index!==0)throw new Error('Unexpected statement index in 20261208_001_remove_privacy_consent.sql.');
     const [version,accepted,indexExists]=await Promise.all([
