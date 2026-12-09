@@ -48,6 +48,7 @@ test('profile requirements are additive and do not alter initial registration or
   const entryService=readFileSync(new URL('../../src/modules/entries/entry.service.js',import.meta.url),'utf8');
   const campaignRepository=readFileSync(new URL('../../src/modules/campaigns/campaign.repository.js',import.meta.url),'utf8');
   const migration=readFileSync(new URL('../../src/database/migrations/20261208_002_campaign_profile_requirements.sql',import.meta.url),'utf8');
+  const profileRetentionMigration=readFileSync(new URL('../../src/database/migrations/20261209_002_profile_change_request_value_retention.sql',import.meta.url),'utf8');
   const legacyConsentMigration=readFileSync(new URL('../../src/database/migrations/20261208_001_remove_privacy_consent.sql',import.meta.url),'utf8');
   assert.match(registration,/awaiting_instagram/);
   assert.doesNotMatch(registration,/date_of_birth|national_id/);
@@ -76,12 +77,33 @@ test('profile requirements are additive and do not alter initial registration or
   assert.match(migration,/ADD COLUMN national_id CHAR\(10\) NULL/);
   assert.match(migration,/UNIQUE KEY uq_participant_national_id/);
   assert.match(migration,/ADD COLUMN previous_profile JSON NULL/);
+  assert.match(userHandler,/INSERT INTO profile_change_requests\(participant_id,requested_profile,status\)/);
+  assert.doesNotMatch(userHandler,/INSERT INTO profile_change_requests\([^\n]*previous_profile/);
+  assert.match(adminHandler,/requested_profile=JSON_OBJECT\('field',\?\)/);
+  assert.ok(adminHandler.includes('r[request.field]'),'The review screen must read the old value from the current participant row.');
+  assert.doesNotMatch(adminHandler,/r\.previous_profile/);
+  assert.match(profileRetentionMigration,/status IN \('approved','rejected'\)/);
+  assert.match(profileRetentionMigration,/JSON_CONTAINS_PATH\(requested_profile,'one','\$\.value'\)/);
+  assert.match(profileRetentionMigration,/DROP COLUMN previous_profile/);
+  assert.match(adminHandler,/JSON\.stringify\(\{participant_id:r\.participant_id,field:column\}\)/);
   assert.ok(legacyConsentMigration.includes('ALTER TABLE participants'));
   assert.ok(legacyConsentMigration.includes('DROP INDEX idx_participant_privacy_consent'));
   assert.ok(legacyConsentMigration.includes('DROP COLUMN privacy_consent_version'));
   assert.ok(legacyConsentMigration.includes('DROP COLUMN privacy_consent_at'));
   assert.doesNotMatch(legacyConsentMigration,/DROP TABLE|DELETE FROM/i,'The migration may remove only the obsolete consent schema objects, not participant data.');
   assert.doesNotMatch(profileHandler,/national_id[^\n]{0,80}JSON\.stringify/);
+});
+
+test('resolved profile correction requests clear raw values while pending requests remain reviewable',()=>{
+  const user=readFileSync(new URL('../../src/bot/handlers/user.handler.js',import.meta.url),'utf8');
+  const admin=readFileSync(new URL('../../src/bot/handlers/admin.handler.js',import.meta.url),'utf8');
+  const cleanup=readFileSync(new URL('../../src/database/migrations/20261209_002_profile_change_request_value_retention.sql',import.meta.url),'utf8');
+  assert.match(user,/INSERT INTO profile_change_requests\(participant_id,requested_profile,status\)/);
+  assert.match(admin,/requested_profile=JSON_OBJECT\('field',\?\),status=/);
+  assert.ok(admin.includes('r[request.field]'));
+  assert.doesNotMatch(admin,/r\.previous_profile/);
+  assert.match(cleanup,/UPDATE profile_change_requests[\s\S]*?WHERE status IN \('approved','rejected'\)/);
+  assert.match(cleanup,/DROP COLUMN previous_profile/);
 });
 
 test('paid approval and administrator exceptions are order-scoped and auditable',()=>{
