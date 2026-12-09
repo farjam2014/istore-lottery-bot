@@ -108,7 +108,7 @@ test('post-migration integrity SQL executes after all versioned migrations are a
     for(const step of ['group_manage','group_name','group_rename'])assert.ok(groupStep.COLUMN_TYPE.includes("'"+step+"'"),'Missing discount_admin_sessions.step value: '+step);
     const integrity=readFileSync(new URL('../../scripts/post-migration-integrity-check.sql',import.meta.url),'utf8');
     const statements=splitSql(integrity);
-    assert.equal(statements.length,8);
+    assert.equal(statements.length,9);
     for(const statement of statements){
       const executable=statement.replace(/^\s*--.*$/gm,'').trim();
       assert.match(executable,/^SELECT\b/i,'Post-migration integrity statements must remain SELECT-only.');
