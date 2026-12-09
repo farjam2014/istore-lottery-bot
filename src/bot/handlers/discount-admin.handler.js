@@ -156,8 +156,16 @@ async function showOfferConfirmation(ctx,session){
     ]));
 }
 
+async function showRedemptionGroupConfirmation(ctx,session){
+  return respond(ctx,'مشتری گروه «'+session.payload.productGroup+'» را برای کد تخفیف انتخاب کرده است.\n\nقبل از ادامه، بررسی کنید کالای واقعی خرید نیز در همین گروه قرار دارد. ربات به صندوق فروش (POS) یا فهرست محصولات متصل نیست؛ تطبیق گروه کالا با محصول خریداری‌شده بر عهده فروشنده است.',Markup.inlineKeyboard([
+    [Markup.button.callback('✅ کالا متعلق به همین گروه است','admin:discount:redeem-group-confirm:'+session.last_update_id)],
+    [Markup.button.callback('↩️ مشتری باید گروه را اصلاح کند','admin:discount:redeem-group-mismatch:'+session.last_update_id)],
+    [Markup.button.callback('✖️ لغو','admin:discount:cancel:'+session.last_update_id)]
+  ]));
+}
+
 async function showCustomerType(ctx,session){
-  return respond(ctx,'گروه کالایی انتخاب‌شده توسط مشتری: '+session.payload.productGroup+'\n\nمشتری از نظر سابقه خرید فروشگاه کدام گروه است؟',Markup.inlineKeyboard([
+  return respond(ctx,'گروه کالایی انتخاب‌شده و بررسی‌شده: '+session.payload.productGroup+'\n\nمشتری از نظر سابقه خرید فروشگاه کدام گروه است؟',Markup.inlineKeyboard([
     [Markup.button.callback('🆕 مشتری جدید','admin:discount:customer-type:new:'+session.last_update_id)],
     [Markup.button.callback('👤 مشتری قدیمی','admin:discount:customer-type:existing:'+session.last_update_id)],
     [Markup.button.callback('✖️ لغو','admin:discount:cancel:'+session.last_update_id)]
@@ -336,6 +344,24 @@ export function registerDiscountAdminHandlers(bot){
     return respond(ctx,'کد تخفیف مشتری را وارد کنید:',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+saved.last_update_id)]]));
   });
 
+  bot.action(/^admin:discount:redeem-group-confirm:(\d+)$/,async ctx=>{
+    if(!canRedeem(ctx))return denied(ctx);
+    const session=await getSession(ctx.from.id);
+    if(!session||session.step!=='redeem_group'||Number(session.last_update_id)!==Number(ctx.match[1]))return ctx.answerCbQuery('این دکمه مربوط به نشست قبلی است.',{show_alert:true});
+    const saved=await saveSession(ctx,'redeem_customer_type',{payload:session.payload});
+    await ctx.answerCbQuery('تطبیق گروه کالا تأیید شد.');
+    return showCustomerType(ctx,saved);
+  });
+
+  bot.action(/^admin:discount:redeem-group-mismatch:(\d+)$/,async ctx=>{
+    if(!canRedeem(ctx))return denied(ctx);
+    const session=await getSession(ctx.from.id);
+    if(!session||session.step!=='redeem_group'||Number(session.last_update_id)!==Number(ctx.match[1]))return ctx.answerCbQuery('این دکمه مربوط به نشست قبلی است.',{show_alert:true});
+    const saved=await saveSession(ctx,'redeem_code',{campaign_id:null,discount_code_id:null,payload:{}});
+    await ctx.answerCbQuery('تطبیق گروه تأیید نشد.');
+    return respond(ctx,'گروه انتخاب‌شده با کالای خرید مطابقت ندارد. از مشتری بخواهید گروه درست را در ربات انتخاب کند؛ سپس کد را دوباره استعلام کنید.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+saved.last_update_id)]]));
+  });
+
   bot.action(/^admin:discount:customer-type:(new|existing):(\d+)$/,async ctx=>{
     if(!canRedeem(ctx))return denied(ctx);
     const session=await getSession(ctx.from.id);
@@ -412,8 +438,8 @@ export function registerDiscountAdminHandlers(bot){
         if(!canRedeem(ctx))return respond(ctx,'برای استعلام کد تخفیف مجوز ندارید.');
         const code=await getDiscountCodeForRedemption(raw);
         if(!code.selected_product_group_id||!code.selectedProductGroup)throw new Error('مشتری هنوز گروه کالایی را انتخاب نکرده است. از او بخواهید در پیام کد تخفیف یا بخش «کدهای تخفیف من» گروه را انتخاب کند.');
-        const saved=await saveSession(ctx,'redeem_customer_type',{discount_code_id:Number(code.id),payload:{code:code.code,campaignTitle:code.campaign_title,productGroup:code.selectedProductGroup,productGroupId:Number(code.selected_product_group_id)}});
-        return showCustomerType(ctx,saved);
+        const saved=await saveSession(ctx,'redeem_group',{discount_code_id:Number(code.id),payload:{code:code.code,campaignTitle:code.campaign_title,productGroup:code.selectedProductGroup,productGroupId:Number(code.selected_product_group_id)}});
+        return showRedemptionGroupConfirmation(ctx,saved);
       }
       if(session.step==='redeem_amount'){
         if(!canRedeem(ctx))return respond(ctx,'برای اعمال کد تخفیف مجوز ندارید.');
