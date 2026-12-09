@@ -37,7 +37,7 @@ test('campaign managers with campaign.write can use targeted messaging without g
   assert.match(genericBroadcast,/canAccessJob\(ctx,id\)/);
   assert.doesNotMatch(genericBroadcast,/دارای رضایت/);
   const broadcastService=read('../../src/modules/broadcast/broadcast.service.js');
-  assert.match(broadcastService,/فقط سازنده مجازِ این پیام هدفمند/);
+  assert.match(broadcastService,/فقط سازنده دارای مجوز یا سوپرادمین/);
   assert.match(broadcastService,/ارسال همگانی فقط توسط مدیر کل/);
   assert.match(broadcastService,/مدیریت ارسال همگانی فقط در اختیار مدیر کل/);
   assert.match(genericBroadcast,/marketing:'بازاریابی کمپین'/);
