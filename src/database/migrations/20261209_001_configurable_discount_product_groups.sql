@@ -46,28 +46,30 @@ ALTER TABLE campaign_discount_codes
   ADD KEY idx_discount_code_selected_group(selected_product_group_id);
 
 UPDATE campaign_discount_codes
-SET selected_product_group_id=CASE
+SET selected_product_group_id=COALESCE(selected_product_group_id,CASE
   WHEN JSON_CONTAINS_PATH(rules_snapshot,'one','$."1"') THEN 1
   WHEN JSON_CONTAINS_PATH(rules_snapshot,'one','$."2"') THEN 2
   ELSE NULL
-END
-WHERE status IN ('issued','reserved','redeemed');
+END)
+WHERE selected_product_group_id IS NULL
+  AND status IN ('issued','reserved','redeemed');
 
 ALTER TABLE campaign_discount_redemptions
   MODIFY COLUMN product_group VARCHAR(100) NOT NULL,
   ADD COLUMN product_group_id BIGINT UNSIGNED NULL AFTER product_group;
 
 UPDATE campaign_discount_redemptions
-SET product_group_id=CASE product_group
+SET product_group_id=COALESCE(product_group_id,CASE product_group
   WHEN 'phone' THEN 1
   WHEN 'accessories' THEN 2
   ELSE NULL
-END,
+END),
 product_group=CASE product_group
   WHEN 'phone' THEN 'گوشی موبایل'
   WHEN 'accessories' THEN 'لوازم جانبی'
   ELSE product_group
-END;
+END
+WHERE product_group IN ('phone','accessories') OR product_group_id IS NULL;
 
 ALTER TABLE campaign_discount_redemptions
   MODIFY COLUMN product_group_id BIGINT UNSIGNED NOT NULL,
