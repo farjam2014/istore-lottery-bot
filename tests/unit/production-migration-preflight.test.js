@@ -43,11 +43,12 @@ const expectedReleaseMigrations=[
   '20261204_002_custom_button_placement_session_step.sql',
   '20261207_001_campaign_marketing_discounts.sql',
   '20261208_001_remove_privacy_consent.sql',
-  '20261208_002_campaign_profile_requirements.sql'
+  '20261208_002_campaign_profile_requirements.sql',
+  '20261209_001_configurable_discount_product_groups.sql'
 ];
 
 test('production migration preflight enumerates every release migration in order',()=>{
-  assert.equal(expectedReleaseMigrations.length,38);
+  assert.equal(expectedReleaseMigrations.length,39);
   for(const migration of expectedReleaseMigrations){
     assert.ok(preflight.includes(migration),`preflight is missing ${migration}`);
   }
@@ -67,7 +68,7 @@ test('production migration preflight checks replay and campaign profile schema c
     "table_name='admin_action_idempotency' AND column_name IN ('idempotency_key','action_type','actor_telegram_id','entity_id','created_at')",
     "table_name='campaign_broadcast_targets' AND column_name IN ('job_id','campaign_id','audience_scope','message_kind','scheduled_at')",
     "table_name='campaign_broadcast_admin_sessions' AND column_name IN ('telegram_user_id','step','campaign_id','audience_scope','message_kind','mode','scheduled_at','last_update_id')",
-    "table_name='campaign_discount_codes' AND column_name IN ('offer_id','participant_id','code','rules_snapshot','status','expires_at','reserved_until')",
+    "table_name='campaign_discount_codes' AND column_name IN ('offer_id','participant_id','code','rules_snapshot','selected_product_group_id','status','expires_at','reserved_until')",
     "table_name='participants' AND column_name IN ('date_of_birth','national_id')",
     "table_name='campaigns' AND column_name IN ('require_date_of_birth','require_national_id')",
     "table_name='campaign_entries' AND column_name='required_profile_fields'",
@@ -75,6 +76,8 @@ test('production migration preflight checks replay and campaign profile schema c
     "table_name='campaign_codes' AND column_name IN ('sequence_number','random_prefix','random_suffix','format_version','status','payment_order_id')",
     "table_name='participant_profile_requirement_sessions' AND column_name IN ('step','last_update_id','updated_at')",
     "table_name='profile_change_requests' AND column_name='previous_profile'",
+    "table_name='campaign_discount_redemptions' AND column_name IN ('product_group_id','product_group')",
+    "table_name='discount_product_groups' AND column_name IN ('group_key','name','status')",
   ]){
     assert.ok(preflight.includes(fragment),`preflight is missing schema capability check: ${fragment}`);
   }
@@ -152,7 +155,7 @@ test('release readiness inventory lists every SQL migration in the repository',(
     .filter(name=>name.endsWith('.sql'))
     .sort();
   const readiness=readFileSync(new URL('../../docs/RELEASE_READINESS.md',import.meta.url),'utf8');
-  assert.equal(migrations.length,38,'Update the release-readiness inventory when adding or removing migrations.');
+  assert.equal(migrations.length,39,'Update the release-readiness inventory when adding or removing migrations.');
   for(const migration of migrations){
     assert.ok(readiness.includes('`'+migration+'`'),'Release readiness inventory is missing '+migration);
   }
@@ -222,6 +225,12 @@ test('post-migration integrity checks cover prepared draw encryption and keyring
   ]){
     assert.ok(postMigrationIntegrity.includes(fragment),`post-migration integrity check is missing ${fragment}`);
   }
+});
+
+test('post-migration integrity checks cover dynamic discount groups and one-time-per-campaign usage',()=>{
+  assert.match(postMigrationIntegrity,/FROM discount_product_groups/);
+  assert.match(postMigrationIntegrity,/GROUP BY campaign_id,participant_id[\\s\\S]*?HAVING COUNT\\(\\*\\)>1/);
+  assert.match(postMigrationIntegrity,/SUM\\(r\\.status='confirmed'\\)[\\s\\S]*?HAVING SUM\\(r\\.status='confirmed'\\)>1/);
 });
 
 test('post-migration integrity checks detect campaign code counter drift and duplicate sequences',()=>{
