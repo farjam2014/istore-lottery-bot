@@ -11,14 +11,11 @@ CREATE TABLE IF NOT EXISTS discount_product_groups (
   KEY idx_discount_product_group_status(status,name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO discount_product_groups(id,group_key,name,status,created_by)
+INSERT IGNORE INTO discount_product_groups(id,group_key,name,status,created_by)
 VALUES
   (1,'phone','گوشی موبایل','active',0),
   (2,'accessories','لوازم جانبی','active',0)
-ON DUPLICATE KEY UPDATE
-  group_key=VALUES(group_key),
-  name=VALUES(name);
-
+;
 UPDATE campaign_discount_offers
 SET rules_json=JSON_MERGE_PATCH(
   CASE WHEN JSON_CONTAINS_PATH(rules_json,'one','$.phone')
