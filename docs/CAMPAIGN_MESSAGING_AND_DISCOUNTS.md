@@ -23,7 +23,7 @@ Draw-result notices are restricted to winners or non-winners and are prepared af
 
 One discount offer can be created for a campaign after its draw is completed. Codes are issued to all active, eligible non-winners in that campaign; there is no participant-side marketing preference gate. Each eligible participant receives one unique code for that offer.
 
-Product groups are a configurable catalog, not a hard-coded two-value enum. Super-admins can create any number of groups with administrator-defined names, rename them, and deactivate them. The two initial groups are **Phones** and **Accessories**. Deactivating a group removes it from new offers and new customer selections, but does not rewrite rules already snapshotted into previously issued codes or completed sales.
+Product groups are a configurable catalog, not a hard-coded two-value enum. Super-admins can create any number of groups with administrator-defined names, rename them, and deactivate them. The two initial groups are **Phones** and **Accessories**. Deactivating a group removes it from new offers, but codes already issued retain their own rules and group-name snapshots and can still select/use that group until expiry. Renaming or deactivating a catalog entry never rewrites historical offers, issued codes, or completed sales.
 
 An offer can include any number of active product groups. The administrator selects the groups included in that campaign offer and configures an independent discount rule for each group. Each group rule uses exactly one method:
 - Percentage discount
