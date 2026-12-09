@@ -148,7 +148,8 @@ async function migrationStatementAlreadyApplied(connection,file,index){
       const legacyLabel=labelColumn&&String(labelColumn.COLUMN_TYPE).toLowerCase()==="enum('phone','accessories')"&&labelColumn.IS_NULLABLE==='NO';
       if(legacyLabel&&!groupColumn)return false;
       const labelReady=labelColumn&&String(labelColumn.COLUMN_TYPE).toLowerCase()==='varchar(100)'&&labelColumn.IS_NULLABLE==='NO';
-      const groupReady=groupColumn&&String(groupColumn.COLUMN_TYPE).toLowerCase()==='bigint unsigned'&&groupColumn.IS_NULLABLE==='YES';
+      // This statement is already complete in the final schema even after the later NOT NULL step has run.
+      const groupReady=groupColumn&&String(groupColumn.COLUMN_TYPE).toLowerCase()==='bigint unsigned';
       if(labelReady&&groupReady)return true;
       throw new Error('Partial or incompatible product_group/product_group_id schema detected. Inspect campaign_discount_redemptions before migration recovery.');
     }
