@@ -259,7 +259,7 @@ async function createProfileChangeRequest(ctx,field,value){
     if(!session){await c.rollback();return screenReply(ctx,'نشست اصلاح اطلاعات منقضی شده یا تغییر کرده است؛ فرایند را دوباره آغاز کنید.',Markup.inlineKeyboard([[Markup.button.callback('🏠 منوی اصلی','user:home')]]));}if(isStaleTelegramUpdate(updateId,session.last_update_id)){await c.rollback();return screenReply(ctx,'این پیام متعلق به نشست فعلی نیست. لطفاً اطلاعات را دوباره ارسال کنید.',Markup.inlineKeyboard([[Markup.button.callback('❌ لغو اصلاح اطلاعات','user:profile:cancel:'+session.last_update_id)],[Markup.button.callback('🏠 منوی اصلی','user:home')]]));}
     const [[pending]]=await c.execute("SELECT id FROM profile_change_requests WHERE participant_id=? AND status='pending' LIMIT 1",[participant.id]);
     if(pending){await c.rollback();return screenReply(ctx,'یک درخواست اصلاح اطلاعات شما هنوز در انتظار بررسی است. پس از تعیین تکلیف آن می‌توانید درخواست جدید ثبت کنید.',Markup.inlineKeyboard([[Markup.button.callback('👤 حساب کاربری','user:account')],[Markup.button.callback('🏠 منوی اصلی','user:home')]]));}
-    const [result]=await c.execute("INSERT INTO profile_change_requests(participant_id,requested_profile,previous_profile,status) VALUES(?,?,?,'pending')",[participant.id,JSON.stringify({field,value}),JSON.stringify({field,value:participant[field]??null})]);
+    const [result]=await c.execute("INSERT INTO profile_change_requests(participant_id,requested_profile,status) VALUES(?,?,'pending')",[participant.id,JSON.stringify({field,value})]);
     requestId=result.insertId;
     const [admins]=await c.execute("SELECT telegram_user_id FROM admin_users WHERE is_active=1 AND role='super_admin'");
     const recipients=new Set([...config.adminIds,...admins.map(x=>String(x.telegram_user_id))]);
