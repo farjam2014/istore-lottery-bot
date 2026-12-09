@@ -298,7 +298,8 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
       '20261207_001_campaign_marketing_discounts.sql',
       '20261208_001_remove_privacy_consent.sql',
       '20261208_002_campaign_profile_requirements.sql',
-      '20261209_001_configurable_discount_product_groups.sql'
+      '20261209_001_configurable_discount_product_groups.sql',
+      '20261209_002_profile_change_request_value_retention.sql'
     ]){
       const [[record]]=await pool.execute('SELECT checksum FROM schema_migrations WHERE version=?',[version]);
       assert.match(record?.checksum||'',/^[a-f0-9]{64}$/,'Missing migration history record: '+version);
@@ -328,7 +329,8 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
       '20261207_001_campaign_marketing_discounts.sql',
       '20261208_001_remove_privacy_consent.sql',
       '20261208_002_campaign_profile_requirements.sql',
-      '20261209_001_configurable_discount_product_groups.sql'
+      '20261209_001_configurable_discount_product_groups.sql',
+      '20261209_002_profile_change_request_value_retention.sql'
     ]){
       let preCursorSessionUserId=null;
       let preCursorRegistrationUserId=null;
