@@ -417,13 +417,22 @@ export function registerDiscountAdminHandlers(bot){
       if(session.step==='redeem_amount'){
         if(!canRedeem(ctx))return respond(ctx,'برای اعمال کد تخفیف مجوز ندارید.');
         const amount=Number(digits(raw).replace(/[,٬\s]/g,''));
-        const result=await createDiscountRedemption({
-          codeId:Number(session.discount_code_id),
-          adminTelegramId:ctx.from.id,
-          customerType:session.payload.customerType,
-          purchaseAmountToman:amount,
-          expectedProductGroupId:Number(session.payload.productGroupId)
-        });
+        let result;
+        try{
+          result=await createDiscountRedemption({
+            codeId:Number(session.discount_code_id),
+            adminTelegramId:ctx.from.id,
+            customerType:session.payload.customerType,
+            purchaseAmountToman:amount,
+            expectedProductGroupId:Number(session.payload.productGroupId)
+          });
+        }catch(error){
+          if(String(error?.message||'').includes('پس از استعلام، گروه کالایی دیگری را انتخاب کرده است')){
+            const retry=await saveSession(ctx,'redeem_code',{campaign_id:null,discount_code_id:null,payload:{}});
+            return respond(ctx,'مشتری گروه تخفیف را بعد از استعلام تغییر داده است. کد را دوباره وارد کنید تا گروه انتخاب‌شده جدید خوانده شود و محاسبه با همان انجام شود.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+retry.last_update_id)]]));
+          }
+          throw error;
+        }
         await clearSession(ctx.from.id,session.last_update_id);
         return respond(ctx,'درخواست تأیید خرید برای مشتری ارسال شد.\nشناسه معامله: #'+result.redemptionId+
           '\nکد: '+result.code+
