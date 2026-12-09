@@ -9,6 +9,7 @@ import {formatTehranDateTime} from '../../shared/datetime.js';
 
 const statusLabel={issued:'قابل استفاده',reserved:'در انتظار تأیید خرید',redeemed:'مصرف‌شده',expired:'منقضی‌شده'};
 const PAGE_SIZE=20;
+const buttonText=value=>{const text=String(value??'');return text.length>64?text.slice(0,63)+'…':text;};
 
 async function reply(ctx,text,keyboard){
   const message=ctx.callbackQuery?.message;
@@ -37,7 +38,7 @@ async function showGroupPicker(ctx,codeId,page=0){
   const start=currentPage*PAGE_SIZE;
   const visible=groups.slice(start,start+PAGE_SIZE);
   const buttons=visible.map(([id,rule])=>[
-    Markup.button.callback((Number(id)===selectedId?'✅ ':'▫️ ')+rule.label+' — '+methodLabel(rule),'discount:choose-group:'+code.id+':'+id)
+    Markup.button.callback(buttonText((Number(id)===selectedId?'✅ ':'▫️ ')+rule.label+' — '+methodLabel(rule)),'discount:choose-group:'+code.id+':'+id)
   ]);
   const navigation=[];
   if(currentPage>0)navigation.push(Markup.button.callback('⬅️ قبلی','discount:groups:'+code.id+':'+(currentPage-1)));
