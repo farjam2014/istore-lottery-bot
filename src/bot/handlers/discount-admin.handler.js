@@ -378,7 +378,7 @@ export function registerDiscountAdminHandlers(bot){
         if(!canRedeem(ctx))return respond(ctx,'برای استعلام کد تخفیف مجوز ندارید.');
         const code=await getDiscountCodeForRedemption(raw);
         if(!code.selected_product_group_id||!code.selectedProductGroup)throw new Error('مشتری هنوز گروه کالایی را انتخاب نکرده است. از او بخواهید در پیام کد تخفیف یا بخش «کدهای تخفیف من» گروه را انتخاب کند.');
-        const saved=await saveSession(ctx,'redeem_customer_type',{discount_code_id:Number(code.id),payload:{code:code.code,campaignTitle:code.campaign_title,productGroup:code.selectedProductGroup}});
+        const saved=await saveSession(ctx,'redeem_customer_type',{discount_code_id:Number(code.id),payload:{code:code.code,campaignTitle:code.campaign_title,productGroup:code.selectedProductGroup,productGroupId:Number(code.selected_product_group_id)}});
         return showCustomerType(ctx,saved);
       }
       if(session.step==='redeem_amount'){
@@ -388,7 +388,8 @@ export function registerDiscountAdminHandlers(bot){
           codeId:Number(session.discount_code_id),
           adminTelegramId:ctx.from.id,
           customerType:session.payload.customerType,
-          purchaseAmountToman:amount
+          purchaseAmountToman:amount,
+          expectedProductGroupId:Number(session.payload.productGroupId)
         });
         await clearSession(ctx.from.id,session.last_update_id);
         return respond(ctx,'درخواست تأیید خرید برای مشتری ارسال شد.\nشناسه معامله: #'+result.redemptionId+
