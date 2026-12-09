@@ -105,7 +105,7 @@ SELECT COUNT(*) AS prepared_draw_count
 FROM campaign_draws
 WHERE status='prepared';
 
--- Migration history and presence of all 38 release migrations.
+-- Migration history and presence of all 39 release migrations.
 SELECT version, checksum, applied_at
 FROM schema_migrations
 ORDER BY version;
@@ -153,6 +153,7 @@ FROM (
   UNION ALL SELECT '20261207_001_campaign_marketing_discounts.sql'
   UNION ALL SELECT '20261208_001_remove_privacy_consent.sql'
   UNION ALL SELECT '20261208_002_campaign_profile_requirements.sql'
+  UNION ALL SELECT '20261209_001_configurable_discount_product_groups.sql'
 ) expected
 LEFT JOIN schema_migrations actual ON actual.version=expected.version
 ORDER BY expected.version;
@@ -399,7 +400,7 @@ PREPARE preflight_session_stmt FROM @preflight_sql;
 EXECUTE preflight_session_stmt;
 DEALLOCATE PREPARE preflight_session_stmt;
 
--- Campaign broadcast and discount tables are introduced by migration 20261207_001.
+-- Campaign broadcast and discount tables are introduced by migrations 20261207_001 and 20261209_001.
 -- Report their presence without querying tables that may not exist on a legacy baseline.
 SELECT expected.table_name,
        CASE WHEN actual.TABLE_NAME IS NULL THEN 'PENDING_OR_MISSING_TABLE' ELSE 'PRESENT' END AS check_status
@@ -411,6 +412,7 @@ FROM (
   UNION ALL SELECT 'campaign_discount_offer_recipients'
   UNION ALL SELECT 'campaign_discount_redemptions'
   UNION ALL SELECT 'discount_admin_sessions'
+  UNION ALL SELECT 'discount_product_groups'
 ) expected
 LEFT JOIN information_schema.TABLES actual
   ON actual.TABLE_SCHEMA=DATABASE() AND actual.TABLE_NAME=expected.table_name
@@ -445,10 +447,11 @@ WHERE table_schema=DATABASE()
     OR (table_name='campaign_broadcast_targets' AND column_name IN ('job_id','campaign_id','audience_scope','message_kind','scheduled_at'))
     OR (table_name='campaign_broadcast_admin_sessions' AND column_name IN ('telegram_user_id','step','campaign_id','audience_scope','message_kind','mode','scheduled_at','last_update_id'))
     OR (table_name='campaign_discount_offers' AND column_name IN ('campaign_id','status','target_scope','rules_json','expires_at'))
-    OR (table_name='campaign_discount_codes' AND column_name IN ('offer_id','participant_id','code','rules_snapshot','status','expires_at','reserved_until'))
+    OR (table_name='campaign_discount_codes' AND column_name IN ('offer_id','participant_id','code','rules_snapshot','selected_product_group_id','status','expires_at','reserved_until'))
     OR (table_name='campaign_discount_offer_recipients' AND column_name IN ('offer_id','participant_id','chat_id','status','discount_code_id'))
-    OR (table_name='campaign_discount_redemptions' AND column_name IN ('discount_code_id','customer_type','product_group','purchase_amount_toman','discount_amount_toman','final_amount_toman','status','confirmation_expires_at'))
+    OR (table_name='campaign_discount_redemptions' AND column_name IN ('discount_code_id','customer_type','product_group_id','product_group','purchase_amount_toman','discount_amount_toman','final_amount_toman','status','confirmation_expires_at'))
     OR (table_name='discount_admin_sessions' AND column_name IN ('telegram_user_id','step','campaign_id','discount_code_id','payload','last_update_id'))
+    OR (table_name='discount_product_groups' AND column_name IN ('id','group_key','name','status','created_by'))
     OR (table_name='participants' AND column_name IN ('date_of_birth','national_id'))
     OR (table_name='campaigns' AND column_name IN ('require_date_of_birth','require_national_id'))
     OR (table_name='campaign_entries' AND column_name='required_profile_fields')
