@@ -26,6 +26,18 @@ Requires Node.js 22+, MySQL 8+, and a Telegram bot token.
 
 See docs/COMPLETION_SCOPE.md for product invariants, docs/VERIFIABLE_DRAWS.md for the proof format and limitations, docs/PRIVACY_AND_RETENTION.md for data handling, and docs/RELEASE_READINESS.md for release gates and rollback.
 
+The approved per-campaign date-of-birth and national-ID requirements, paid-order code-issuance behavior, administrator exception scope, privacy boundaries, and acceptance criteria are specified in docs/CAMPAIGN_PROFILE_REQUIREMENTS.md.
+
+## Data-retention and privacy product decision
+
+The product decision for this project is to retain core business records indefinitely by default: participant profiles, campaign definitions (including closed campaigns), campaign entries, issued raffle codes (including used, expired, or revoked codes), draw snapshots and evidence, payment orders and receipts, support history, discount offers/codes/redemptions, and administrative audit/security history. Campaign closure or code expiry changes the record's status; it does not trigger deletion. These core records must not be added to automatic TTL cleanup.
+
+Temporary operational state remains separate and keeps its existing bounded lifecycle, including registration/admin/payment/support sessions, rate-limit buckets, processed-update cursors, and Telegram inbox payloads under their existing TTL rules. Do not broaden or alter those TTLs as part of the core-record retention decision without an explicit product request.
+
+**No in-bot privacy-consent or privacy-acceptance flow is part of the product.** Do not add a privacy notice acceptance screen, consent checkbox/button, consent gate in registration, new consent-version/timestamp collection, or equivalent participant-facing consent mechanism. Legacy historical metadata from earlier releases, if present, remains inert and is not read or updated by the current flow. Do not propose reintroducing these features in future PRs or feature plans unless the product owner explicitly asks to revisit this decision.
+
+This product decision does not waive applicable privacy, data-protection, security, transparency, or statutory recordkeeping obligations. Legal requirements must be handled separately and must not be converted into an in-bot consent workflow without explicit product-owner direction. See docs/PRIVACY_AND_RETENTION.md for the engineering data inventory and the outstanding legal review requirement.
+
 ## Tests
 
 Install locked dependencies with npm ci, then run npm test.

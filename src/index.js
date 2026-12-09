@@ -7,6 +7,7 @@ import {processBroadcastQueue} from './modules/broadcast/broadcast.service.js';
 import {processUpdateInbox} from './bot/update-inbox.worker.js';
 import {cleanupExpiredRetentionRows} from './modules/privacy/retention-cleanup.worker.js';
 import {processCampaignSchedule} from './modules/campaigns/campaign-scheduler.js';
+import {processDiscountOfferIssuance,expireDiscountRedemptions} from './modules/discounts/discount.service.js';
 import {loadDrawKeyring} from './modules/draw/draw-keyring.js';
 import {config} from './config/env.js';
 import {assertRuntimeCredentialsSeparated} from './database/migration-credentials.js';
@@ -33,12 +34,24 @@ async function main(){
   logger.warn({webhookConfigured:true},'A stale webhook was found; removing it before long polling. Pending updates are preserved.');
   await bot.telegram.deleteWebhook({drop_pending_updates:false});
  }
- let expiryRunning=false,outboxRunning=false,broadcastRunning=false,campaignScheduleRunning=false,updateInboxRunning=false,retentionCleanupRunning=false;
+ let expiryRunning=false,outboxRunning=false,broadcastRunning=false,campaignScheduleRunning=false,updateInboxRunning=false,retentionCleanupRunning=false,discountIssuanceRunning=false,discountExpiryRunning=false;
  const expiryTimer=setInterval(async()=>{
   if(expiryRunning)return;expiryRunning=true;
   try{const count=await expirePendingOrders();if(count)logger.info({count},'Expired payment orders and released reservations');}
   catch(error){logger.error({err:error},'Payment expiry worker failed');}
   finally{expiryRunning=false;}
+ },60_000);
+ const discountIssuanceTimer=setInterval(async()=>{
+  if(discountIssuanceRunning)return;discountIssuanceRunning=true;
+  try{const result=await processDiscountOfferIssuance({limit:25});if(result.processed)logger.info(result,'Campaign discount code issuance processed');}
+  catch(error){logger.error({err:error},'Campaign discount issuance worker failed');}
+  finally{discountIssuanceRunning=false;}
+ },5_000);
+ const discountExpiryTimer=setInterval(async()=>{
+  if(discountExpiryRunning)return;discountExpiryRunning=true;
+  try{const result=await expireDiscountRedemptions();if(result.redemptions||result.codes)logger.info(result,'Discount redemptions and expired codes processed');}
+  catch(error){logger.error({err:error},'Discount expiry worker failed');}
+  finally{discountExpiryRunning=false;}
  },60_000);
  const campaignScheduleTimer=setInterval(async()=>{
   if(campaignScheduleRunning)return;campaignScheduleRunning=true;
@@ -78,10 +91,10 @@ async function main(){
  }else{
   logger.warn({enabled:false},'Retention cleanup is disabled pending explicit business/legal approval');
  }
- expiryTimer.unref?.();outboxTimer.unref?.();broadcastTimer.unref?.();campaignScheduleTimer.unref?.();updateInboxTimer.unref?.();
+ expiryTimer.unref?.();outboxTimer.unref?.();broadcastTimer.unref?.();campaignScheduleTimer.unref?.();updateInboxTimer.unref?.();discountIssuanceTimer.unref?.();discountExpiryTimer.unref?.();
  const shutdown=async signal=>{
   logger.info({signal},'Shutting down');
-  clearInterval(expiryTimer);clearInterval(outboxTimer);clearInterval(broadcastTimer);clearInterval(campaignScheduleTimer);clearInterval(updateInboxTimer);clearInterval(retentionCleanupTimer);
+  clearInterval(expiryTimer);clearInterval(outboxTimer);clearInterval(broadcastTimer);clearInterval(campaignScheduleTimer);clearInterval(updateInboxTimer);clearInterval(retentionCleanupTimer);clearInterval(discountIssuanceTimer);clearInterval(discountExpiryTimer);
   try{bot.stop(signal);}catch{}
   await Promise.all([pool.end(),adminLockPool.end()]);
   process.exit(0);

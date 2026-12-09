@@ -81,6 +81,7 @@ export function createNotificationOutboxWorker({
         failed++;continue;
       }
 
+
       try{
         await deliver(telegram,String(job.chat_id),payload);
       }catch(error){

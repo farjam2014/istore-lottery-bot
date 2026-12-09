@@ -9,9 +9,9 @@ It is a **manual, approval-gated deployment plan**. It has not been executed. Us
 - Do not run the installer against the current host.
 - Do not print, upload, or paste `.env`, Telegram bot token, MySQL password, or draw encryption keys.
 - Never run two long-polling processes with the same bot token.
-- The business owner has explicitly authorized permanent loss of all existing application database contents, including participants, campaigns, payments, receipts, issued codes, draw evidence, and historical draw keys. Do not spend release time restoring or preserving this legacy data.
-- Before migrations, stop the service and recreate only the exact verified application database as an empty schema; never use a wildcard, guessed database name, or an unverified host. Recreate/review the least-privilege runtime, migration, and backup grants before proceeding.
-- Keep the existing versioned migration runner and all fail-closed guards intact. A clean empty database is the approved path through migration 006; do not bypass its checks.
+- No destructive database reset is currently authorized. Preserve existing participant, campaign, payment, receipt, code, draw-evidence, and historical draw-key data. A prior discussion is not standing authorization; any destructive reset requires fresh, explicit approval naming the exact database and affected record categories.
+- Before migrations, stop the service and perform a read-only inventory, encrypted backup, restore verification, and migration compatibility review against the existing database. Do not drop, recreate, or empty it without fresh explicit approval.
+- Keep the existing versioned migration runner and all fail-closed guards intact. Apply migrations to the existing database only after the preflight and backup/restore gates pass; do not bypass migration 006.
 - If a migration fails, stop and inspect; do not blindly rerun or manually drop objects.
 - Keep the old release directory intact until acceptance is complete.
 - A code rollback after migrations is not automatically safe. Verify schema compatibility first.
@@ -30,26 +30,22 @@ sudo stat -c '%U %a %n' "$ACTIVE/.env"
 
 Record the active path, unit file, service state, and exact database migration history. Do not display environment values.
 
-## 2. Approved clean-database reset and future backup readiness
+## 2. Database preservation and backup requirements
 
-**Explicit business-owner authorization:** all existing application data may be permanently discarded. This includes participant profiles, campaigns, entries, issued codes, payment/order/receipt history, support history, admin/audit records, prepared draws, encrypted draw seeds, and historical draw-key material. No historical restore or draw-key recovery rehearsal is required for this release.
+No destructive reset or backup waiver is authorized by this runbook. Preserve all existing participant, campaign, payment, receipt, code, support, audit, prepared-draw, and historical draw-key records.
 
-This authorization applies only to the existing application database and its application data. It does not authorize deleting other databases, MySQL system schemas, host files, the active code release, or unrelated services.
+Before the maintenance window, identify the exact active release, systemd unit, database name, runtime account, migration account, and backup account from protected configuration. Do not print secret values. Confirm the target database identity unambiguously, take an encrypted pre-deployment backup, restore it into an isolated schema, verify historical draw-key recovery, and run the read-only migration preflight. Reconcile all reported migration, campaign/code, prepared-draw, historical-key, replay-session, and cursorless-session findings before migration.
 
-Before the maintenance window, identify and record (without printing secrets) the exact active release, systemd unit, database name, runtime account, migration account, and backup account from the protected configuration. Confirm that the database name matches the expected production application database and that all account identities are scoped to that exact schema. If any identity is ambiguous, stop.
+During the approved non-destructive maintenance window:
 
-During the approved maintenance window:
+1. Stop the service and verify no other bot process is using the same token.
+2. Re-read and validate the exact database identity and least-privilege grants from protected configuration.
+3. Do not drop, recreate, empty, or bulk-delete the database. Verify the read-only preflight and encrypted backup/restore evidence.
+4. Run only the versioned migration runner against the existing schema. Migration 006 must validate existing candidate/winner rows; stop if it detects incompatible data.
+5. Verify post-migration schema, constraints, triggers, and business-row integrity.
+6. Before accepting registrations or payments, verify automated encrypted backups and restore capability for the migrated live database. Preserve historical draw keys and configure protected key management for new draws.
 
-1. Stop `ustore-telegram-bot.service` and verify it is inactive. Confirm no other process is connected as the bot runtime account.
-2. Re-read `MYSQL_DATABASE` from the active release's protected `.env`; validate it against `^[A-Za-z0-9_]{1,64}$` and compare it with the recorded expected production database name. Do not print the environment file.
-3. As the MySQL administrative identity, drop and recreate **only that exact application database** with `utf8mb4` and `utf8mb4_unicode_ci`. This is intentionally destructive and is authorized by the business owner. Never interpolate an unchecked identifier and never use `DROP DATABASE` against any other schema.
-4. Reapply and verify the exact least-privilege grants on the recreated schema: runtime account receives only `SELECT, INSERT, UPDATE, DELETE`; migration account receives only the nine schema-scoped privileges required by the runner (`SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES, TRIGGER`); backup account receives only `SELECT, SHOW VIEW, TRIGGER`. No application account receives global privileges or privileges on another schema. Use the protected account files and the actual account host identities discovered from the host; do not assume that grants survived database recreation.
-5. Verify the new schema is empty and that the three identities authenticate successfully. Confirm the migration credential file remains root-owned mode 600 inside a root-owned mode-700 directory and is not readable by the service account.
-6. Run the versioned migration runner from the exact staged release. It creates the base schema and applies the ordered migrations to the empty database. Migration 006's legacy-draw guard must remain enabled and should observe empty candidate/winner tables. If it does not, stop and inspect; do not bypass it.
-7. Run the post-migration integrity SQL and verify expected schema, constraints, trigger definitions, and zero unexpected draw rows. Only after these checks should the service be configured to use the staged release.
-8. Before enabling registrations or accepting payments, configure and verify automated encrypted backups for the **new live data**. The historical backup/restore is waived, but protecting newly collected participant, payment, and campaign records is not. Verify the scheduled job, successful run, encryption, access controls, and alerting.
-
-Do not attempt to restore the discarded historical data. Do not manually edit migration files or mark migrations applied without executing them. Preserve the migration checksums and normal migration history.
+Do not attempt to mark migrations applied manually, edit migration history, bypass migration guards, or discard historical data as a deployment shortcut.
 
 ## 3. Stage the exact release
 
@@ -70,23 +66,23 @@ From the staged candidate release (or a clean checkout of the exact Candidate co
 
 Then run `scripts/production-migration-preflight.sql` from the staged release against the exact production database using a read-only account. Retain the output.
 
-The read-only SQL preflight is a diagnostic snapshot of the legacy database only. Because the business owner has explicitly authorized permanent loss of every existing application row, legacy campaign/code mismatches, sequence counts, prepared draws, historical draw keys, replay-session cleanup counts, and cursorless-session counts are **not release blockers** and do not need separate reconciliation or support plans. Do not spend time repairing or restoring legacy business data.
+- No destructive database reset is currently authorized. Preserve existing participant, campaign, payment, receipt, code, draw-evidence, and historical draw-key data. A prior discussion is not standing authorization; any destructive reset requires fresh, explicit approval naming the exact database and affected record categories.
 
-The SQL preflight may still be retained as historical audit evidence. It reports aggregate row counts for replay-cleanup tables, inbox records, admin idempotency records, and consent state without selecting raw inbox payloads or participant identifiers. Its legacy data counts do not authorize touching any database other than the exact verified application database. The actual release gate is to verify the host, service, exact database identity, credentials, and least-privilege grants; then recreate only that application database as an empty schema and let the versioned migration runner build it from scratch.
+The SQL preflight reports aggregate row counts for replay-cleanup tables, inbox records, admin idempotency records, and the participants table before the obsolete consent columns are removed; it does not select raw inbox payloads, consent values, or participant identifiers. Treat unexpected counts and schema mismatches as release blockers until reconciled. The post-migration integrity check verifies that both obsolete consent columns and their index are absent. The release gate includes exact host/database identity, least-privilege grants, encrypted backup and restore evidence, and compatibility of the versioned migrations with existing data.
 
 If the host, database identity, account scope, or migration credential target cannot be verified unambiguously, stop before any destructive command.
 
-**Migration execution boundary:** Never execute any file under `src/database/migrations/` directly with the MySQL client, Workbench, or an ad-hoc SQL session. Those files are ordered inputs to `src/database/migrate.js`; direct execution bypasses the runner's migration-history, checksum, and data precondition guards. The approved reset recreates the exact application database empty before migrations, so migration 006 must observe empty candidate/winner tables. If it does not, stop and inspect the target; never bypass the guard, hand-edit the migration, or run its backfill manually.
+**Migration execution boundary:** Never execute any file under `src/database/migrations/` directly with the MySQL client, Workbench, or an ad-hoc SQL session. Those files are ordered inputs to `src/database/migrate.js`; direct execution bypasses the runner's migration-history, checksum, and data precondition guards. No reset is approved. Migration 006 must pass its legacy draw safety checks against the existing candidate/winner tables; stop if it detects incompatible data. If it does not, stop and inspect the target; never bypass the guard, hand-edit the migration, or run its backfill manually.
 
 ## 5. Approved maintenance window
 
-The approved full database reset removes all legacy registration, receipt-upload, participant support/profile, admin wizard/search, and other session state before the versioned migrations run. No old participant profiles, campaigns, payments, receipts, codes, support history, audit rows, prepared draws, or historical draw keys are carried forward. New users register against the newly initialized schema.
+Preserve all existing participant profiles, campaigns, payments, receipts, codes, support history, audit rows, prepared draws, and historical draw keys. Apply only reviewed, compatible migrations; do not clear operational or business data as a deployment shortcut.
 
-Proceed only inside the approved maintenance window, with the exact-target reset authorization recorded:
+Proceed only inside the approved maintenance window, after the exact target identity, backup/restore evidence, and non-destructive migration plan are recorded:
 
 1. Announce maintenance and prevent new registration/payment writes.
 2. Stop the active service and confirm it is stopped. Do not start the staged release yet.
-3. **Re-run the read-only host and target-identity checks after the service is stopped.** Confirm the exact database name and account identities again. Legacy business-row and session counts are informational only under the approved full-reset decision; do not block on non-zero counts. Stop if the service is not stopped, the target identity changed, or any unrelated schema could be affected.
+3. **Re-run the read-only host and target-identity checks after the service is stopped.** Confirm the exact database name and account identities again. Legacy business-row and session counts are release evidence; reconcile unexpected or incompatible rows before proceeding. Stop if the service is not stopped, the target identity changed, or any unrelated schema could be affected.
 4. Verify the root-only migration credential file and its exact target database. Run the migration command as root from the staged release. The shell must export both the runtime database identity (read from the active release `.env`) and the separately protected migration credentials to the migration process, without printing either file or enabling shell tracing. Use this exact pattern:
 
    ```bash
@@ -204,12 +200,12 @@ Run read-only/low-impact checks first:
 
 Do not create a real payment, issue production codes, close a campaign, prepare/complete a draw, or export personal data as a smoke test without explicit test-data and production-write approval.
 
-Complete fresh-server acceptance and verify that a backup of the newly initialized database can be restored into an isolated schema. Protect the active draw-encryption key for new draws in the encrypted key vault; no historical pre-reset draw-key recovery is required. Production launch is blocked until every P0/P1 finding is closed and the evidence is recorded.
+Complete acceptance and verify pre-deployment and post-migration backups can be restored into an isolated schema. Preserve every historical draw-encryption key required by prepared draws, and configure protected key management for new draws. Production launch is blocked until every P0/P1 finding is closed and the evidence is recorded.
 
 ## 8. Rollback
 
 - Before migrations: restore the previous unit path and start the old release.
-- After migrations but before traffic: do not assume old code is compatible. Prefer a forward fix. The pre-reset database is intentionally discarded and must not be restored. If the new empty schema must be rebuilt, repeat the approved clean-reset and versioned-migration procedure.
+- After migrations but before traffic: do not assume old code is compatible. Prefer a forward fix. Do not assume the existing database may be discarded or restored over. If a migration fails, stop and follow the documented recovery/rollback procedure using verified backups and matching keys; obtain fresh approval before any destructive recovery.
 - After the new version accepts writes: never restore the discarded pre-release database. Preserve all post-launch writes and prefer a forward fix. A restore may use only a verified backup of the new live database plus the matching protected active draw-key material. Code rollback requires a compatibility review of the migrated schema and code-issued sequence counters.
 
 This runbook does not authorize deployment, migration, service restart, or production writes.

@@ -206,3 +206,4 @@ test('lost lease after successful Telegram delivery is reported as uncertain',as
   assert.deepEqual(result,{claimed:1,delivered:0,failed:0,retried:0,uncertain:1});
   assert.equal(database.jobs[0].status,'uncertain');
 });
+

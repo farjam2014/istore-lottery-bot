@@ -27,6 +27,13 @@ async function hasColumn(connection,table,column){
   );
   return Number(row.total)>0;
 }
+async function getColumnDefinition(connection,table,column){
+  const [[row]]=await connection.execute(
+    'SELECT COLUMN_TYPE,IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?',
+    [table,column]
+  );
+  return row||null;
+}
 async function hasNullableBigintColumn(connection,table,column){
   const [[row]]=await connection.execute(
     'SELECT COLUMN_TYPE,IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?',
@@ -103,6 +110,244 @@ export async function assertPaidCodeQuantityBackfillSafe(connection){
   if(missingCodes)throw new Error('Approved legacy payment order '+missingCodes.id+' has no issued codes; reconcile it before paid code quantity migration.');
 }
 async function migrationStatementAlreadyApplied(connection,file,index){
+  if(file==='20261209_001_configurable_discount_product_groups.sql'){
+    if(index===0){
+      if(!await hasTable(connection,'discount_product_groups'))return false;
+      const checks=await Promise.all([
+        hasColumn(connection,'discount_product_groups','group_key'),
+        hasColumn(connection,'discount_product_groups','name'),
+        hasColumn(connection,'discount_product_groups','status'),
+        hasColumn(connection,'discount_product_groups','created_by'),
+        hasColumn(connection,'discount_product_groups','created_at'),
+        hasColumn(connection,'discount_product_groups','updated_at'),
+        hasIndex(connection,'discount_product_groups','PRIMARY'),
+        hasIndex(connection,'discount_product_groups','uq_discount_product_group_key'),
+        hasIndex(connection,'discount_product_groups','uq_discount_product_group_name')
+      ]);
+      if(checks.every(Boolean))return true;
+      throw new Error('Incompatible or partial discount_product_groups table exists. Inspect it before migration recovery.');
+    }
+    if(index===1)return false; // Seed inserts are idempotent and preserve the two legacy group IDs.
+    if(index===2)return false; // Only legacy JSON keys are transformed; replay becomes a no-op.
+    if(index===3)return false; // Only legacy JSON keys are transformed; replay becomes a no-op.
+    if(index===4){
+      const [column,indexExists]=await Promise.all([
+        getColumnDefinition(connection,'campaign_discount_codes','selected_product_group_id'),
+        hasIndex(connection,'campaign_discount_codes','idx_discount_code_selected_group')
+      ]);
+      if(!column&&!indexExists)return false;
+      if(column&&indexExists&&String(column.COLUMN_TYPE).toLowerCase()==='bigint unsigned'&&column.IS_NULLABLE==='YES')return true;
+      throw new Error('Partial or incompatible selected_product_group_id schema detected. Inspect campaign_discount_codes before migration recovery.');
+    }
+    if(index===5)return false; // NULL-only group backfill is safe to replay.
+    if(index===6){
+      const [labelColumn,groupColumn]=await Promise.all([
+        getColumnDefinition(connection,'campaign_discount_redemptions','product_group'),
+        getColumnDefinition(connection,'campaign_discount_redemptions','product_group_id')
+      ]);
+      const legacyLabel=labelColumn&&String(labelColumn.COLUMN_TYPE).toLowerCase()==="enum('phone','accessories')"&&labelColumn.IS_NULLABLE==='NO';
+      if(legacyLabel&&!groupColumn)return false;
+      const labelReady=labelColumn&&String(labelColumn.COLUMN_TYPE).toLowerCase()==='varchar(100)'&&labelColumn.IS_NULLABLE==='NO';
+      // This statement is already complete in the final schema even after the later NOT NULL step has run.
+      const groupReady=groupColumn&&String(groupColumn.COLUMN_TYPE).toLowerCase()==='bigint unsigned';
+      if(labelReady&&groupReady)return true;
+      throw new Error('Partial or incompatible product_group/product_group_id schema detected. Inspect campaign_discount_redemptions before migration recovery.');
+    }
+    if(index===7)return false; // Legacy-key backfill is NULL-safe and idempotent.
+    if(index===8){
+      const [column,indexExists]=await Promise.all([
+        getColumnDefinition(connection,'campaign_discount_redemptions','product_group_id'),
+        hasIndex(connection,'campaign_discount_redemptions','idx_discount_redemption_product_group')
+      ]);
+      if(!column&&!indexExists)return false;
+      if(column&&indexExists&&String(column.COLUMN_TYPE).toLowerCase()==='bigint unsigned'&&column.IS_NULLABLE==='NO')return true;
+      if(column&&String(column.COLUMN_TYPE).toLowerCase()==='bigint unsigned'&&column.IS_NULLABLE==='YES'&&!indexExists)return false;
+      throw new Error('Partial or incompatible redemption product-group index/schema detected. Inspect campaign_discount_redemptions before migration recovery.');
+    }
+    if(index===9)return hasForeignKey(connection,'campaign_discount_codes','fk_discount_code_selected_product_group');
+    if(index===10)return hasForeignKey(connection,'campaign_discount_redemptions','fk_discount_redemption_product_group');
+    if(index===11){
+      const [[step]]=await connection.execute("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='discount_admin_sessions' AND COLUMN_NAME='step'");
+      const type=String(step?.COLUMN_TYPE||'');
+      const required=['group_manage','group_name','group_rename'];
+      const present=required.filter(value=>type.includes("'"+value+"'"));
+      if(present.length===required.length)return true;
+      if(present.length===0)return false;
+      throw new Error('Partial discount_admin_sessions.step enum detected. Inspect the enum before migration recovery.');
+    }
+    throw new Error('Unexpected statement index in 20261209_001_configurable_discount_product_groups.sql.');
+  }
+  if(file==='20261208_001_remove_privacy_consent.sql'){
+    if(index!==0)throw new Error('Unexpected statement index in 20261208_001_remove_privacy_consent.sql.');
+    const [version,accepted,indexExists]=await Promise.all([
+      hasColumn(connection,'participants','privacy_consent_version'),
+      hasColumn(connection,'participants','privacy_consent_at'),
+      hasIndex(connection,'participants','idx_participant_privacy_consent')
+    ]);
+    if(!version&&!accepted&&!indexExists)return true;
+    if(version&&accepted&&indexExists)return false;
+    throw new Error('Partial legacy privacy-consent schema detected. Inspect participants before migration recovery.');
+  }
+  if(file==='20261208_002_campaign_profile_requirements.sql'){
+    if(index===0){
+      const [dob,nationalId,nationalIndex]=await Promise.all([
+        hasColumn(connection,'participants','date_of_birth'),
+        hasColumn(connection,'participants','national_id'),
+        hasIndex(connection,'participants','uq_participant_national_id')
+      ]);
+      if(!dob&&!nationalId&&!nationalIndex)return false;
+      if(dob&&nationalId&&nationalIndex)return true;
+      throw new Error('Partial participant profile-requirements schema detected. Inspect participants before migration recovery.');
+    }
+    if(index===1){
+      const [dob,nationalId]=await Promise.all([
+        hasColumn(connection,'campaigns','require_date_of_birth'),
+        hasColumn(connection,'campaigns','require_national_id')
+      ]);
+      if(!dob&&!nationalId)return false;
+      if(dob&&nationalId)return true;
+      throw new Error('Partial campaign profile-requirements flags detected. Inspect campaigns before migration recovery.');
+    }
+    if(index===2){
+      const [[column]]=await connection.execute(
+        'SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?',
+        ['campaign_entries','status']
+      );
+      const hasSnapshot=await hasColumn(connection,'campaign_entries','required_profile_fields');
+      const hasState=String(column?.COLUMN_TYPE||'').includes("'pending_profile'");
+      if(!hasSnapshot&&!hasState)return false;
+      if(hasSnapshot&&hasState)return true;
+      throw new Error('Partial campaign-entry profile state detected. Inspect campaign_entries before migration recovery.');
+    }
+    if(index===3){
+      const hasState=await hasColumn(connection,'payment_orders','code_issuance_status');
+      return hasState;
+    }
+    if(index===4)return false; // Idempotent backfill for already-approved legacy orders.
+    if(index===5){
+      const [column,indexExists,fk]=await Promise.all([
+        hasColumn(connection,'campaign_codes','payment_order_id'),
+        hasIndex(connection,'campaign_codes','idx_campaign_code_payment_order'),
+        hasForeignKey(connection,'campaign_codes','fk_campaign_code_payment_order')
+      ]);
+      if(!column&&!indexExists&&!fk)return false;
+      if(column&&indexExists&&fk)return true;
+      throw new Error('Partial campaign-code order attribution detected. Inspect campaign_codes before migration recovery.');
+    }
+    if(index===6){
+      const checks=[
+        hasTable(connection,'payment_order_code_exceptions'),
+        hasColumn(connection,'payment_order_code_exceptions','campaign_id'),
+        hasColumn(connection,'payment_order_code_exceptions','admin_telegram_id'),
+        hasColumn(connection,'payment_order_code_exceptions','reason'),
+        hasIndex(connection,'payment_order_code_exceptions','idx_payment_code_exception_campaign'),
+        hasForeignKey(connection,'payment_order_code_exceptions','fk_payment_code_exception_order'),
+        hasForeignKey(connection,'payment_order_code_exceptions','fk_payment_code_exception_campaign')
+      ];
+      return allSchemaChecks(connection,checks,'Incompatible or partial payment_order_code_exceptions schema. Inspect before migration recovery.');
+    }
+    if(index===7){
+      const checks=[
+        hasTable(connection,'participant_profile_requirement_sessions'),
+        hasColumn(connection,'participant_profile_requirement_sessions','step'),
+        hasColumn(connection,'participant_profile_requirement_sessions','last_update_id'),
+        hasColumn(connection,'participant_profile_requirement_sessions','updated_at'),
+        hasIndex(connection,'participant_profile_requirement_sessions','idx_profile_requirement_session_updated')
+      ];
+      return allSchemaChecks(connection,checks,'Incompatible or partial participant_profile_requirement_sessions schema. Inspect before migration recovery.');
+    }
+    if(index===8){
+      const [[column]]=await connection.execute(
+        'SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?',
+        ['profile_change_sessions','step']
+      );
+      const type=String(column?.COLUMN_TYPE||'');
+      if(!type)return false;
+      if(type.includes("'date_of_birth'")&&type.includes("'national_id'"))return true;
+      if(!type.includes("'date_of_birth'")&&!type.includes("'national_id'"))return false;
+      throw new Error('Partial profile-change session enum detected. Inspect profile_change_sessions before migration recovery.');
+    }
+    if(index===9){
+      const hasPrevious=await hasColumn(connection,'profile_change_requests','previous_profile');
+      if(hasPrevious)return true;
+      const [[downstreamMigration]]=await connection.execute(
+        'SELECT COUNT(*) AS total FROM schema_migrations WHERE version=?',
+        ['20261209_002_profile_change_request_value_retention.sql']
+      );
+      if(Number(downstreamMigration.total)>0)return true;
+      return false;
+    }
+    throw new Error('Unexpected statement index in 20261208_002_campaign_profile_requirements.sql.');
+  }
+  if(file==='20261209_002_profile_change_request_value_retention.sql'){
+    if(index===0)return false; // Metadata-only rewrite is idempotent and can be replayed.
+    if(index===1)return !(await hasColumn(connection,'profile_change_requests','previous_profile'));
+    throw new Error('Unexpected statement index in 20261209_002_profile_change_request_value_retention.sql.');
+  }
+  if(file==='20261207_001_campaign_marketing_discounts.sql'){
+    const checks=[
+      [
+        hasTable(connection,'campaign_broadcast_targets'),
+        hasColumn(connection,'campaign_broadcast_targets','campaign_id'),
+        hasColumn(connection,'campaign_broadcast_targets','audience_scope'),
+        hasColumn(connection,'campaign_broadcast_targets','message_kind'),
+        hasColumn(connection,'campaign_broadcast_targets','scheduled_at'),
+        hasForeignKey(connection,'campaign_broadcast_targets','fk_campaign_broadcast_target_job'),
+        hasForeignKey(connection,'campaign_broadcast_targets','fk_campaign_broadcast_target_campaign'),
+        hasIndex(connection,'campaign_broadcast_targets','idx_campaign_broadcast_target_schedule')
+      ],
+      [
+        hasTable(connection,'campaign_broadcast_admin_sessions'),
+        hasColumn(connection,'campaign_broadcast_admin_sessions','step'),
+        hasColumn(connection,'campaign_broadcast_admin_sessions','message_kind'),
+        hasColumn(connection,'campaign_broadcast_admin_sessions','last_update_id'),
+        hasIndex(connection,'campaign_broadcast_admin_sessions','idx_campaign_broadcast_admin_session_updated')
+      ],
+      [
+        hasTable(connection,'campaign_discount_offers'),
+        hasColumn(connection,'campaign_discount_offers','rules_json'),
+        hasColumn(connection,'campaign_discount_offers','expires_at'),
+        hasIndex(connection,'campaign_discount_offers','uq_campaign_discount_offer_campaign'),
+        hasForeignKey(connection,'campaign_discount_offers','fk_campaign_discount_offer_campaign')
+      ],
+      [
+        hasTable(connection,'campaign_discount_codes'),
+        hasColumn(connection,'campaign_discount_codes','rules_snapshot'),
+        hasColumn(connection,'campaign_discount_codes','reserved_until'),
+        hasIndex(connection,'campaign_discount_codes','uq_campaign_discount_code'),
+        hasIndex(connection,'campaign_discount_codes','uq_campaign_discount_offer_participant'),
+        hasForeignKey(connection,'campaign_discount_codes','fk_campaign_discount_code_offer'),
+        hasForeignKey(connection,'campaign_discount_codes','fk_campaign_discount_code_campaign'),
+        hasForeignKey(connection,'campaign_discount_codes','fk_campaign_discount_code_participant')
+      ],
+      [
+        hasTable(connection,'campaign_discount_offer_recipients'),
+        hasColumn(connection,'campaign_discount_offer_recipients','chat_id'),
+        hasColumn(connection,'campaign_discount_offer_recipients','status'),
+        hasIndex(connection,'campaign_discount_offer_recipients','uq_discount_offer_recipient'),
+        hasForeignKey(connection,'campaign_discount_offer_recipients','fk_discount_offer_recipient_offer'),
+        hasForeignKey(connection,'campaign_discount_offer_recipients','fk_discount_offer_recipient_participant'),
+        hasForeignKey(connection,'campaign_discount_offer_recipients','fk_discount_offer_recipient_code')
+      ],
+      [
+        hasTable(connection,'campaign_discount_redemptions'),
+        hasColumn(connection,'campaign_discount_redemptions','purchase_amount_toman'),
+        hasColumn(connection,'campaign_discount_redemptions','discount_amount_toman'),
+        hasColumn(connection,'campaign_discount_redemptions','confirmation_expires_at'),
+        hasIndex(connection,'campaign_discount_redemptions','idx_discount_redemption_code_status'),
+        hasForeignKey(connection,'campaign_discount_redemptions','fk_discount_redemption_code')
+      ],
+      [
+        hasTable(connection,'discount_admin_sessions'),
+        hasColumn(connection,'discount_admin_sessions','step'),
+        hasColumn(connection,'discount_admin_sessions','payload'),
+        hasColumn(connection,'discount_admin_sessions','last_update_id'),
+        hasIndex(connection,'discount_admin_sessions','idx_discount_admin_session_updated')
+      ]
+    ];
+    if(index<0||index>=checks.length)throw new Error('Unexpected statement index in 20261207_001_campaign_marketing_discounts.sql.');
+    return allSchemaChecks(connection,checks[index],'Incompatible or partial schema in 20261207_001_campaign_marketing_discounts.sql statement '+(index+1)+'. Inspect the affected table before migration recovery.');
+  }
   if(file==='20261203_003_broadcast_admin_sessions.sql'){
     if(index!==0)throw new Error('Unexpected statement index in 20261203_003_broadcast_admin_sessions.sql.');
     return allSchemaChecks(connection,[

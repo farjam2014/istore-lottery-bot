@@ -68,10 +68,8 @@ test('MySQL integration: production migration preflight runs against the baselin
     assert.equal(pending.length,2,'Baseline schema must report both draw snapshot checks as pending instead of referencing absent columns.');
     const rows=results.flatMap(([resultRows])=>Array.isArray(resultRows)?resultRows:[]);
     const pendingTables=rows.filter(row=>row.check_status==='PENDING_OR_MISSING_TABLE');
-    assert.deepEqual([...new Set(pendingTables.map(row=>row.table_name).filter(Boolean))].sort(),['admin_action_idempotency','admin_role_sessions','admin_search_sessions','payment_admin_sessions','payment_card_admin_sessions','profile_change_sessions','support_sessions'],'Baseline preflight must report each migration-created session/idempotency table as pending.');
+    assert.deepEqual([...new Set(pendingTables.map(row=>row.table_name).filter(Boolean))].sort(),['admin_action_idempotency','admin_role_sessions','admin_search_sessions','campaign_broadcast_admin_sessions','campaign_broadcast_targets','campaign_discount_codes','campaign_discount_offer_recipients','campaign_discount_offers','campaign_discount_redemptions','discount_admin_sessions','discount_product_groups','payment_admin_sessions','payment_card_admin_sessions','profile_change_sessions','support_sessions','participant_profile_requirement_sessions','payment_order_code_exceptions'].sort(),'Baseline preflight must report each migration-created session/idempotency table as pending.');
     assert.ok(rows.some(row=>row.table_name==='telegram_update_inbox'&&row.check_status==='PRESENT'&&Number(row.exact_rows)===0),'Baseline schema already contains an empty Telegram inbox table.');
-    const pendingConsent=rows.filter(row=>row.check_status==='PENDING_MIGRATION_002');
-    assert.equal(pendingConsent.length,1,'Baseline preflight must report privacy consent columns as pending without querying absent columns.');
     assert.ok(rows.every(row=>!Object.hasOwn(row,'payload')),'Read-only preflight must never return raw Telegram Update payloads.');
     const [schemaPrivileges]=await admin.execute("SELECT PRIVILEGE_TYPE FROM information_schema.SCHEMA_PRIVILEGES WHERE GRANTEE=CONCAT(QUOTE(?),'@',QUOTE(?)) AND TABLE_SCHEMA=? ORDER BY PRIVILEGE_TYPE",[reader,readerAccountHost,database]);
     const [globalPrivileges]=await admin.execute("SELECT PRIVILEGE_TYPE FROM information_schema.USER_PRIVILEGES WHERE GRANTEE=CONCAT(QUOTE(?),'@',QUOTE(?)) AND PRIVILEGE_TYPE<>'USAGE'",[reader,readerAccountHost]);
@@ -175,7 +173,7 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
   const {getMigrationPool}=await import('../../src/database/migration-pool.js');
   const migrationPool=getMigrationPool();
   const {migrate}=await import('../../src/database/migrate.js');
-  const {createProfile,findByTelegramId,updatePrivacyConsent,saveSession,getSession,clearSession}=await import('../../src/modules/participants/participant.repository.js');
+  const {createProfile,findByTelegramId,saveSession,getSession,clearSession}=await import('../../src/modules/participants/participant.repository.js');
   const {joinFreeCampaign}=await import('../../src/modules/entries/entry.service.js');
   const {copyCampaign,createCampaignFromWizard}=await import('../../src/modules/campaigns/campaign-admin.service.js');
   let participantId;let secondParticipantId;const campaignIds=[];const extraCampaignIds=[];let telegramId;let secondTelegramId;let legacyParticipantId;let legacyCampaignId;let legacyEntryId;let legacyCodeId;let copyIdempotencyKey;let campaignWizardId;
@@ -224,20 +222,8 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
     const preflightRows=preflightResults.flatMap(([resultRows])=>Array.isArray(resultRows)?resultRows:[]);
     assert.ok(preflightRows.some(row=>row.table_name==='telegram_update_inbox'&&row.check_status==='PRESENT'&&Number(row.exact_rows)===0));
     assert.ok(preflightRows.some(row=>row.table_name==='admin_action_idempotency'&&row.check_status==='PRESENT'&&Number(row.exact_rows)===0));
-    assert.ok(preflightRows.some(row=>row.consent_version==='<NULL>'&&Number(row.participant_count)===1&&Number(row.missing_acceptance_timestamp_count)===1));
     assert.ok(preflightRows.every(row=>!Object.hasOwn(row,'payload')),'Migrated preflight must never return raw Telegram Update payloads.');
 
-    // Re-accepting the privacy notice must preserve the registration replay cursor.
-    const replaySessionId=String(690000000000n+(BigInt(Date.now())%100000000000n)+2n);
-    await saveSession(replaySessionId,'awaiting_instagram',{privacyConsentVersion:'v1',privacyConsentAt:'2026-11-25T10:00:00.000Z'},123456);
-    const savedReplaySession=await getSession(replaySessionId);
-    assert.equal(savedReplaySession.lastUpdateId,123456,'Consent session save must retain the replay cursor.');
-    await saveSession(replaySessionId,'awaiting_name',{privacyConsentVersion:'stale'},123455);
-    const staleReplaySession=await getSession(replaySessionId);
-    assert.equal(staleReplaySession.lastUpdateId,123456,'An older consent callback must not roll back the replay cursor.');
-    assert.equal(staleReplaySession.step,'awaiting_instagram','An older consent callback must not overwrite the newer session step.');
-    assert.equal(staleReplaySession.payload.privacyConsentVersion,'v1','An older consent callback must not overwrite the newer session payload.');
-    await clearSession(replaySessionId);
 
     // Verify the current migration set and the complete legacy admin wizard contract.
     const expectedWizardSteps=[
@@ -273,9 +259,13 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
     const [[profileChangeReplayColumn]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='profile_change_sessions' AND COLUMN_NAME='last_update_id'");
     assert.equal(Number(profileChangeReplayColumn.total),1,'Profile-change sessions must persist their start update cursor.');
     assert.equal(Number(adminRoleReplayColumn.total),1,'Admin role assignment sessions must persist their start update cursor.');
+    const [[discountGroups]]=await pool.execute("SELECT COUNT(*) AS total FROM discount_product_groups WHERE id IN (1,2) AND group_key IN ('phone','accessories')");
+    assert.equal(Number(discountGroups.total),2,'The dynamic group catalog must keep the two seeded legacy categories.');
+    const [[selectedGroupColumn]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='campaign_discount_codes' AND COLUMN_NAME='selected_product_group_id'");
+    const [[redemptionGroupColumn]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='campaign_discount_redemptions' AND COLUMN_NAME='product_group_id'");
+    assert.equal(Number(selectedGroupColumn.total),1,'Issued codes must store one selected product group.');
+    assert.equal(Number(redemptionGroupColumn.total),1,'Redemption history must store the selected group ID.');
     const [[requestedCodeCountColumn]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='payment_orders' AND COLUMN_NAME='requested_code_count'");
-    const [[privacyConsentColumns]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='participants' AND COLUMN_NAME IN ('privacy_consent_version','privacy_consent_at')");
-    assert.equal(Number(privacyConsentColumns.total),2,'Participant privacy consent fields must exist.');
     assert.equal(Number(requestedCodeCountColumn.total),1,'Paid order quantity snapshot column must exist.');
     const searchAdminId=String(680000000000000000n+(BigInt(Date.now())%1000000000n));
     await pool.execute("INSERT INTO admin_search_sessions(telegram_user_id,step,campaign_id,query_text) VALUES(?,'participant_results',NULL,?)",[searchAdminId,'09121234567']);
@@ -304,7 +294,12 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
       '20261125_001_support_reply_replay.sql',
       '20261125_002_admin_search_replay.sql',
       '20261125_003_participant_session_replay.sql',
-      '20261125_004_admin_audit_append_only.sql'
+      '20261125_004_admin_audit_append_only.sql',
+      '20261207_001_campaign_marketing_discounts.sql',
+      '20261208_001_remove_privacy_consent.sql',
+      '20261208_002_campaign_profile_requirements.sql',
+      '20261209_001_configurable_discount_product_groups.sql',
+      '20261209_002_profile_change_request_value_retention.sql'
     ]){
       const [[record]]=await pool.execute('SELECT checksum FROM schema_migrations WHERE version=?',[version]);
       assert.match(record?.checksum||'',/^[a-f0-9]{64}$/,'Missing migration history record: '+version);
@@ -330,7 +325,12 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
       '20261117_006_draw_relational_integrity.sql',
       '20261118_001_participant_search_state.sql',
       '20261118_002_paid_code_quantity.sql',
-      '20261119_001_campaign_edit_wizard_step.sql'
+      '20261119_001_campaign_edit_wizard_step.sql',
+      '20261207_001_campaign_marketing_discounts.sql',
+      '20261208_001_remove_privacy_consent.sql',
+      '20261208_002_campaign_profile_requirements.sql',
+      '20261209_001_configurable_discount_product_groups.sql',
+      '20261209_002_profile_change_request_value_retention.sql'
     ]){
       let preCursorSessionUserId=null;
       let preCursorRegistrationUserId=null;
@@ -350,8 +350,49 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
         await pool.execute("INSERT INTO support_sessions(telegram_user_id,step,category,last_update_id) VALUES(?,'new_message','technical',NULL)",[preCursorSessionUserId]);
         await pool.execute("INSERT INTO profile_change_sessions(telegram_user_id,step,last_update_id) VALUES(?,'full_name',900003)",[preCursorSessionUserId]);
       }
+      let retentionParticipantId=null;
+      if(version==='20261209_002_profile_change_request_value_retention.sql'){
+        // Recreate the legacy duplicate-value column with the dedicated fixture admin, not the restricted runtime account.
+        const [[legacyPreviousColumn]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='profile_change_requests' AND COLUMN_NAME='previous_profile'");
+        if(Number(legacyPreviousColumn.total)===0){
+          const retentionAdmin=await mysql.createConnection({
+            host:process.env.MYSQL_HOST||'127.0.0.1',
+            port:Number(process.env.MYSQL_PORT||3306),
+            user:process.env.MYSQL_TEST_ADMIN_USER,
+            password:process.env.MYSQL_TEST_ADMIN_PASSWORD||'',
+            database:process.env.MYSQL_DATABASE
+          });
+          try{
+            await retentionAdmin.execute('ALTER TABLE profile_change_requests ADD COLUMN previous_profile JSON NULL AFTER requested_profile');
+          }finally{await retentionAdmin.end();}
+        }
+        const retentionTelegramId=String(680000000000000000n+(BigInt(Date.now())%1000000000n));
+        const [participant]=await pool.execute(
+          'INSERT INTO participants(telegram_user_id,full_name,phone,instagram_handle) VALUES(?,?,?,?)',
+          [retentionTelegramId,'Retention Migration Fixture','+989129876543','retention_fixture']
+        );
+        retentionParticipantId=participant.insertId;
+        await pool.execute(
+          "INSERT INTO profile_change_requests(participant_id,requested_profile,previous_profile,status) VALUES(?,JSON_OBJECT('field','national_id','value','1234567891'),JSON_OBJECT('field','national_id','value','1111111111'),'pending'),(?,JSON_OBJECT('field','national_id','value','2222222222'),JSON_OBJECT('field','national_id','value','3333333333'),'approved'),(?,JSON_OBJECT('field','national_id','value','4444444444'),JSON_OBJECT('field','national_id','value','5555555555'),'rejected')",
+          [retentionParticipantId,retentionParticipantId,retentionParticipantId]
+        );
+      }
       await pool.execute('DELETE FROM schema_migrations WHERE version=?',[version]);
       await migrate();
+      if(version==='20261209_002_profile_change_request_value_retention.sql'){
+        try{
+          const [requests]=await pool.execute('SELECT status,requested_profile FROM profile_change_requests WHERE participant_id=? ORDER BY id',[retentionParticipantId]);
+          const byStatus=new Map(requests.map(row=>[row.status,typeof row.requested_profile==='string'?JSON.parse(row.requested_profile):row.requested_profile]));
+          assert.equal(byStatus.get('pending').value,'1234567891','Pending requested value must remain available for super-admin review.');
+          assert.deepEqual(byStatus.get('approved'),{field:'national_id'},'Approved requests must retain metadata only.');
+          assert.deepEqual(byStatus.get('rejected'),{field:'national_id'},'Rejected requests must retain metadata only.');
+          const [[previousColumn]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='profile_change_requests' AND COLUMN_NAME='previous_profile'");
+          assert.equal(Number(previousColumn.total),0,'Legacy previous_profile column must be dropped.');
+        }finally{
+          await pool.execute('DELETE FROM profile_change_requests WHERE participant_id=?',[retentionParticipantId]);
+          await pool.execute('DELETE FROM participants WHERE id=?',[retentionParticipantId]);
+        }
+      }
       const [[recovered]]=await pool.execute('SELECT checksum FROM schema_migrations WHERE version=?',[version]);
       assert.match(recovered?.checksum||'',/^[a-f0-9]{64}$/,'Replay guard failed for '+version);
       if(preCursorRegistrationUserId){
@@ -400,21 +441,10 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
     const [[nextLegacyCode]]=await pool.execute('SELECT sequence_number,format_version FROM campaign_codes WHERE campaign_entry_id=? AND code=?',[legacyEntryId,postMigrationCodes[0]]);
     assert.equal(Number(nextLegacyCode.sequence_number),2);assert.equal(Number(nextLegacyCode.format_version),2);
     telegramId=String(700000000000n+(BigInt(Date.now())%100000000000n));
-    const consentAcceptedAt=new Date(Math.floor((Date.now()-60_000)/1000)*1000);
-    await createProfile({telegramUserId:telegramId,username:'integration',fullName:'Integration Tester',phone:'+989121234567',instagramHandle:'integration_test',privacyConsentVersion:'ci-v1',privacyConsentAt:consentAcceptedAt});
+    await createProfile({telegramUserId:telegramId,username:'integration',fullName:'Integration Tester',phone:'+989121234567',instagramHandle:'integration_test'});
     const profile=await findByTelegramId(telegramId);participantId=profile.id;
-    assert.equal(profile.privacy_consent_version,'ci-v1');assert.equal(new Date(profile.privacy_consent_at).getTime(),consentAcceptedAt.getTime(),'Consent acceptance timestamp must match the recorded acceptance time.');
-    await updatePrivacyConsent(telegramId,'ci-v2');
-    const consentUpdated=await findByTelegramId(telegramId);
-    assert.equal(consentUpdated.privacy_consent_version,'ci-v2');assert.ok(new Date(consentUpdated.privacy_consent_at).getTime()>consentAcceptedAt.getTime(),'Changing the privacy notice version must record the new acceptance timestamp.');
-    const firstAcceptance=consentUpdated.privacy_consent_at;
-    await updatePrivacyConsent(telegramId,'ci-v2');
-    const consentReplayed=await findByTelegramId(telegramId);
-    assert.equal(new Date(consentReplayed.privacy_consent_at).getTime(),new Date(firstAcceptance).getTime(),'Replayed consent callback must not refresh the first acceptance timestamp.');
-    assert.equal(String(profile.telegram_user_id),telegramId);
-    const duplicateProfile=await createProfile({telegramUserId:telegramId,username:'integration',fullName:'Duplicate Telegram',phone:'+989121234568',instagramHandle:'duplicate_telegram',privacyConsentVersion:'ci-v2',privacyConsentAt:new Date()});
-    assert.equal(duplicateProfile.id,profile.id,'A repeated Telegram registration must return the existing profile.');
-    assert.equal(duplicateProfile.privacy_consent_version,'ci-v2','Duplicate Telegram fallback must include consent metadata.');
+    const duplicateProfile=await createProfile({telegramUserId:telegramId,username:'integration',fullName:'Duplicate Telegram',phone:'+989121234568',instagramHandle:'duplicate_telegram'});
+    assert.equal(duplicateProfile.id,profile.id);
     await assert.rejects(
       pool.execute('INSERT INTO participants(telegram_user_id,full_name,phone,instagram_handle) VALUES(?,?,?,?)',[telegramId,'Duplicate Tester','+989121234567','duplicate_user']),
       e=>e.code==='ER_DUP_ENTRY'
@@ -456,7 +486,7 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
     await pool.execute("UPDATE campaign_codes SET status='revoked' WHERE id=? AND campaign_entry_id=?",[codeToRevoke.id,first.entryId]);
     await assert.rejects(joinFreeCampaign({telegramUserId:telegramId,campaignId:campaignIds[0]}),/کدهای قبلی شما غیرفعال شده است/);
     await pool.execute("UPDATE campaign_codes SET status='active' WHERE campaign_entry_id=?",[first.entryId]);
-    secondTelegramId=String(710000000000n+(BigInt(Date.now())%100000000000n));const secondProfile=await createProfile({telegramUserId:secondTelegramId,username:'integration2',fullName:'Capacity Tester',phone:'+989121234568',instagramHandle:'capacity_test',privacyConsentVersion:'ci-v1',privacyConsentAt:new Date()});secondParticipantId=secondProfile.id;
+    secondTelegramId=String(710000000000n+(BigInt(Date.now())%100000000000n));const secondProfile=await createProfile({telegramUserId:secondTelegramId,username:'integration2',fullName:'Capacity Tester',phone:'+989121234568',instagramHandle:'capacity_test'});secondParticipantId=secondProfile.id;
     await assert.rejects(joinFreeCampaign({telegramUserId:secondTelegramId,campaignId:campaignIds[0]}),/ظرفیت باقی/);
     const second=await joinFreeCampaign({telegramUserId:telegramId,campaignId:campaignIds[1]});
     assert.equal(second.codes.length,2);assert.notDeepEqual(second.codes,first.codes);
@@ -542,7 +572,7 @@ test('MySQL integration: paid order receipt review is idempotent and codes issue
     assert.deepEqual(codes.map(x=>Number(x.sequence_number)),[1,2]);
     assert.ok(codes.every(x=>Number(x.format_version)===2));
     await assert.rejects(reviewReceipt({adminId:'1',receiptId:retry.receiptId,decision:'approve'}),/قبلاً/);
-    const [[order]]=await pool.execute('SELECT status,requested_code_count FROM payment_orders WHERE id=?',[orderId]);assert.equal(order.status,'approved');assert.equal(Number(order.requested_code_count),2);
+    const [[order]]=await pool.execute('SELECT status,requested_code_count,code_issuance_status FROM payment_orders WHERE id=?',[orderId]);assert.equal(order.status,'approved');assert.equal(order.code_issuance_status,'issued');assert.equal(Number(order.requested_code_count),2);
     
     await assert.rejects(createOrGetOrder({telegramUserId:secondTelegramId,campaignId,requestedCodeCount:2}),/ظرفیت باقی/);
     const secondOrder=await createOrGetOrder({telegramUserId:secondTelegramId,campaignId,requestedCodeCount:1});secondOrderId=secondOrder.order.id;assert.equal(Number(secondOrder.order.amount),150000);assert.equal(Number(secondOrder.order.requested_code_count),1);
@@ -556,8 +586,10 @@ test('MySQL integration: paid order receipt review is idempotent and codes issue
     await pool.execute('UPDATE campaigns SET capacity=7 WHERE id=?',[campaignId]);const raceOrder=await createOrGetOrder({telegramUserId:secondTelegramId,campaignId,requestedCodeCount:1});raceOrderId=raceOrder.order.id;await pool.execute('UPDATE payment_orders SET expires_at=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 MINUTE) WHERE id=?',[raceOrderId]);const [raceExpiry,raceSubmission]=await Promise.all([expirePendingOrders(),submitReceipt({telegramUserId:secondTelegramId,orderId:raceOrderId,fileId:'file-race',fileUniqueId:'unique-race-'+secondTelegramId})].map(p=>p.catch(error=>({error}))));assert.ok(raceExpiry===0||raceExpiry===1);assert.ok(raceSubmission?.error,'Submitting a receipt after expiry must fail');const [[raceOrderStatus]]=await pool.execute('SELECT status FROM payment_orders WHERE id=?',[raceOrderId]);assert.equal(raceOrderStatus.status,'expired');const [[raceReceiptCount]]=await pool.execute('SELECT COUNT(*) total FROM payment_receipts WHERE order_id=?',[raceOrderId]);assert.equal(Number(raceReceiptCount.total),0);const [finalCodes]=await pool.execute("SELECT code FROM campaign_codes WHERE campaign_id=? AND status='active'",[campaignId]);assert.equal(finalCodes.length,6);
   }finally{
     if(telegramId)await pool.execute('DELETE FROM telegram_notification_outbox WHERE chat_id=?',[telegramId]);if(secondTelegramId)await pool.execute('DELETE FROM telegram_notification_outbox WHERE chat_id=?',[secondTelegramId]);await pool.execute('DELETE FROM telegram_notification_outbox WHERE chat_id=?',[financeAdminId]);
+    const cleanupParticipants=[participantId,secondParticipantId].filter(Boolean);
+    for(const id of cleanupParticipants){const [entries]=await pool.execute('SELECT id FROM campaign_entries WHERE participant_id=?',[id]);for(const e of entries)await pool.execute('DELETE FROM campaign_codes WHERE campaign_entry_id=?',[e.id]);}
     for(const id of [orderId,previousOrderId,secondOrderId,repeatOrderId,lastOrderId,raceOrderId].filter(Boolean)){await pool.execute('DELETE FROM payment_events WHERE order_id=?',[id]);await pool.execute('DELETE FROM payment_receipts WHERE order_id=?',[id]);await pool.execute('DELETE FROM payment_orders WHERE id=?',[id]);}
-    for(const id of [participantId,secondParticipantId].filter(Boolean)){const [entries]=await pool.execute('SELECT id FROM campaign_entries WHERE participant_id=?',[id]);for(const e of entries)await pool.execute('DELETE FROM campaign_codes WHERE campaign_entry_id=?',[e.id]);await pool.execute('DELETE FROM campaign_entries WHERE participant_id=?',[id]);await pool.execute('DELETE FROM participants WHERE id=?',[id]);}
+    for(const id of cleanupParticipants){await pool.execute('DELETE FROM campaign_entries WHERE participant_id=?',[id]);await pool.execute('DELETE FROM participants WHERE id=?',[id]);}
     if(campaignId)await pool.execute('DELETE FROM campaigns WHERE id=?',[campaignId]);
     if(paymentCardId)await pool.execute('DELETE FROM payment_bank_cards WHERE id=?',[paymentCardId]);
   }
@@ -733,7 +765,7 @@ test('MySQL integration: receipt failure rolls back both receipt and upload-sess
     assert.equal(Number(finalCount.total),1,'replaying the same Telegram update must not create a second receipt');
   }finally{
     await pool.execute('DELETE FROM telegram_user_sessions WHERE telegram_user_id=?',[uid]);
-    if(orderId){await pool.execute('DELETE FROM telegram_notification_outbox WHERE JSON_UNQUOTE(JSON_EXTRACT(payload,\'$.photo\'))=?',[fileId]);await pool.execute('DELETE FROM payment_events WHERE order_id=?',[orderId]);await pool.execute('DELETE FROM payment_receipts WHERE order_id=?',[orderId]);await pool.execute('DELETE FROM payment_orders WHERE id=?',[orderId]);}
+    if(orderId){await pool.execute('DELETE FROM telegram_notification_outbox WHERE JSON_UNQUOTE(JSON_EXTRACT(payload,\'$.photo\'))=?',[fileId]);await pool.execute('DELETE FROM payment_events WHERE order_id=?',[orderId]);await pool.execute('DELETE FROM payment_receipts WHERE order_id=?',[orderId]);await pool.execute('DELETE FROM campaign_codes WHERE payment_order_id=?',[orderId]);await pool.execute('DELETE FROM payment_orders WHERE id=?',[orderId]);}
     if(entryId)await pool.execute('DELETE FROM campaign_entries WHERE id=?',[entryId]);
     if(campaignId)await pool.execute('DELETE FROM campaigns WHERE id=?',[campaignId]);
     if(participantId)await pool.execute('DELETE FROM participants WHERE id=?',[participantId]);
@@ -767,7 +799,7 @@ test('MySQL integration: payment operations search filters detail and export are
     const exported=await exportManagedOrders({status:'awaiting_receipt'});
     assert.ok(exported.some(x=>Number(x.id)===Number(orderId)));
   }finally{
-    if(orderId){await pool.execute('DELETE FROM payment_events WHERE order_id=?',[orderId]);await pool.execute('DELETE FROM payment_receipts WHERE order_id=?',[orderId]);await pool.execute('DELETE FROM payment_orders WHERE id=?',[orderId]);}
+    if(orderId){await pool.execute('DELETE FROM payment_events WHERE order_id=?',[orderId]);await pool.execute('DELETE FROM payment_receipts WHERE order_id=?',[orderId]);await pool.execute('DELETE FROM campaign_codes WHERE payment_order_id=?',[orderId]);await pool.execute('DELETE FROM payment_orders WHERE id=?',[orderId]);}
     if(entryId){await pool.execute('DELETE FROM campaign_codes WHERE campaign_entry_id=?',[entryId]);await pool.execute('DELETE FROM campaign_entries WHERE id=?',[entryId]);}
     if(campaignId)await pool.execute('DELETE FROM campaigns WHERE id=?',[campaignId]);
     if(participantId)await pool.execute('DELETE FROM participants WHERE id=?',[participantId]);
@@ -873,10 +905,18 @@ test('MySQL integration: update guard and profile change workflow schema are ava
   const {migrate}=await import('../../src/database/migrate.js');
   try{
     await migrate();
-    const [tables]=await pool.execute("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('admin_search_sessions','telegram_rate_limits','processed_updates','profile_change_sessions','profile_change_requests')");
+    const [tables]=await pool.execute("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('admin_search_sessions','telegram_rate_limits','processed_updates','profile_change_sessions','profile_change_requests','participant_profile_requirement_sessions','payment_order_code_exceptions')");
     const names=new Set(tables.map(x=>x.TABLE_NAME));
-    for(const name of ['admin_search_sessions','telegram_rate_limits','processed_updates','profile_change_sessions','profile_change_requests'])assert.ok(names.has(name),'Missing workflow table: '+name);
+    for(const name of ['admin_search_sessions','telegram_rate_limits','processed_updates','profile_change_sessions','profile_change_requests','participant_profile_requirement_sessions','payment_order_code_exceptions'])assert.ok(names.has(name),'Missing workflow table: '+name);
     const [[migration]]=await pool.execute("SELECT checksum FROM schema_migrations WHERE version='20261114_007_profile_change_sessions.sql'");
+    const [[profileRequirementsMigration]]=await pool.execute("SELECT checksum FROM schema_migrations WHERE version='20261208_002_campaign_profile_requirements.sql'");
+    const [[profileRetentionMigration]]=await pool.execute("SELECT checksum FROM schema_migrations WHERE version='20261209_002_profile_change_request_value_retention.sql'");
+    const [[previousProfileColumn]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='profile_change_requests' AND COLUMN_NAME='previous_profile'");
+    const [[requestedProfileColumn]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='profile_change_requests' AND COLUMN_NAME='requested_profile'");
+    assert.match(profileRequirementsMigration?.checksum||'',/^[a-f0-9]{64}$/);
+    assert.match(profileRetentionMigration?.checksum||'',/^[a-f0-9]{64}$/);
+    assert.equal(Number(previousProfileColumn.total),0,'Resolved profile corrections must not have a duplicate previous_profile column.');
+    assert.equal(Number(requestedProfileColumn.total),1,'Pending profile corrections must retain requested_profile for super-admin review.');
     assert.match(migration.checksum,/^[a-f0-9]{64}$/);
   }finally{}
 });
@@ -908,7 +948,7 @@ test('MySQL integration: concurrent paid orders serialize capacity and remain id
     const [[orders]]=await pool.execute("SELECT COUNT(*) total FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id WHERE e.campaign_id=? AND o.status IN ('awaiting_receipt','under_review','approved','rejected')",[campaignId]);assert.equal(Number(orders.total),1);
     const winnerIndex=outcomes.findIndex(x=>x.status==='fulfilled');const repeated=await createOrGetOrder({telegramUserId:ids[winnerIndex],campaignId});assert.equal(repeated.order.id,outcomes[winnerIndex].value.order.id);
     const [[entryCount]]=await pool.execute('SELECT COUNT(*) total FROM campaign_entries WHERE campaign_id=?',[campaignId]);assert.equal(Number(entryCount.total),1);
-  }finally{if(campaignId){const [entries]=await pool.execute('SELECT id FROM campaign_entries WHERE campaign_id=?',[campaignId]);for(const e of entries){const [orders]=await pool.execute('SELECT id FROM payment_orders WHERE campaign_entry_id=?',[e.id]);for(const o of orders){await pool.execute('DELETE FROM payment_events WHERE order_id=?',[o.id]);await pool.execute('DELETE FROM payment_receipts WHERE order_id=?',[o.id]);await pool.execute('DELETE FROM payment_orders WHERE id=?',[o.id]);}await pool.execute('DELETE FROM campaign_codes WHERE campaign_entry_id=?',[e.id]);}await pool.execute('DELETE FROM campaign_entries WHERE campaign_id=?',[campaignId]);await pool.execute('DELETE FROM campaigns WHERE id=?',[campaignId]);}for(const id of participantIds)await pool.execute('DELETE FROM participants WHERE id=?',[id]);if(paymentCardId)await pool.execute('DELETE FROM payment_bank_cards WHERE id=?',[paymentCardId]);}
+  }finally{if(campaignId){const [entries]=await pool.execute('SELECT id FROM campaign_entries WHERE campaign_id=?',[campaignId]);for(const e of entries){const [orders]=await pool.execute('SELECT id FROM payment_orders WHERE campaign_entry_id=?',[e.id]);for(const o of orders){await pool.execute('DELETE FROM payment_events WHERE order_id=?',[o.id]);await pool.execute('DELETE FROM payment_receipts WHERE order_id=?',[o.id]);await pool.execute('DELETE FROM campaign_codes WHERE payment_order_id=?',[o.id]);await pool.execute('DELETE FROM payment_orders WHERE id=?',[o.id]);}await pool.execute('DELETE FROM campaign_codes WHERE campaign_entry_id=?',[e.id]);}await pool.execute('DELETE FROM campaign_entries WHERE campaign_id=?',[campaignId]);await pool.execute('DELETE FROM campaigns WHERE id=?',[campaignId]);}for(const id of participantIds)await pool.execute('DELETE FROM participants WHERE id=?',[id]);if(paymentCardId)await pool.execute('DELETE FROM payment_bank_cards WHERE id=?',[paymentCardId]);}
 });
 
 test('MySQL integration: concurrent receipt approvals issue codes and financial effects exactly once',{skip:!enabled},async(t)=>{
@@ -926,7 +966,7 @@ test('MySQL integration: concurrent receipt approvals issue codes and financial 
     const [[codeCount]]=await pool.execute('SELECT COUNT(*) total FROM campaign_codes WHERE campaign_entry_id=(SELECT campaign_entry_id FROM payment_orders WHERE id=?)',[orderId]);assert.equal(Number(codeCount.total),3);
     const [[eventCount]]=await pool.execute("SELECT COUNT(*) total FROM payment_events WHERE order_id=? AND event_type='payment_approved'",[orderId]);assert.equal(Number(eventCount.total),1);
     const [[noticeCount]]=await pool.execute("SELECT COUNT(*) total FROM telegram_notification_outbox WHERE chat_id=? AND payload LIKE '%پرداخت سفارش%'",[uid]);assert.equal(Number(noticeCount.total),1);
-  }finally{if(uid)await pool.execute('DELETE FROM telegram_notification_outbox WHERE chat_id=?',[uid]);if(orderId){await pool.execute('DELETE FROM payment_events WHERE order_id=?',[orderId]);await pool.execute('DELETE FROM payment_receipts WHERE order_id=?',[orderId]);await pool.execute('DELETE FROM payment_orders WHERE id=?',[orderId]);}if(participantId){const [entries]=await pool.execute('SELECT id FROM campaign_entries WHERE participant_id=?',[participantId]);for(const e of entries)await pool.execute('DELETE FROM campaign_codes WHERE campaign_entry_id=?',[e.id]);await pool.execute('DELETE FROM campaign_entries WHERE participant_id=?',[participantId]);await pool.execute('DELETE FROM participants WHERE id=?',[participantId]);}if(campaignId)await pool.execute('DELETE FROM campaigns WHERE id=?',[campaignId]);if(paymentCardId)await pool.execute('DELETE FROM payment_bank_cards WHERE id=?',[paymentCardId]);}
+  }finally{if(uid)await pool.execute('DELETE FROM telegram_notification_outbox WHERE chat_id=?',[uid]);if(orderId){await pool.execute('DELETE FROM payment_events WHERE order_id=?',[orderId]);await pool.execute('DELETE FROM payment_receipts WHERE order_id=?',[orderId]);await pool.execute('DELETE FROM campaign_codes WHERE payment_order_id=?',[orderId]);await pool.execute('DELETE FROM payment_orders WHERE id=?',[orderId]);}if(participantId){const [entries]=await pool.execute('SELECT id FROM campaign_entries WHERE participant_id=?',[participantId]);for(const e of entries)await pool.execute('DELETE FROM campaign_codes WHERE campaign_entry_id=?',[e.id]);await pool.execute('DELETE FROM campaign_entries WHERE participant_id=?',[participantId]);await pool.execute('DELETE FROM participants WHERE id=?',[participantId]);}if(campaignId)await pool.execute('DELETE FROM campaigns WHERE id=?',[campaignId]);if(paymentCardId)await pool.execute('DELETE FROM payment_bank_cards WHERE id=?',[paymentCardId]);}
 });
 
 
@@ -1515,12 +1555,12 @@ test('MySQL integration: draw preparation waits for first and repeat pending pay
     if(orderId){
       await pool.execute('DELETE FROM payment_receipts WHERE order_id=?',[orderId]);
       await pool.execute('DELETE FROM payment_events WHERE order_id=?',[orderId]);
-      await pool.execute('DELETE FROM payment_orders WHERE id=?',[orderId]);
+      await pool.execute('DELETE FROM campaign_codes WHERE payment_order_id=?',[orderId]);await pool.execute('DELETE FROM payment_orders WHERE id=?',[orderId]);
     }
     if(repeatOrderId){
       await pool.execute('DELETE FROM payment_receipts WHERE order_id=?',[repeatOrderId]);
       await pool.execute('DELETE FROM payment_events WHERE order_id=?',[repeatOrderId]);
-      await pool.execute('DELETE FROM payment_orders WHERE id=?',[repeatOrderId]);
+      await pool.execute('DELETE FROM campaign_codes WHERE payment_order_id=?',[repeatOrderId]);await pool.execute('DELETE FROM payment_orders WHERE id=?',[repeatOrderId]);
     }
     if(campaignId){
       await pool.execute('DELETE FROM campaign_codes WHERE campaign_id=?',[campaignId]);
@@ -1621,7 +1661,7 @@ test('MySQL integration: campaign archive requires eligible entries to be resolv
     assert.equal(updated.status,'archived');
   }finally{
     if(drawId){await pool.execute('DELETE FROM draw_winners WHERE draw_id=?',[drawId]);await pool.execute('DELETE FROM draw_candidates WHERE draw_id=?',[drawId]);await pool.execute('DELETE FROM campaign_draws WHERE id=?',[drawId]);}
-    if(expiredOrderId){await pool.execute('DELETE FROM payment_events WHERE order_id=?',[expiredOrderId]);await pool.execute('DELETE FROM payment_orders WHERE id=?',[expiredOrderId]);}
+    if(expiredOrderId){await pool.execute('DELETE FROM payment_events WHERE order_id=?',[expiredOrderId]);await pool.execute('DELETE FROM campaign_codes WHERE payment_order_id=?',[expiredOrderId]);await pool.execute('DELETE FROM payment_orders WHERE id=?',[expiredOrderId]);}
     if(entryId)await pool.execute('DELETE FROM campaign_codes WHERE campaign_entry_id=?',[entryId]);
     if(entryId)await pool.execute('DELETE FROM campaign_entries WHERE id=?',[entryId]);
     if(participantId)await pool.execute('DELETE FROM participants WHERE id=?',[participantId]);
@@ -1695,7 +1735,7 @@ test('MySQL integration: draw winner cannot reference a candidate with mismatche
     const {cleanupExpiredRetentionRows}=await import('../../src/modules/privacy/retention-cleanup.worker.js');
     const retentionUserId=String(697000000000000000n+(BigInt(Date.now())%1000000000n));
     const retentionUpdateId=Number(Date.now())*100;
-    const retentionTables=['telegram_user_sessions','admin_wizards','payment_card_admin_sessions','payment_admin_sessions','admin_search_sessions','admin_role_sessions','support_sessions','profile_change_sessions','telegram_rate_limits'];
+    const retentionTables=['telegram_user_sessions','admin_wizards','payment_card_admin_sessions','payment_admin_sessions','admin_search_sessions','admin_role_sessions','support_sessions','profile_change_sessions','participant_profile_requirement_sessions','telegram_rate_limits'];
     let outboxInsertId=null;
     try{
       await pool.execute("INSERT INTO telegram_user_sessions(telegram_user_id,step,payload,last_update_id,updated_at) VALUES(?,'awaiting_name',JSON_OBJECT('full_name','expired'),?,UTC_TIMESTAMP()-INTERVAL 2 DAY)",[retentionUserId,retentionUpdateId]);
@@ -1706,6 +1746,7 @@ test('MySQL integration: draw winner cannot reference a candidate with mismatche
       await pool.execute("INSERT INTO admin_role_sessions(telegram_user_id,role,last_update_id,created_at) VALUES(?,'support_agent',?,UTC_TIMESTAMP()-INTERVAL 2 DAY)",[retentionUserId,retentionUpdateId]);
       await pool.execute("INSERT INTO support_sessions(telegram_user_id,step,category,last_update_id,updated_at) VALUES(?,'new_message','technical',?,UTC_TIMESTAMP()-INTERVAL 2 DAY)",[retentionUserId,retentionUpdateId]);
       await pool.execute("INSERT INTO profile_change_sessions(telegram_user_id,step,last_update_id,created_at) VALUES(?,'full_name',?,UTC_TIMESTAMP()-INTERVAL 2 DAY)",[retentionUserId,retentionUpdateId]);
+      await pool.execute("INSERT INTO participant_profile_requirement_sessions(telegram_user_id,step,last_update_id,updated_at) VALUES(?,'national_id',?,UTC_TIMESTAMP()-INTERVAL 2 DAY)",[retentionUserId,retentionUpdateId]);
       await pool.execute("INSERT INTO processed_updates(update_id,processed_at) VALUES(?,UTC_TIMESTAMP()-INTERVAL 4 DAY)",[retentionUpdateId]);
       await pool.execute("INSERT INTO telegram_rate_limits(telegram_user_id,bucket,window_started_at,request_count) VALUES(?,'retention_test',UTC_TIMESTAMP()-INTERVAL 2 DAY,1)",[retentionUserId]);
       const inboxPayloadText='retain-inbox-payload-'+retentionUpdateId;
@@ -1715,7 +1756,7 @@ test('MySQL integration: draw winner cannot reference a candidate with mismatche
       const [outboxInsert]=await pool.execute("INSERT INTO telegram_notification_outbox(chat_id,payload,status,last_error) VALUES(?,JSON_OBJECT('text',?),'failed',?)",[retentionUserId,outboxPayloadText,rawLegacyError]);
       outboxInsertId=outboxInsert.insertId;
       const result=await cleanupExpiredRetentionRows();
-      assert.ok(result.deleted>=10,'retention worker must delete all ten seeded expired rows');
+      assert.ok(result.deleted>=11,'retention worker must delete all eleven seeded expired rows');
       assert.ok(result.redacted>=2,'retention worker must redact legacy inbox and Outbox errors');
       const [[inboxLegacy]]=await pool.execute('SELECT last_error,payload FROM telegram_update_inbox WHERE update_id=?',[retentionUpdateId]);
       assert.equal(inboxLegacy.last_error,'legacy_error_redacted');
@@ -1773,5 +1814,201 @@ test('MySQL integration: Telegram inbox enforces completed, pending/failed and s
     assert.equal(Number(remaining.total),0,'all payload states must be deleted at their documented retention boundary');
   }finally{
     await pool.execute('DELETE FROM telegram_update_inbox WHERE update_id IN (?,?,?,?)',ids);
+  }
+});
+
+
+test('profile-gated paid and free entries issue codes only after required fields are present and remain idempotent',{skip:!enabled},async()=>{
+  const {pool}=await import('../../src/database/pool.js');
+  const {migrate}=await import('../../src/database/migrate.js');
+  const {issuePendingCodesForParticipant,completeFirstProfileField}=await import('../../src/modules/participants/profile-requirements.service.js');
+  const {joinFreeCampaign}=await import('../../src/modules/entries/entry.service.js');
+  const {reviewReceipt}=await import('../../src/modules/payments/payment.service.js');
+  await migrate();
+  const suffix=String(Date.now())+String(Math.floor(Math.random()*100000));
+  const paidUid=String(830000000000000n+(BigInt(Date.now())%100000000n));
+  const freeUid=String(BigInt(paidUid)+1n);
+  const nationalDigits=String(paidUid).slice(-9).padStart(9,'0').split('').map(Number);
+  const checksum=nationalDigits.reduce((sum,digit,index)=>sum+digit*(10-index),0)%11;
+  const nationalId=nationalDigits.join('')+String(checksum<2?checksum:11-checksum);
+  const participantIds=[],campaignIds=[],entryIds=[],orderIds=[];
+  try{
+    const [paidParticipant]=await pool.execute('INSERT INTO participants(telegram_user_id,full_name,phone,instagram_handle) VALUES(?,?,?,?)',[paidUid,'Profile Gate Paid','+989120000001','profile_paid_'+suffix]);
+    participantIds.push(paidParticipant.insertId);
+    const [paidCampaign]=await pool.execute("INSERT INTO campaigns(slug,title,status,participation_type,entry_price,codes_per_entry,require_date_of_birth,require_national_id) VALUES(?,?,'closed','paid',100000,2,1,1)",['profile-paid-'+suffix,'Profile Gate Paid']);
+    campaignIds.push(paidCampaign.insertId);
+    const [paidEntry]=await pool.execute("INSERT INTO campaign_entries(campaign_id,participant_id,profile_snapshot,required_profile_fields,status) VALUES(?,?,JSON_OBJECT('full_name','Profile Gate Paid'),JSON_OBJECT('date_of_birth',true,'national_id',true),'pending_payment')",[paidCampaign.insertId,paidParticipant.insertId]);
+    entryIds.push(paidEntry.insertId);
+    const [paidOrder]=await pool.execute("INSERT INTO payment_orders(campaign_entry_id,payment_reference,amount,requested_code_count,currency,status,code_issuance_status,expires_at) VALUES(?,?,200000,2,'IRR','under_review','not_applicable',DATE_ADD(UTC_TIMESTAMP(),INTERVAL 1 DAY))",[paidEntry.insertId,'PG-'+suffix.slice(-20)]);
+    orderIds.push(paidOrder.insertId);
+    const [receipt]=await pool.execute("INSERT INTO payment_receipts(order_id,telegram_file_id,telegram_file_unique_id,note,status) VALUES(?,?,?,'','submitted')",[paidOrder.insertId,'profile-gate-file-'+suffix,'profile-gate-unique-'+suffix]);
+    const approval=await reviewReceipt({adminId:'1',receiptId:receipt.insertId,decision:'approve',telegram:{getChatMember:async()=>({status:'member'})}});
+    assert.equal(approval.pendingProfile,true);
+    assert.deepEqual(approval.missingFields,['date_of_birth','national_id']);
+    const [[approvedPendingOrder]]=await pool.execute('SELECT status,code_issuance_status FROM payment_orders WHERE id=?',[paidOrder.insertId]);
+    const [[pendingEntry]]=await pool.execute('SELECT status FROM campaign_entries WHERE id=?',[paidEntry.insertId]);
+    assert.equal(approvedPendingOrder.status,'approved');
+    assert.equal(approvedPendingOrder.code_issuance_status,'pending_profile');
+    assert.equal(pendingEntry.status,'pending_profile');
+    const [[approvalNotice]]=await pool.execute('SELECT payload FROM telegram_notification_outbox WHERE chat_id=? ORDER BY id DESC LIMIT 1',[paidUid]);
+    const approvalPayload=typeof approvalNotice.payload==='string'?JSON.parse(approvalNotice.payload):approvalNotice.payload;
+    assert.ok(approvalPayload.text.includes('تاریخ تولد'));
+    assert.ok(approvalPayload.options.reply_markup.inline_keyboard.some(row=>row.some(button=>button.callback_data==='profile:complete:date_of_birth')));
+    assert.ok(approvalPayload.options.reply_markup.inline_keyboard.some(row=>row.some(button=>button.callback_data==='profile:complete:national_id')));
+    assert.ok(approvalPayload.options.reply_markup.inline_keyboard.some(row=>row.some(button=>button.callback_data==='user:home')));
+
+    const firstAttempt=await issuePendingCodesForParticipant(paidUid);
+    assert.deepEqual(firstAttempt[0].missing,['date_of_birth','national_id']);
+    const [[noCodes]]=await pool.execute('SELECT COUNT(*) AS total FROM campaign_codes WHERE payment_order_id=?',[paidOrder.insertId]);
+    assert.equal(Number(noCodes.total),0);
+
+    await pool.execute("INSERT INTO participant_profile_requirement_sessions(telegram_user_id,step,last_update_id) VALUES(?,'date_of_birth',1001)",[paidUid]);
+    const secondAttempt=(await completeFirstProfileField({telegramUserId:paidUid,field:'date_of_birth',value:'2000-02-29',expectedUpdateId:1001,updateId:1002})).issuance;
+    assert.deepEqual(secondAttempt[0].missing,['national_id']);
+    const [[stillNoCodes]]=await pool.execute('SELECT COUNT(*) AS total FROM campaign_codes WHERE payment_order_id=?',[paidOrder.insertId]);
+    assert.equal(Number(stillNoCodes.total),0);
+
+    await pool.execute("INSERT INTO participant_profile_requirement_sessions(telegram_user_id,step,last_update_id) VALUES(?,'national_id',1003)",[paidUid]);
+    const completed=await completeFirstProfileField({telegramUserId:paidUid,field:'national_id',value:nationalId,expectedUpdateId:1003,updateId:1004});
+    assert.equal(completed.issuance[0].issued,true);
+    await Promise.all([issuePendingCodesForParticipant(paidUid),issuePendingCodesForParticipant(paidUid)]);
+    const [[paidState]]=await pool.execute('SELECT status,code_issuance_status FROM payment_orders WHERE id=?',[paidOrder.insertId]);
+    const [[paidEntryState]]=await pool.execute('SELECT status FROM campaign_entries WHERE id=?',[paidEntry.insertId]);
+    const [[paidCodes]]=await pool.execute('SELECT COUNT(*) AS total,COUNT(DISTINCT code) AS distinct_total,COUNT(DISTINCT payment_order_id) AS order_total FROM campaign_codes WHERE payment_order_id=?',[paidOrder.insertId]);
+    assert.equal(paidState.status,'approved','profile completion must not alter final payment approval');
+    assert.equal(paidState.code_issuance_status,'issued');
+    assert.equal(paidEntryState.status,'eligible');
+    assert.equal(Number(paidCodes.total),2);
+    assert.equal(Number(paidCodes.distinct_total),2);
+    assert.equal(Number(paidCodes.order_total),1);
+
+    const [freeParticipant]=await pool.execute('INSERT INTO participants(telegram_user_id,full_name,phone,instagram_handle) VALUES(?,?,?,?)',[freeUid,'Profile Gate Free','+989120000002','profile_free_'+suffix]);
+    participantIds.push(freeParticipant.insertId);
+    const [freeCampaign]=await pool.execute("INSERT INTO campaigns(slug,title,status,participation_type,codes_per_entry,require_date_of_birth) VALUES(?,?,'open','free',1,1)",['profile-free-'+suffix,'Profile Gate Free']);
+    campaignIds.push(freeCampaign.insertId);
+    const freeJoin=await joinFreeCampaign({telegramUserId:freeUid,campaignId:freeCampaign.insertId,telegram:{getChatMember:async()=>({status:'member'})}});
+    assert.equal(freeJoin.pendingProfile,true);
+    assert.deepEqual(freeJoin.missingFields,['date_of_birth']);
+    const freeEntryId=freeJoin.entryId;
+    entryIds.push(freeEntryId);
+
+    const [freeCampaignBoth]=await pool.execute("INSERT INTO campaigns(slug,title,status,participation_type,codes_per_entry,require_date_of_birth,require_national_id) VALUES(?,?,'open','free',2,1,1)",['profile-free-both-'+suffix,'Profile Gate Free Both']);
+    campaignIds.push(freeCampaignBoth.insertId);
+    const freeJoinBoth=await joinFreeCampaign({telegramUserId:freeUid,campaignId:freeCampaignBoth.insertId,telegram:{getChatMember:async()=>({status:'member'})}});
+    assert.equal(freeJoinBoth.pendingProfile,true);
+    assert.deepEqual(freeJoinBoth.missingFields,['date_of_birth','national_id']);
+    const freeEntryBothId=freeJoinBoth.entryId;
+    entryIds.push(freeEntryBothId);
+
+    const freeAttempt=await issuePendingCodesForParticipant(freeUid);
+    assert.equal(freeAttempt.length,2,'Account/profile completion must consider every pending campaign for this participant.');
+    assert.ok(freeAttempt.every(item=>item.missing.includes('date_of_birth')));
+
+    await pool.execute("INSERT INTO participant_profile_requirement_sessions(telegram_user_id,step,last_update_id) VALUES(?,'date_of_birth',2001)",[freeUid]);
+    const freeCompleted=await completeFirstProfileField({telegramUserId:freeUid,field:'date_of_birth',value:'1999-12-31',expectedUpdateId:2001,updateId:2002});
+    assert.ok(freeCompleted.issuance.some(item=>item.entryId===freeEntryId&&item.issued===true));
+    assert.ok(freeCompleted.issuance.some(item=>item.entryId===freeEntryBothId&&item.missing?.includes('national_id')));
+    const [[freeState]]=await pool.execute('SELECT status FROM campaign_entries WHERE id=?',[freeEntryId]);
+    const [[freeCodes]]=await pool.execute('SELECT COUNT(*) AS total FROM campaign_codes WHERE campaign_entry_id=?',[freeEntryId]);
+    const [[freeBothPending]]=await pool.execute('SELECT status FROM campaign_entries WHERE id=?',[freeEntryBothId]);
+    const [[freeBothNoCodes]]=await pool.execute('SELECT COUNT(*) AS total FROM campaign_codes WHERE campaign_entry_id=?',[freeEntryBothId]);
+    assert.equal(freeState.status,'eligible');
+    assert.equal(Number(freeCodes.total),1);
+    assert.equal(freeBothPending.status,'pending_profile');
+    assert.equal(Number(freeBothNoCodes.total),0,'A campaign requiring national ID must remain pending after DOB alone.');
+
+    const freeNationalDigits=String(freeUid).slice(-9).padStart(9,'0').split('').map(Number);
+    const freeChecksum=freeNationalDigits.reduce((sum,digit,index)=>sum+digit*(10-index),0)%11;
+    const freeNationalId=freeNationalDigits.join('')+String(freeChecksum<2?freeChecksum:11-freeChecksum);
+    await pool.execute("INSERT INTO participant_profile_requirement_sessions(telegram_user_id,step,last_update_id) VALUES(?,'national_id',2003)",[freeUid]);
+    const freeNationalCompleted=await completeFirstProfileField({telegramUserId:freeUid,field:'national_id',value:freeNationalId,expectedUpdateId:2003,updateId:2004});
+    assert.ok(freeNationalCompleted.issuance.some(item=>item.entryId===freeEntryBothId&&item.issued===true));
+    const [[freeBothState]]=await pool.execute('SELECT status FROM campaign_entries WHERE id=?',[freeEntryBothId]);
+    const [[freeBothCodes]]=await pool.execute('SELECT COUNT(*) AS total FROM campaign_codes WHERE campaign_entry_id=?',[freeEntryBothId]);
+    assert.equal(freeBothState.status,'eligible');
+    assert.equal(Number(freeBothCodes.total),2,'Completing the final required field must issue the second campaign codes automatically.');
+  }finally{
+    await pool.execute('DELETE FROM participant_profile_requirement_sessions WHERE telegram_user_id IN (?,?)',[paidUid,freeUid]);
+    for(const campaignId of campaignIds){
+      await pool.execute('DELETE FROM campaign_codes WHERE campaign_id=?',[campaignId]);
+      await pool.execute('DELETE FROM campaign_code_counters WHERE campaign_id=?',[campaignId]);
+    }
+    for(const orderId of orderIds){
+      await pool.execute('DELETE FROM payment_order_code_exceptions WHERE order_id=?',[orderId]);
+      await pool.execute('DELETE FROM payment_events WHERE order_id=?',[orderId]);
+      await pool.execute('DELETE FROM payment_receipts WHERE order_id=?',[orderId]);
+      await pool.execute('DELETE FROM campaign_codes WHERE payment_order_id=?',[orderId]);
+      await pool.execute('DELETE FROM payment_orders WHERE id=?',[orderId]);
+    }
+    for(const participantId of participantIds){
+      const [[participant]]=await pool.execute('SELECT telegram_user_id FROM participants WHERE id=?',[participantId]);
+      if(participant)await pool.execute('DELETE FROM telegram_notification_outbox WHERE chat_id=?',[String(participant.telegram_user_id)]);
+    }
+    for(const campaignId of campaignIds)await pool.execute('DELETE FROM campaign_entries WHERE campaign_id=?',[campaignId]);
+    for(const campaignId of campaignIds)await pool.execute('DELETE FROM campaigns WHERE id=?',[campaignId]);
+    for(const participantId of participantIds)await pool.execute('DELETE FROM participants WHERE id=?',[participantId]);
+  }
+});
+
+
+test('administrator code exception is limited to one approved order and does not change participant profile',{skip:!enabled},async()=>{
+  const {pool}=await import('../../src/database/pool.js');
+  const {migrate}=await import('../../src/database/migrate.js');
+  const {issuePendingCodesForParticipant}=await import('../../src/modules/participants/profile-requirements.service.js');
+  const {issueOrderByAdminException}=await import('../../src/bot/handlers/profile-requirements.handler.js');
+  await migrate();
+  const suffix=String(Date.now())+String(Math.floor(Math.random()*100000));
+  const telegramId=String(8400000000000000n+(BigInt(Date.now())%100000000n));
+  const adminId='890000000000001';
+  const campaignIds=[],entryIds=[],orderIds=[];
+  try{
+    const [participant]=await pool.execute('INSERT INTO participants(telegram_user_id,full_name,phone,instagram_handle) VALUES(?,?,?,?)',[telegramId,'Exception Scope Tester','+989120000003','exception_'+suffix]);
+    const [campaign]=await pool.execute("INSERT INTO campaigns(slug,title,status,participation_type,entry_price,codes_per_entry,require_date_of_birth) VALUES(?,?,'closed','paid',100000,2,1)",['exception-one-'+suffix,'Exception scope one']);
+    campaignIds.push(campaign.insertId);
+    const [entry]=await pool.execute("INSERT INTO campaign_entries(campaign_id,participant_id,profile_snapshot,required_profile_fields,status) VALUES(?,?,JSON_OBJECT('full_name','Exception Scope Tester'),JSON_OBJECT('date_of_birth',true,'national_id',false),'pending_profile')",[campaign.insertId,participant.insertId]);
+    entryIds.push(entry.insertId);
+    const [order]=await pool.execute("INSERT INTO payment_orders(campaign_entry_id,payment_reference,amount,requested_code_count,currency,status,code_issuance_status,expires_at) VALUES(?,?,200000,2,'IRR','approved','pending_profile',DATE_ADD(UTC_TIMESTAMP(),INTERVAL 1 DAY))",[entry.insertId,'EX1-'+suffix.slice(-20)]);
+    orderIds.push(order.insertId);
+
+    const result=await issueOrderByAdminException({from:{id:adminId}},order.insertId);
+    assert.equal(result.usedException,true);
+    assert.equal(result.codes.length,2);
+    const [[approvedOrder]]=await pool.execute('SELECT status,code_issuance_status FROM payment_orders WHERE id=?',[order.insertId]);
+    const [[approvedEntry]]=await pool.execute('SELECT status FROM campaign_entries WHERE id=?',[entry.insertId]);
+    const [[profile]]=await pool.execute('SELECT date_of_birth FROM participants WHERE id=?',[participant.insertId]);
+    const [[exception]]=await pool.execute('SELECT campaign_id,admin_telegram_id,reason FROM payment_order_code_exceptions WHERE order_id=?',[order.insertId]);
+    assert.equal(approvedOrder.status,'approved');
+    assert.equal(approvedOrder.code_issuance_status,'exception_issued');
+    assert.equal(approvedEntry.status,'eligible');
+    assert.equal(profile.date_of_birth,null,'An order exception must not write or waive participant profile data.');
+    assert.equal(Number(exception.campaign_id),Number(campaign.insertId));
+    assert.equal(String(exception.admin_telegram_id),adminId);
+    assert.equal(exception.reason,null);
+    await assert.rejects(issueOrderByAdminException({from:{id:adminId}},order.insertId),/دیگر در صف صدور استثنایی نیست/);
+
+    const [futureCampaign]=await pool.execute("INSERT INTO campaigns(slug,title,status,participation_type,entry_price,codes_per_entry,require_date_of_birth) VALUES(?,?,'closed','paid',100000,1,1)",['exception-two-'+suffix,'Exception scope two']);
+    campaignIds.push(futureCampaign.insertId);
+    const [futureEntry]=await pool.execute("INSERT INTO campaign_entries(campaign_id,participant_id,profile_snapshot,required_profile_fields,status) VALUES(?,?,JSON_OBJECT('full_name','Exception Scope Tester'),JSON_OBJECT('date_of_birth',true,'national_id',false),'pending_profile')",[futureCampaign.insertId,participant.insertId]);
+    entryIds.push(futureEntry.insertId);
+    const [futureOrder]=await pool.execute("INSERT INTO payment_orders(campaign_entry_id,payment_reference,amount,requested_code_count,currency,status,code_issuance_status,expires_at) VALUES(?,?,100000,1,'IRR','approved','pending_profile',DATE_ADD(UTC_TIMESTAMP(),INTERVAL 1 DAY))",[futureEntry.insertId,'EX2-'+suffix.slice(-20)]);
+    orderIds.push(futureOrder.insertId);
+    const futureAttempt=await issuePendingCodesForParticipant(telegramId);
+    assert.deepEqual(futureAttempt[0].missing,['date_of_birth'],'The first order exception must not exempt a future campaign.');
+    const [[futureCodes]]=await pool.execute('SELECT COUNT(*) AS total FROM campaign_codes WHERE payment_order_id=?',[futureOrder.insertId]);
+    assert.equal(Number(futureCodes.total),0);
+  }finally{
+    await pool.execute('DELETE FROM telegram_notification_outbox WHERE chat_id=?',[telegramId]);
+    for(const campaignId of campaignIds)await pool.execute('DELETE FROM campaign_codes WHERE campaign_id=?',[campaignId]);
+    for(const campaignId of campaignIds)await pool.execute('DELETE FROM campaign_code_counters WHERE campaign_id=?',[campaignId]);
+    for(const orderId of orderIds){
+      await pool.execute('DELETE FROM payment_order_code_exceptions WHERE order_id=?',[orderId]);
+      await pool.execute('DELETE FROM payment_events WHERE order_id=?',[orderId]);
+      await pool.execute('DELETE FROM payment_receipts WHERE order_id=?',[orderId]);
+      await pool.execute('DELETE FROM campaign_codes WHERE payment_order_id=?',[orderId]);
+      await pool.execute('DELETE FROM payment_orders WHERE id=?',[orderId]);
+    }
+    for(const campaignId of campaignIds)await pool.execute('DELETE FROM campaign_entries WHERE campaign_id=?',[campaignId]);
+    for(const campaignId of campaignIds)await pool.execute('DELETE FROM campaigns WHERE id=?',[campaignId]);
+    await pool.execute('DELETE FROM participants WHERE telegram_user_id=?',[telegramId]);
   }
 });

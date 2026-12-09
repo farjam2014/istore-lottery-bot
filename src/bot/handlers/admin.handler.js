@@ -10,6 +10,7 @@ import {hasPermission,isConfiguredSuperAdmin,getAdminRole} from '../../modules/a
 import {changeAdminRole,setAdminActive,assignAdminRoleFromSession} from '../../modules/admin/admin-access.service.js';
 import {getManagementReport,reportRows} from '../../modules/reports/management-report.service.js';
 import {normalizeFullName,normalizePhone,normalizeInstagram} from '../../modules/participants/participant.service.js';
+import {normalizeDateOfBirth,normalizeNationalId,issuePendingCodesForParticipant} from '../../modules/participants/profile-requirements.service.js';
 import {buildParticipantSearch,paginateParticipantResults} from '../../modules/participants/participant-admin-search.js';
 import {listManagedOrders,searchManagedOrders,getManagedOrderDetail,exportManagedOrders} from '../../modules/payments/payment-admin.service.js';
 import {enqueueTelegramNotification} from '../../modules/notifications/outbox.service.js';
@@ -27,7 +28,7 @@ import {isOlderAdminWizardReplay,isExpiredAdminWizardSession,isStaleAdminReplyUp
 import {BOT_SETTING_KEYS,getBotSettings,setBotSetting} from '../../modules/bot-settings/bot-settings.service.js';
 
 function safeOutboxErrorLabel(value){
-  const known=new Set(['invalid_payload','telegram_http_408_timeout','telegram_http_429','telegram_http_4xx','telegram_http_5xx','network_or_unknown','manually_requeued','Delivery outcome unknown after worker lease expired']);
+  const known=new Set(['invalid_payload','telegram_http_408_timeout','telegram_http_429','telegram_http_4xx','telegram_http_5xx','network_or_unknown','marketing_opted_out','manually_requeued','Delivery outcome unknown after worker lease expired']);
   return known.has(String(value||''))?String(value):'legacy_error_redacted';
 }
 
@@ -102,6 +103,8 @@ const menu=role=>{
   if(role==='super_admin')buttons.push(Markup.button.callback('🩺 سلامت سامانه','admin:system'));
   if(role==='super_admin')buttons.push(Markup.button.callback('⚙️ تنظیمات ربات','admin:bot-settings'));
   if(role==='super_admin')buttons.push(Markup.button.callback('📣 مرکز پیام','admin:message-center'));
+  else if(allow('campaign.write'))buttons.push(Markup.button.callback('📣 پیام‌رسانی کمپین','admin:message-center:targeted'));
+  if(allow('discount.manage')||allow('discount.redeem'))buttons.push(Markup.button.callback('🎫 مدیریت تخفیف‌ها','admin:discounts'));
   const rows=[];
   for(let i=0;i<buttons.length;i+=2)rows.push(buttons.slice(i,i+2));
   return Markup.inlineKeyboard(rows);
@@ -190,7 +193,7 @@ async function showCampaignList(ctx,page=0){
   return respond(ctx,message,Markup.inlineKeyboard(buttons));
 }
 async function showCampaignDetail(ctx,id){
-  const [[c]]=await pool.execute("SELECT id,title,description,status,participation_type,entry_price,prize_title,starts_at,ends_at,draw_at,capacity,codes_per_entry,(SELECT COUNT(*) FROM campaign_codes cc WHERE cc.campaign_id=campaigns.id) code_count,(SELECT COUNT(*) FROM campaign_entries ce WHERE ce.campaign_id=campaigns.id AND ce.status IN ('eligible','pending_payment')) participant_count,(SELECT COALESCE(SUM(o.requested_code_count),0) FROM payment_orders o JOIN campaign_entries pe ON pe.id=o.campaign_entry_id WHERE pe.campaign_id=campaigns.id AND (o.status='under_review' OR (o.status IN ('awaiting_receipt','rejected') AND o.expires_at>UTC_TIMESTAMP()))) reserved_code_count,(SELECT id FROM campaign_draws WHERE campaign_id=campaigns.id AND status='prepared' ORDER BY id DESC LIMIT 1) prepared_draw_id,(SELECT commitment_published_at FROM campaign_draws WHERE campaign_id=campaigns.id AND status='prepared' ORDER BY id DESC LIMIT 1) commitment_published_at FROM campaigns WHERE id=?",[id]);
+  const [[c]]=await pool.execute("SELECT id,title,description,status,participation_type,entry_price,prize_title,starts_at,ends_at,draw_at,capacity,codes_per_entry,require_date_of_birth,require_national_id,(SELECT COUNT(*) FROM campaign_codes cc WHERE cc.campaign_id=campaigns.id) code_count,(SELECT COUNT(*) FROM campaign_entries ce WHERE ce.campaign_id=campaigns.id AND ce.status IN ('eligible','pending_payment','pending_profile')) participant_count,((SELECT COALESCE(SUM(o.requested_code_count),0) FROM payment_orders o JOIN campaign_entries pe ON pe.id=o.campaign_entry_id WHERE pe.campaign_id=campaigns.id AND (o.status='under_review' OR (o.status IN ('awaiting_receipt','rejected') AND o.expires_at>UTC_TIMESTAMP()) OR (o.status='approved' AND o.code_issuance_status='pending_profile'))) + (SELECT COUNT(*)*campaigns.codes_per_entry FROM campaign_entries fe WHERE fe.campaign_id=campaigns.id AND fe.status='pending_profile' AND NOT EXISTS (SELECT 1 FROM payment_orders fo WHERE fo.campaign_entry_id=fe.id))) reserved_code_count,(SELECT id FROM campaign_draws WHERE campaign_id=campaigns.id AND status='prepared' ORDER BY id DESC LIMIT 1) prepared_draw_id,(SELECT commitment_published_at FROM campaign_draws WHERE campaign_id=campaigns.id AND status='prepared' ORDER BY id DESC LIMIT 1) commitment_published_at,(SELECT COUNT(*) FROM payment_orders po JOIN campaign_entries pe ON pe.id=po.campaign_entry_id WHERE pe.campaign_id=campaigns.id AND po.status='approved' AND po.code_issuance_status='pending_profile') pending_profile_order_count FROM campaigns WHERE id=?",[id]);
   if(!c)return respond(ctx,'کمپین پیدا نشد.',Markup.inlineKeyboard([[Markup.button.callback('↩️ بازگشت به فهرست','admin:campaign:list')]]));
   const actions=[];
   const canDraw=await hasPermission(ctx.from?.id,'campaign.draw');
@@ -198,6 +201,8 @@ async function showCampaignDetail(ctx,id){
   if(['draft','scheduled','paused','open'].includes(c.status)){const action=c.status==='open'?'pause':'activate';actions.push([Markup.button.callback(action==='pause'?'⏸ توقف کمپین':'▶️ فعال‌سازی کمپین','admin:campaign:toggle:'+c.id+':'+action+':'+c.status)]);}
   if(['open','paused','scheduled'].includes(c.status))actions.push([Markup.button.callback('🔒 بستن کمپین و آماده‌سازی قرعه‌کشی','admin:campaign:close:'+c.id)]);
   if(c.status==='draft')actions.push([Markup.button.callback('✏️ ویرایش مشخصات','admin:campaign:edit-menu:'+c.id)]);
+  actions.push([Markup.button.callback('🧾 الزامات اطلاعاتی','admin:campaign:profile-requirements:'+c.id)]);
+  actions.push([Markup.button.callback('⏳ سفارش‌های تأییدشده فاقد کد ('+Number(c.pending_profile_order_count||0)+')','admin:campaign:profile-pending:'+c.id)]);
   actions.push([Markup.button.callback('📄 کپی به‌عنوان پیش‌نویس','admin:campaign:copy:'+c.id)]);
   actions.push([Markup.button.callback('🔎 جست‌وجوی کدهای کمپین','admin:campaign:codes:search:'+c.id)]);
   if(canExportParticipantData)actions.push([Markup.button.callback('📥 خروجی CSV کدها','admin:campaign:codes:export:'+c.id)]);
@@ -366,8 +371,53 @@ export function registerAdminHandlers(bot){
     return respond(ctx,'اعلان #'+ctx.match[2]+' به صف بازگشت. ارسال مجدد ممکن است تکراری باشد؛ نتیجه را در صف بررسی کنید.',Markup.inlineKeyboard([[Markup.button.callback('بازگشت به سلامت سامانه','admin:system')],[Markup.button.callback('بررسی همین صف','admin:system:outbox:'+ctx.match[1])]]));
   });
     bot.action('admin:profile-requests',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();const [rows]=await pool.execute("SELECT r.id,r.created_at,p.full_name,p.phone FROM profile_change_requests r JOIN participants p ON p.id=r.participant_id WHERE r.status='pending' ORDER BY r.created_at ASC LIMIT 30");if(!rows.length)return respond(ctx,'درخواست اصلاح پروفایل در انتظار بررسی وجود ندارد.',Markup.inlineKeyboard([[Markup.button.callback('بازگشت','admin:home')]]));const buttons=rows.map(r=>[Markup.button.callback('#'+r.id+' | '+r.full_name+' | '+r.phone,'admin:profile-request:view:'+r.id)]);buttons.push([Markup.button.callback('بازگشت','admin:home')]);return respond(ctx,'درخواست‌های اصلاح پروفایل: '+rows.length,Markup.inlineKeyboard(buttons));});
-  bot.action(/^admin:profile-request:view:(\d+)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);const id=Number(ctx.match[1]);const [[r]]=await pool.execute("SELECT r.id,r.participant_id,r.requested_profile,r.reason,r.status,p.telegram_user_id,p.full_name,p.phone,p.instagram_handle FROM profile_change_requests r JOIN participants p ON p.id=r.participant_id WHERE r.id=?",[id]);if(!r)return ctx.answerCbQuery('درخواست پیدا نشد.',{show_alert:true});await audit(ctx.from.id,'profile_change_request.viewed','profile_change_request',id);const request=typeof r.requested_profile==='string'?JSON.parse(r.requested_profile):r.requested_profile;await ctx.answerCbQuery();return respond(ctx,'درخواست اصلاح پروفایل #'+id+'\nمشتری: '+r.full_name+'\nموبایل فعلی: '+r.phone+'\nاینستاگرام فعلی: @'+r.instagram_handle+'\nفیلد درخواستی: '+request.field+'\nمقدار جدید: '+request.value+'\nوضعیت: '+r.status,Markup.inlineKeyboard([[Markup.button.callback('تأیید درخواست','admin:profile-request:approve:'+id)],[Markup.button.callback('رد درخواست','admin:profile-request:reject:'+id)],[Markup.button.callback('بازگشت','admin:profile-requests')]]));});
-  bot.action(/^admin:profile-request:(approve|reject):(\d+)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);const decision=ctx.match[1],id=Number(ctx.match[2]);const c=await pool.getConnection();let userId;try{await c.beginTransaction();const [[r]]=await c.execute("SELECT r.id,r.participant_id,r.requested_profile,r.status,p.telegram_user_id FROM profile_change_requests r JOIN participants p ON p.id=r.participant_id WHERE r.id=? FOR UPDATE",[id]);if(!r||r.status!=='pending')throw new Error('درخواست وجود ندارد یا قبلاً بررسی شده است.');userId=String(r.telegram_user_id);if(decision==='approve'){const request=typeof r.requested_profile==='string'?JSON.parse(r.requested_profile):r.requested_profile;const validators={full_name:normalizeFullName,phone:normalizePhone,instagram_handle:normalizeInstagram};const column=request.field;if(!Object.hasOwn(validators,column)||typeof request.value!=='string')throw new Error('اطلاعات درخواست معتبر نیست.');const value=validators[column](request.value);await c.execute('UPDATE participants SET '+column+'=? WHERE id=?',[value,r.participant_id]);}await c.execute("UPDATE profile_change_requests SET status=?,reviewed_by=?,reviewed_at=UTC_TIMESTAMP() WHERE id=?",[decision==='approve'?'approved':'rejected',String(ctx.from.id),id]);await c.execute("INSERT INTO admin_audit_log(admin_telegram_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?)",[String(ctx.from.id),'profile_change.'+decision,'profile_change_request',id,JSON.stringify({participant_id:r.participant_id})]);await enqueueTelegramNotification({chatId:userId,text:decision==='approve'?'درخواست اصلاح اطلاعات شما تأیید شد. اطلاعات حساب به‌روزرسانی شد.':'درخواست اصلاح اطلاعات شما رد شد. برای پیگیری با پشتیبانی تماس بگیرید.',executor:c});await c.commit();}catch(e){await c.rollback();return ctx.answerCbQuery(e.message||'بررسی درخواست ناموفق بود.',{show_alert:true});}finally{c.release();}await ctx.answerCbQuery(decision==='approve'?'تأیید شد.':'رد شد.');return respond(ctx,'نتیجه درخواست ثبت شد.',Markup.inlineKeyboard([[Markup.button.callback('بازگشت به درخواست‌ها','admin:profile-requests')]]));});
+  bot.action(/^admin:profile-request:view:(\d+)$/,async ctx=>{
+    if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);
+    const id=Number(ctx.match[1]);
+    const [[r]]=await pool.execute("SELECT r.id,r.participant_id,r.requested_profile,r.reason,r.status,p.full_name,p.phone,p.instagram_handle,p.date_of_birth,p.national_id FROM profile_change_requests r JOIN participants p ON p.id=r.participant_id WHERE r.id=?",[id]);
+    if(!r)return ctx.answerCbQuery('درخواست پیدا نشد.',{show_alert:true});
+    await audit(ctx.from.id,'profile_change_request.viewed','profile_change_request',id);
+    const request=typeof r.requested_profile==='string'?JSON.parse(r.requested_profile):r.requested_profile;
+    const allowedFields=new Set(['full_name','phone','instagram_handle','date_of_birth','national_id']);
+    if(!allowedFields.has(request?.field))return ctx.answerCbQuery('ساختار درخواست معتبر نیست.',{show_alert:true});
+    await ctx.answerCbQuery();
+    const header='درخواست اصلاح پروفایل #'+id+'\nمشتری: '+r.full_name+'\nموبایل: '+r.phone+'\nاینستاگرام: @'+r.instagram_handle+'\nفیلد: '+request.field+'\nوضعیت: '+r.status;
+    if(r.status!=='pending')return respond(ctx,header+'\n\nمقادیر حساس پس از تعیین تکلیف از سابقه درخواست پاک شده‌اند.',Markup.inlineKeyboard([[Markup.button.callback('بازگشت','admin:profile-requests')]]));
+    const previousValue=r[request.field]??'ثبت نشده';
+    const newValue=request.value??'مقدار درخواست موجود نیست';
+    return respond(ctx,header+'\nمقدار فعلی: '+previousValue+'\nمقدار درخواستی: '+newValue,Markup.inlineKeyboard([[Markup.button.callback('تأیید درخواست','admin:profile-request:approve:'+id)],[Markup.button.callback('رد درخواست','admin:profile-request:reject:'+id)],[Markup.button.callback('بازگشت','admin:profile-requests')]]));
+  });
+  bot.action(/^admin:profile-request:(approve|reject):(\d+)$/,async ctx=>{
+    if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);
+    const decision=ctx.match[1],id=Number(ctx.match[2]),c=await pool.getConnection();
+    let userId;
+    try{
+      await c.beginTransaction();
+      const [[r]]=await c.execute("SELECT r.id,r.participant_id,r.requested_profile,r.status,p.telegram_user_id FROM profile_change_requests r JOIN participants p ON p.id=r.participant_id WHERE r.id=? FOR UPDATE",[id]);
+      if(!r||r.status!=='pending')throw new Error('درخواست وجود ندارد یا قبلاً بررسی شده است.');
+      userId=String(r.telegram_user_id);
+      const request=typeof r.requested_profile==='string'?JSON.parse(r.requested_profile):r.requested_profile;
+      const validators={full_name:normalizeFullName,phone:normalizePhone,instagram_handle:normalizeInstagram,date_of_birth:normalizeDateOfBirth,national_id:normalizeNationalId};
+      const column=request?.field;
+      if(!Object.hasOwn(validators,column))throw new Error('فیلد درخواست معتبر نیست.');
+      if(decision==='approve'){
+        if(typeof request.value!=='string')throw new Error('مقدار درخواست معتبر نیست.');
+        const value=validators[column](request.value);
+        await c.execute('UPDATE participants SET '+column+'=? WHERE id=?',[value,r.participant_id]);
+      }
+      await c.execute("UPDATE profile_change_requests SET requested_profile=JSON_OBJECT('field',?),status=?,reviewed_by=?,reviewed_at=UTC_TIMESTAMP() WHERE id=?",[column,decision==='approve'?'approved':'rejected',String(ctx.from.id),id]);
+      await c.execute("INSERT INTO admin_audit_log(admin_telegram_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?)",[String(ctx.from.id),'profile_change.'+decision,'profile_change_request',id,JSON.stringify({participant_id:r.participant_id,field:column})]);
+      await enqueueTelegramNotification({chatId:userId,text:decision==='approve'?'درخواست اصلاح اطلاعات شما تأیید شد. اطلاعات حساب به‌روزرسانی شد.':'درخواست اصلاح اطلاعات شما رد شد. برای پیگیری با پشتیبانی تماس بگیرید.',executor:c});
+      await c.commit();
+    }catch(e){
+      await c.rollback();
+      const safeMessage=e?.code==='ER_DUP_ENTRY'?'این کد ملی قبلاً در حساب دیگری ثبت شده است. برای بررسی با پشتیبانی تماس بگیرید.':e.message;
+      return ctx.answerCbQuery(safeMessage||'بررسی درخواست ناموفق بود.',{show_alert:true});
+    }finally{c.release();}
+    if(decision==='approve')await issuePendingCodesForParticipant(userId);
+    await ctx.answerCbQuery(decision==='approve'?'تأیید شد.':'رد شد.');
+    return respond(ctx,'نتیجه درخواست ثبت شد.',Markup.inlineKeyboard([[Markup.button.callback('بازگشت به درخواست‌ها','admin:profile-requests')]]));
+  });
   bot.action('admin:home',async ctx=>{if(!await isAdmin(ctx))return ctx.answerCbQuery('دسترسی غیرمجاز.',{show_alert:true});await pool.execute('DELETE FROM payment_card_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);await ctx.answerCbQuery();const admin=await getAdminRole(ctx.from.id);return respond(ctx,'پنل مدیریت ربات',menu(admin?.role));});
   bot.action('admin:campaigns',async ctx=>{if(!await isAdmin(ctx))return ctx.answerCbQuery('دسترسی غیرمجاز.',{show_alert:true});await ctx.answerCbQuery();return respond(ctx,'مدیریت کمپین‌ها',campaignMenu());});
   bot.action('admin:campaign:add',async ctx=>{if(!await isAdmin(ctx))return ctx.answerCbQuery('دسترسی غیرمجاز.',{show_alert:true});await saveWizard(ctx.from.id,'select_type',{},ctx.update.update_id);await ctx.answerCbQuery();return respond(ctx,'نوع کمپین را انتخاب کنید و سپس «ادامه» را بزنید:',typeMenu(null,ctx.update.update_id));});
@@ -458,7 +508,11 @@ export function registerAdminHandlers(bot){
       const result=await completeCampaignDraw({drawId,completedBy:ctx.from.id});
       await ctx.answerCbQuery('قرعه‌کشی تکمیل شد.');
       const winners=result.winners.map(w=>'رتبه '+w.rank+': '+w.code+' | شناسه شرکت‌کننده: '+w.participantId).join('\n');
-      return respond(ctx,'🏆 نتیجه قرعه‌کشی کمپین #'+result.campaignId+'\n\nتعداد نامزدها: '+result.candidateCount+'\nالگوریتم: '+result.algorithm+'\nتعهد Seed:\n'+result.seedHash+'\nSeed افشاشده:\n'+result.revealedSeed+'\nHash Snapshot:\n'+result.candidateSnapshotHash+'\n\nبرندگان:\n'+winners+'\n\nبرای دریافت پرونده کامل و راستی‌آزمایی آفلاین، دکمه زیر را بزنید.',Markup.inlineKeyboard([[Markup.button.callback('📦 دریافت پرونده اثبات قرعه‌کشی','admin:campaign:draw:proof:'+drawId)],[Markup.button.callback('مشاهده کمپین','admin:campaign:detail:'+result.campaignId)],[Markup.button.callback('بازگشت به مدیریت','admin:home')]]));
+      const resultActions=[[Markup.button.callback('📦 دریافت پرونده اثبات قرعه‌کشی','admin:campaign:draw:proof:'+drawId)]];
+      if(isConfiguredSuperAdmin(ctx.from.id))resultActions.push([Markup.button.callback('📨 آماده‌سازی اطلاع‌رسانی نتیجه','admin:campaign-broadcast:result:'+result.campaignId)]);
+      resultActions.push([Markup.button.callback('مشاهده کمپین','admin:campaign:detail:'+result.campaignId)]);
+      resultActions.push([Markup.button.callback('بازگشت به مدیریت','admin:home')]);
+      return respond(ctx,'🏆 نتیجه قرعه‌کشی کمپین #'+result.campaignId+'\n\nتعداد نامزدها: '+result.candidateCount+'\nالگوریتم: '+result.algorithm+'\nتعهد Seed:\n'+result.seedHash+'\nSeed افشاشده:\n'+result.revealedSeed+'\nHash Snapshot:\n'+result.candidateSnapshotHash+'\n\nبرندگان:\n'+winners+'\n\nبرای دریافت پرونده کامل و راستی‌آزمایی آفلاین، دکمه زیر را بزنید.',Markup.inlineKeyboard(resultActions));
     }catch(error){
       logger.error({err:error,drawId,adminTelegramId:ctx.from?.id},'Campaign draw completion failed');
       return ctx.answerCbQuery(error.message||'اجرای قرعه‌کشی ناموفق بود.',{show_alert:true});
@@ -586,8 +640,8 @@ export function registerAdminHandlers(bot){
     const [[campaign]]=await pool.execute('SELECT id,title FROM campaigns WHERE id=?',[campaignId]);
     if(!campaign)return ctx.answerCbQuery('کمپین پیدا نشد.',{show_alert:true});
     await ctx.answerCbQuery('در حال آماده‌سازی خروجی...');
-    const [rows]=await pool.execute("SELECT cc.id code_id,cc.code,cc.sequence_number,cc.random_prefix,cc.random_suffix,cc.format_version,cc.status,e.id entry_id,e.status entry_status,p.telegram_user_id,p.full_name,p.phone,p.instagram_handle,cc.created_at FROM campaign_codes cc JOIN campaign_entries e ON e.id=cc.campaign_entry_id JOIN participants p ON p.id=e.participant_id WHERE cc.campaign_id=? ORDER BY cc.sequence_number IS NULL,cc.sequence_number,cc.id LIMIT 50000",[campaignId]);
-    const columns=['code_id','code','sequence_number','random_prefix','random_suffix','format_version','status','entry_id','entry_status','telegram_user_id','full_name','phone','instagram_handle','created_at'];
+    const [rows]=await pool.execute("SELECT cc.id code_id,cc.code,cc.sequence_number,cc.random_prefix,cc.random_suffix,cc.format_version,cc.status,e.id entry_id,e.status entry_status,p.telegram_user_id,p.full_name,p.phone,p.instagram_handle,p.date_of_birth,p.national_id,cc.created_at FROM campaign_codes cc JOIN campaign_entries e ON e.id=cc.campaign_entry_id JOIN participants p ON p.id=e.participant_id WHERE cc.campaign_id=? ORDER BY cc.sequence_number IS NULL,cc.sequence_number,cc.id LIMIT 50000",[campaignId]);
+    const columns=['code_id','code','sequence_number','random_prefix','random_suffix','format_version','status','entry_id','entry_status','telegram_user_id','full_name','phone','instagram_handle','date_of_birth','national_id','created_at'];
     const csv=toCsv(rows.map(row=>({...row,created_at:formatTehranDateTime(row.created_at)})),columns);
     await audit(ctx.from.id,'campaign.codes_exported','campaign',campaignId,{count:rows.length,limit:50000});
     return ctx.replyWithDocument({source:Buffer.from(csv,'utf8'),filename:'campaign-'+campaignId+'-codes.csv'},{caption:'خروجی کدهای کمپین «'+campaign.title+'»: '+rows.length+' کد (حداکثر ۵۰٬۰۰۰ رکورد).'});
@@ -637,8 +691,8 @@ export function registerAdminHandlers(bot){
   bot.action('admin:participants:export',async ctx=>{
     if(!await hasPermission(ctx.from.id,'participant.export'))return deny(ctx);
     await ctx.answerCbQuery('در حال آماده‌سازی خروجی...');
-    const [rows]=await pool.execute('SELECT id,telegram_user_id,telegram_username,full_name,phone,instagram_handle,status,created_at FROM participants ORDER BY id DESC LIMIT 10000');
-    const columns=['id','telegram_user_id','telegram_username','full_name','phone','instagram_handle','status','created_at'];
+    const [rows]=await pool.execute('SELECT id,telegram_user_id,telegram_username,full_name,phone,instagram_handle,date_of_birth,national_id,status,created_at FROM participants ORDER BY id DESC LIMIT 10000');
+    const columns=['id','telegram_user_id','telegram_username','full_name','phone','instagram_handle','date_of_birth','national_id','status','created_at'];
     const csv=toCsv(rows.map(row=>({...row,created_at:formatTehranDateTime(row.created_at)})),columns);
     await audit(ctx.from.id,'participants.exported','participants',null,{count:rows.length,limit:10000});
     return ctx.replyWithDocument({source:Buffer.from(csv,'utf8'),filename:'participants-export.csv'},{caption:`خروجی شرکت‌کنندگان: ${rows.length} رکورد (حداکثر ۱۰٬۰۰۰ رکورد)`});

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 
 const preflight=readFileSync(new URL('../../scripts/production-migration-preflight.sql',import.meta.url),'utf8');
+const postMigrationIntegrity=readFileSync(new URL('../../scripts/post-migration-integrity-check.sql',import.meta.url),'utf8');
 
 const expectedReleaseMigrations=[
   '20261114_001_payment_expiry_reference.sql',
@@ -39,19 +40,23 @@ const expectedReleaseMigrations=[
   '20261203_002_custom_button_admin_sessions.sql',
   '20261203_003_broadcast_admin_sessions.sql',
   '20261204_001_custom_button_placement.sql',
-  '20261204_002_custom_button_placement_session_step.sql'
+  '20261204_002_custom_button_placement_session_step.sql',
+  '20261207_001_campaign_marketing_discounts.sql',
+  '20261208_001_remove_privacy_consent.sql',
+  '20261208_002_campaign_profile_requirements.sql',
+  '20261209_001_configurable_discount_product_groups.sql',
+  '20261209_002_profile_change_request_value_retention.sql'
 ];
 
 test('production migration preflight enumerates every release migration in order',()=>{
-  assert.equal(expectedReleaseMigrations.length,35);
+  assert.equal(expectedReleaseMigrations.length,40);
   for(const migration of expectedReleaseMigrations){
     assert.ok(preflight.includes(migration),`preflight is missing ${migration}`);
   }
 });
 
-test('production migration preflight checks current privacy and replay schema capabilities',()=>{
+test('production migration preflight checks replay and campaign profile schema capabilities',()=>{
   for(const fragment of [
-    "table_name='participants' AND column_name IN ('privacy_consent_version','privacy_consent_at')",
     "table_name='telegram_user_sessions' AND column_name='last_update_id'",
     "table_name='admin_wizards' AND column_name='step'",
     "table_name='admin_wizards' AND column_name='last_update_id'",
@@ -61,13 +66,25 @@ test('production migration preflight checks current privacy and replay schema ca
     "table_name='admin_search_sessions' AND column_name='last_update_id'",
     "table_name='payment_admin_sessions' AND column_name='last_update_id'",
     "table_name='admin_role_sessions' AND column_name='last_update_id'",
-    "table_name='admin_action_idempotency' AND column_name IN ('idempotency_key','action_type','actor_telegram_id','entity_id','created_at')"
+    "table_name='admin_action_idempotency' AND column_name IN ('idempotency_key','action_type','actor_telegram_id','entity_id','created_at')",
+    "table_name='campaign_broadcast_targets' AND column_name IN ('job_id','campaign_id','audience_scope','message_kind','scheduled_at')",
+    "table_name='campaign_broadcast_admin_sessions' AND column_name IN ('telegram_user_id','step','campaign_id','audience_scope','message_kind','mode','scheduled_at','last_update_id')",
+    "table_name='campaign_discount_codes' AND column_name IN ('offer_id','participant_id','code','rules_snapshot','selected_product_group_id','status','expires_at','reserved_until')",
+    "table_name='participants' AND column_name IN ('date_of_birth','national_id')",
+    "table_name='campaigns' AND column_name IN ('require_date_of_birth','require_national_id')",
+    "table_name='campaign_entries' AND column_name='required_profile_fields'",
+    "table_name='payment_orders' AND column_name IN ('requested_code_count','card_poster_file_id','code_issuance_status')",
+    "table_name='campaign_codes' AND column_name IN ('sequence_number','random_prefix','random_suffix','format_version','status','payment_order_id')",
+    "table_name='participant_profile_requirement_sessions' AND column_name IN ('step','last_update_id','updated_at')",
+    "table_name='profile_change_requests' AND column_name IN ('requested_profile','status','reviewed_by','reviewed_at')",
+    "table_name='campaign_discount_redemptions' AND column_name IN ('discount_code_id','customer_type','product_group_id','product_group','purchase_amount_toman','discount_amount_toman','final_amount_toman','status','confirmation_expires_at')",
+    "table_name='discount_product_groups' AND column_name IN ('id','group_key','name','status','created_by')",
   ]){
     assert.ok(preflight.includes(fragment),`preflight is missing schema capability check: ${fragment}`);
   }
 });
 
-test('production preflight reports privacy, Telegram inbox, notification Outbox, and idempotency aggregates without exposing payloads',()=>{
+test('production preflight reports Telegram inbox, notification Outbox, and idempotency aggregates without exposing payloads',()=>{
   for(const fragment of [
     "SELECT ''telegram_update_inbox'' AS table_name, COUNT(*) AS exact_rows",
     "SELECT ''telegram_update_inbox_legacy_error_rows'' AS metric, COUNT(*) AS exact_rows",
@@ -76,9 +93,9 @@ test('production preflight reports privacy, Telegram inbox, notification Outbox,
     "SELECT status, COUNT(*) AS exact_rows, COALESCE(SUM(OCTET_LENGTH(payload)),0) AS payload_bytes",
     "SELECT ''telegram_notification_outbox_legacy_error_rows'' AS metric, COUNT(*) AS exact_rows",
     "last_error NOT IN (''invalid_payload'',''telegram_http_429'',''telegram_http_408_timeout'',''telegram_http_4xx'',''telegram_http_5xx'',''network_or_unknown'',''manually_requeued'',''legacy_error_redacted'",
-    "SUM(privacy_consent_at IS NULL) AS missing_acceptance_timestamp_count",
-    "PENDING_MIGRATION_002",
-    "PENDING_OR_MISSING_TABLE"
+    "PENDING_MIGRATION_003",
+    "PENDING_OR_MISSING_TABLE",
+    "participant_rows_before_consent_schema_removal"
   ]){
     assert.ok(preflight.includes(fragment),'preflight is missing aggregate impact check: '+fragment);
   }
@@ -94,6 +111,7 @@ test('production preflight reports exact row counts for every replay-cleanup ses
     'admin_role_sessions',
     'support_sessions',
     'profile_change_sessions',
+    'participant_profile_requirement_sessions',
     'admin_search_sessions',
     'payment_admin_sessions'
   ]){
@@ -102,6 +120,14 @@ test('production preflight reports exact row counts for every replay-cleanup ses
   }
   assert.match(preflight,/FROM support_sessions GROUP BY step/);
   assert.match(preflight,/PENDING_OR_MISSING_TABLE/);
+});
+
+test('consent removal preflight inventories participant rows and post-migration check requires columns and index absent',()=>{
+  assert.ok(preflight.includes('COUNT(*) AS participant_rows_before_consent_schema_removal'));
+  assert.doesNotMatch(preflight,/privacy_consent_version|privacy_consent_at/);
+  assert.match(postMigrationIntegrity,/privacy_consent_version/);
+  assert.match(postMigrationIntegrity,/privacy_consent_at/);
+  assert.match(postMigrationIntegrity,/idx_participant_privacy_consent/);
 });
 
 test('baseline preflight gates migration-added tables and columns before querying them',()=>{
@@ -130,7 +156,7 @@ test('release readiness inventory lists every SQL migration in the repository',(
     .filter(name=>name.endsWith('.sql'))
     .sort();
   const readiness=readFileSync(new URL('../../docs/RELEASE_READINESS.md',import.meta.url),'utf8');
-  assert.equal(migrations.length,35,'Update the release-readiness inventory when adding or removing migrations.');
+  assert.equal(migrations.length,40,'Update the release-readiness inventory when adding or removing migrations.');
   for(const migration of migrations){
     assert.ok(readiness.includes('`'+migration+'`'),'Release readiness inventory is missing '+migration);
   }
@@ -158,14 +184,13 @@ test('production host preflight is read-only and included in the release runbook
   assert.ok(runbook.includes('A non-zero exit is a release blocker'));
 });
 
-test('release runbook applies the approved full-reset decision without treating legacy row counts as blockers',()=>{
+test('release runbook preserves the existing database unless a fresh destructive approval is granted',()=>{
   const runbook=readFileSync(new URL('../../docs/PRODUCTION_STAGED_DEPLOYMENT.md',import.meta.url),'utf8');
-  assert.match(runbook,/diagnostic snapshot of the legacy database only/);
-  assert.ok(runbook.includes('are **not release blockers**'));
-  assert.match(runbook,/recreate only that application database as an empty schema/);
-  assert.match(runbook,/Re-run the read-only host and target-identity checks after the service is stopped/);
-  assert.match(runbook,/No active release path is assumed/);
-  assert.doesNotMatch(runbook,/ed490912df9eacbd15e344f4ae00a785cda09646/);
+  assert.match(runbook,/No destructive database reset is currently authorized/);
+  assert.match(runbook,/Preserve existing participant, campaign, payment, receipt, code, draw-evidence, and historical draw-key data/);
+  assert.match(runbook,/any destructive reset requires fresh, explicit approval naming the exact database/);
+  assert.match(runbook,/Treat unexpected counts and schema mismatches as release blockers until reconciled/);
+  assert.doesNotMatch(runbook,/recreate only that application database as an empty schema/);
 });
 
 test('release runbook verifies append-only admin audit triggers after migration',()=>{
@@ -189,7 +214,7 @@ test('append-only audit trigger recovery rejects additional trigger statements',
 });
 
 
-const postMigrationIntegrity=readFileSync(new URL('../../scripts/post-migration-integrity-check.sql',import.meta.url),'utf8');
+
 
 test('post-migration integrity checks cover prepared draw encryption and keyring references',()=>{
   for(const fragment of [
@@ -201,6 +226,20 @@ test('post-migration integrity checks cover prepared draw encryption and keyring
   ]){
     assert.ok(postMigrationIntegrity.includes(fragment),`post-migration integrity check is missing ${fragment}`);
   }
+});
+
+test('post-migration integrity checks ensure resolved profile corrections retain no raw values',()=>{
+  assert.ok(postMigrationIntegrity.includes("COLUMN_NAME='previous_profile'"));
+  assert.ok(postMigrationIntegrity.includes("status IN ('approved','rejected')"));
+  assert.ok(postMigrationIntegrity.includes("JSON_CONTAINS_PATH(requested_profile,'one','$.value')"));
+});
+
+test('post-migration integrity checks cover dynamic discount groups and one-time-per-campaign usage',()=>{
+  assert.ok(postMigrationIntegrity.includes('FROM discount_product_groups'));
+  assert.ok(postMigrationIntegrity.includes('GROUP BY campaign_id,participant_id'));
+  assert.ok(postMigrationIntegrity.includes('HAVING COUNT(*)>1'));
+  assert.ok(postMigrationIntegrity.includes("SUM(r.status='confirmed')"));
+  assert.ok(postMigrationIntegrity.includes("HAVING SUM(r.status='confirmed')>1"));
 });
 
 test('post-migration integrity checks detect campaign code counter drift and duplicate sequences',()=>{
@@ -228,7 +267,7 @@ test('release runbook separates baseline and post-migration integrity checks',()
   assert.ok(runbook.includes('scripts/production-migration-preflight.sql'));
   assert.ok(runbook.includes('bash scripts/production-host-preflight.sh'));
   assert.ok(readiness.includes('scripts/production-host-preflight.sh'));
-  assert.ok(readiness.includes('all six replay-cleanup tables and both retained-but-cursorless search-session tables'));
+  assert.ok(readiness.includes('The baseline SQL preflight reports replay-cleanup tables and retained-but-cursorless search-session tables.'));
   assert.ok(runbook.includes('scripts/post-migration-integrity-check.sql'));
   assert.ok(runbook.includes('dedicated SELECT-only MySQL account'));
   assert.ok(runbook.includes('SHOW GRANTS'));

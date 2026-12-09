@@ -22,10 +22,10 @@ export async function prepareCampaignDraw({campaignId,createdBy,winnerCount=1}){
     if(!campaign) throw new Error('کمپین پیدا نشد.');
     if(campaign.status!=='closed') throw new Error('برای قرعه‌کشی، کمپین باید بسته شده باشد.');
     if(Number(campaign.draw_not_started)===1) throw new Error('زمان تعیین‌شده برای قرعه‌کشی هنوز نرسیده است.');
-    const [[pendingEntries]]=await connection.execute("SELECT COUNT(*) AS total FROM campaign_entries WHERE campaign_id=? AND status='pending_payment'",[campaignId]);
+    const [[pendingEntries]]=await connection.execute("SELECT COUNT(*) AS total FROM campaign_entries WHERE campaign_id=? AND status IN ('pending_payment','pending_profile')",[campaignId]);
     if(Number(pendingEntries.total)>0) throw new Error('تا تعیین تکلیف تمام ثبت‌نام‌های در انتظار پرداخت، آماده‌سازی قرعه‌کشی مجاز نیست.');
     const [[pendingOrders]]=await connection.execute(
-      "SELECT COUNT(*) AS total FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id WHERE e.campaign_id=? AND (o.status='under_review' OR (o.status IN ('awaiting_receipt','rejected') AND o.expires_at>UTC_TIMESTAMP()))",
+      "SELECT COUNT(*) AS total FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id WHERE e.campaign_id=? AND (o.status='under_review' OR (o.status IN ('awaiting_receipt','rejected') AND o.expires_at>UTC_TIMESTAMP()) OR (o.status='approved' AND o.code_issuance_status='pending_profile'))",
       [campaignId]
     );
     if(Number(pendingOrders.total)>0) throw new Error('تا تعیین تکلیف تمام سفارش‌های پرداختی فعال، آماده‌سازی قرعه‌کشی مجاز نیست.');

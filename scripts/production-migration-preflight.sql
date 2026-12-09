@@ -24,6 +24,20 @@ SELECT 'telegram_update_inbox' AS table_name, COUNT(*) AS table_exists
 FROM information_schema.TABLES
 WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='telegram_update_inbox';
 
+-- Migration 002 introduces the durable Telegram inbox. Report its pending state explicitly on legacy schemas.
+SET @preflight_inbox_exists := (
+  SELECT COUNT(*)=1 FROM information_schema.TABLES
+  WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='telegram_update_inbox'
+);
+SET @preflight_sql := IF(
+  @preflight_inbox_exists,
+  'SELECT ''telegram_update_inbox'' AS table_name, ''PRESENT'' AS check_status',
+  'SELECT ''telegram_update_inbox'' AS table_name, ''PENDING_MIGRATION_002'' AS check_status'
+);
+PREPARE preflight_inbox_stmt FROM @preflight_sql;
+EXECUTE preflight_inbox_stmt;
+DEALLOCATE PREPARE preflight_inbox_stmt;
+
 -- Admin idempotency table presence.
 SELECT 'admin_action_idempotency' AS table_name, COUNT(*) AS table_exists
 FROM information_schema.TABLES
@@ -91,7 +105,7 @@ SELECT COUNT(*) AS prepared_draw_count
 FROM campaign_draws
 WHERE status='prepared';
 
--- Migration history and presence of all 34 release migrations.
+-- Migration history and presence of all 40 release migrations.
 SELECT version, checksum, applied_at
 FROM schema_migrations
 ORDER BY version;
@@ -136,6 +150,11 @@ FROM (
   UNION ALL SELECT '20261203_003_broadcast_admin_sessions.sql'
   UNION ALL SELECT '20261204_001_custom_button_placement.sql'
   UNION ALL SELECT '20261204_002_custom_button_placement_session_step.sql'
+  UNION ALL SELECT '20261207_001_campaign_marketing_discounts.sql'
+  UNION ALL SELECT '20261208_001_remove_privacy_consent.sql'
+  UNION ALL SELECT '20261208_002_campaign_profile_requirements.sql'
+  UNION ALL SELECT '20261209_001_configurable_discount_product_groups.sql'
+  UNION ALL SELECT '20261209_002_profile_change_request_value_retention.sql'
 ) expected
 LEFT JOIN schema_migrations actual ON actual.version=expected.version
 ORDER BY expected.version;
@@ -211,20 +230,20 @@ PREPARE preflight_session_stmt FROM @preflight_sql;
 EXECUTE preflight_session_stmt;
 DEALLOCATE PREPARE preflight_session_stmt;
 
--- Consent-state breakdown is aggregate-only and safe before migration 002.
-SET @preflight_privacy_columns_exist := (
-  SELECT COUNT(*)=2 FROM information_schema.COLUMNS
+-- Record the participant-table row count before migration 20261208_001 removes
+-- the two obsolete consent columns. No consent values are selected or displayed.
+SET @preflight_participants_table_exists := (
+  SELECT COUNT(*)=1 FROM information_schema.TABLES
   WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='participants'
-    AND COLUMN_NAME IN ('privacy_consent_version','privacy_consent_at')
 );
 SET @preflight_sql := IF(
-  @preflight_privacy_columns_exist,
-  'SELECT COALESCE(privacy_consent_version,''<NULL>'') AS consent_version, COUNT(*) AS participant_count, SUM(privacy_consent_at IS NULL) AS missing_acceptance_timestamp_count FROM participants GROUP BY privacy_consent_version ORDER BY privacy_consent_version',
-  'SELECT ''PENDING_MIGRATION_002'' AS check_status, NULL AS consent_version, NULL AS participant_count, NULL AS missing_acceptance_timestamp_count'
+  @preflight_participants_table_exists,
+  'SELECT COUNT(*) AS participant_rows_before_consent_schema_removal FROM participants',
+  'SELECT ''PENDING_OR_MISSING_TABLE'' AS check_status, NULL AS participant_rows_before_consent_schema_removal'
 );
-PREPARE preflight_session_stmt FROM @preflight_sql;
-EXECUTE preflight_session_stmt;
-DEALLOCATE PREPARE preflight_session_stmt;
+PREPARE preflight_privacy_stmt FROM @preflight_sql;
+EXECUTE preflight_privacy_stmt;
+DEALLOCATE PREPARE preflight_privacy_stmt;
 
 -- Exact impact inventory for legacy session rows affected by replay migrations.
 -- Missing tables are reported as pending prerequisite migrations, never silently treated as zero.
@@ -313,6 +332,35 @@ PREPARE preflight_session_stmt FROM @preflight_sql;
 EXECUTE preflight_session_stmt;
 DEALLOCATE PREPARE preflight_session_stmt;
 
+
+-- New temporary participant profile-completion sessions are retained for 24 hours.
+SET @preflight_session_table_exists := (
+  SELECT COUNT(*)=1 FROM information_schema.TABLES
+  WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='participant_profile_requirement_sessions'
+);
+SET @preflight_sql := IF(
+  @preflight_session_table_exists,
+  'SELECT ''participant_profile_requirement_sessions'' AS table_name, COUNT(*) AS exact_rows, ''PRESENT'' AS check_status FROM participant_profile_requirement_sessions',
+  'SELECT ''participant_profile_requirement_sessions'' AS table_name, NULL AS exact_rows, ''PENDING_OR_MISSING_TABLE'' AS check_status'
+);
+PREPARE preflight_session_stmt FROM @preflight_sql;
+EXECUTE preflight_session_stmt;
+DEALLOCATE PREPARE preflight_session_stmt;
+
+-- Order-scoped code-issuance exception audit records.
+SET @preflight_exception_table_exists := (
+  SELECT COUNT(*)=1 FROM information_schema.TABLES
+  WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='payment_order_code_exceptions'
+);
+SET @preflight_sql := IF(
+  @preflight_exception_table_exists,
+  'SELECT ''payment_order_code_exceptions'' AS table_name, COUNT(*) AS exact_rows, ''PRESENT'' AS check_status FROM payment_order_code_exceptions',
+  'SELECT ''payment_order_code_exceptions'' AS table_name, NULL AS exact_rows, ''PENDING_OR_MISSING_TABLE'' AS check_status'
+);
+PREPARE preflight_exception_stmt FROM @preflight_sql;
+EXECUTE preflight_exception_stmt;
+DEALLOCATE PREPARE preflight_exception_stmt;
+
 -- admin_search_sessions are retained by 20261125_002 but existing rows receive a NULL cursor;
 -- candidate replay guards reject these legacy in-progress searches, so users must start a new search.
 SET @preflight_session_table_exists := (
@@ -353,18 +401,38 @@ PREPARE preflight_session_stmt FROM @preflight_sql;
 EXECUTE preflight_session_stmt;
 DEALLOCATE PREPARE preflight_session_stmt;
 
+-- Campaign broadcast and discount tables are introduced by migrations 20261207_001 and 20261209_001.
+-- Report their presence without querying tables that may not exist on a legacy baseline.
+SELECT expected.table_name,
+       CASE WHEN actual.TABLE_NAME IS NULL THEN 'PENDING_OR_MISSING_TABLE' ELSE 'PRESENT' END AS check_status
+FROM (
+  SELECT 'campaign_broadcast_targets' AS table_name
+  UNION ALL SELECT 'campaign_broadcast_admin_sessions'
+  UNION ALL SELECT 'campaign_discount_offers'
+  UNION ALL SELECT 'campaign_discount_codes'
+  UNION ALL SELECT 'campaign_discount_offer_recipients'
+  UNION ALL SELECT 'campaign_discount_redemptions'
+  UNION ALL SELECT 'discount_admin_sessions'
+  UNION ALL SELECT 'discount_product_groups'
+) expected
+LEFT JOIN information_schema.TABLES actual
+  ON actual.TABLE_SCHEMA=DATABASE() AND actual.TABLE_NAME=expected.table_name
+ORDER BY expected.table_name;
+
 -- Current schema capabilities required by the new application.
 SELECT table_name, column_name, column_type, is_nullable, column_default
 FROM information_schema.columns
 WHERE table_schema=DATABASE()
   AND (
-    (table_name='campaign_codes' AND column_name IN ('sequence_number','random_prefix','random_suffix','format_version','status'))
+    (table_name='campaign_codes' AND column_name IN ('sequence_number','random_prefix','random_suffix','format_version','status','payment_order_id'))
+    OR (table_name='campaign_codes' AND column_name='payment_order_id')
     OR (table_name='campaign_draws' AND column_name IN ('winner_count','seed_ciphertext','seed_nonce','seed_tag','seed_key_id','revealed_seed','candidate_snapshot_hash','commitment_publication_reference','commitment_published_at','commitment_published_by'))
     OR (table_name='draw_candidates' AND column_name IN ('campaign_id','participant_id','code_snapshot'))
     OR (table_name='draw_winners' AND column_name IN ('campaign_id','participant_id','candidate_id','code_snapshot'))
     OR (table_name='campaign_code_counters' AND column_name='campaign_id')
     OR (table_name='admin_search_sessions' AND column_name IN ('campaign_id','step','query_text'))
-    OR (table_name='payment_orders' AND column_name IN ('requested_code_count','card_poster_file_id'))
+    OR (table_name='payment_orders' AND column_name IN ('requested_code_count','card_poster_file_id','code_issuance_status'))
+    OR (table_name='payment_orders' AND column_name='code_issuance_status')
     OR (table_name='payment_bank_cards' AND column_name='poster_file_id')
     OR (table_name='admin_wizards' AND column_name='step')
     OR (table_name='admin_wizards' AND column_name='last_update_id')
@@ -375,9 +443,22 @@ WHERE table_schema=DATABASE()
     OR (table_name='payment_admin_sessions' AND column_name='last_update_id')
     OR (table_name='admin_role_sessions' AND column_name='last_update_id')
     OR (table_name='telegram_user_sessions' AND column_name='last_update_id')
-    OR (table_name='participants' AND column_name IN ('privacy_consent_version','privacy_consent_at'))
     OR (table_name='admin_action_idempotency' AND column_name IN ('idempotency_key','action_type','actor_telegram_id','entity_id','created_at'))
     OR (table_name='telegram_update_inbox' AND column_name IN ('update_id','payload','status','attempts','available_at','locked_at','lease_token','completed_at','last_error'))
+    OR (table_name='campaign_broadcast_targets' AND column_name IN ('job_id','campaign_id','audience_scope','message_kind','scheduled_at'))
+    OR (table_name='campaign_broadcast_admin_sessions' AND column_name IN ('telegram_user_id','step','campaign_id','audience_scope','message_kind','mode','scheduled_at','last_update_id'))
+    OR (table_name='campaign_discount_offers' AND column_name IN ('campaign_id','status','target_scope','rules_json','expires_at'))
+    OR (table_name='campaign_discount_codes' AND column_name IN ('offer_id','participant_id','code','rules_snapshot','selected_product_group_id','status','expires_at','reserved_until'))
+    OR (table_name='campaign_discount_offer_recipients' AND column_name IN ('offer_id','participant_id','chat_id','status','discount_code_id'))
+    OR (table_name='campaign_discount_redemptions' AND column_name IN ('discount_code_id','customer_type','product_group_id','product_group','purchase_amount_toman','discount_amount_toman','final_amount_toman','status','confirmation_expires_at'))
+    OR (table_name='discount_admin_sessions' AND column_name IN ('telegram_user_id','step','campaign_id','discount_code_id','payload','last_update_id'))
+    OR (table_name='discount_product_groups' AND column_name IN ('id','group_key','name','status','created_by'))
+    OR (table_name='participants' AND column_name IN ('date_of_birth','national_id'))
+    OR (table_name='campaigns' AND column_name IN ('require_date_of_birth','require_national_id'))
+    OR (table_name='campaign_entries' AND column_name='required_profile_fields')
+    OR (table_name='profile_change_requests' AND column_name IN ('requested_profile','status','reviewed_by','reviewed_at'))
+    OR (table_name='participant_profile_requirement_sessions' AND column_name IN ('step','last_update_id','updated_at'))
+    OR (table_name='payment_order_code_exceptions' AND column_name IN ('order_id','campaign_id','admin_telegram_id','reason','created_at'))
   )
 ORDER BY table_name, ordinal_position;
 
@@ -386,7 +467,7 @@ SELECT table_name, constraint_name, column_name, referenced_table_name,
        referenced_column_name, ordinal_position
 FROM information_schema.key_column_usage
 WHERE table_schema=DATABASE()
-  AND table_name IN ('campaign_entries','campaign_codes','campaign_draws','draw_candidates','draw_winners')
+  AND table_name IN ('campaign_entries','campaign_codes','campaign_draws','draw_candidates','draw_winners','payment_order_code_exceptions')
   AND referenced_table_name IS NOT NULL
 ORDER BY table_name, constraint_name, ordinal_position;
 

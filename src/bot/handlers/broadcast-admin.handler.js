@@ -1,10 +1,18 @@
 import {Markup} from 'telegraf';
 import {pool} from '../../database/pool.js';
-import {isConfiguredSuperAdmin} from '../../modules/admin/admin-role.service.js';
+import {hasPermission,isConfiguredSuperAdmin} from '../../modules/admin/admin-role.service.js';
 import {createBroadcastDraft,confirmBroadcastJob,getBroadcastJob,listBroadcastJobs,setBroadcastJobState} from '../../modules/broadcast/broadcast.service.js';
+import {formatTehranDateTime} from '../../shared/datetime.js';
 
 const allowed=ctx=>Boolean(ctx.from?.id&&isConfiguredSuperAdmin(ctx.from.id));
-const denied=ctx=>ctx.answerCbQuery('فقط مدیر کل به مرکز پیام دسترسی دارد.',{show_alert:true});
+async function canAccessJob(ctx,jobId){
+  if(!ctx.from?.id)return false;
+  if(isConfiguredSuperAdmin(ctx.from.id))return true;
+  if(!await hasPermission(ctx.from.id,'campaign.write'))return false;
+  const job=await getBroadcastJob(jobId);
+  return Boolean(job?.campaign_id&&String(job.created_by)===String(ctx.from.id));
+}
+const denied=ctx=>ctx.answerCbQuery('برای این ارسال دسترسی ندارید؛ مدیر کمپین فقط می‌تواند پیش‌نویس هدفمند متعلق به خودش را مدیریت کند.',{show_alert:true});
 async function respond(ctx,text,keyboard){
   const message=ctx.callbackQuery?.message;
   if(message){try{if(message.text!==undefined)return await ctx.editMessageText(text,keyboard);if(message.caption!==undefined)return await ctx.editMessageCaption(text,keyboard);}catch(error){if(/message is not modified/i.test(String(error?.message||'')))return;return ctx.reply(text,keyboard);}}
@@ -15,23 +23,41 @@ const modeLabel={forward:'فوروارد با مبدأ',copy:'پیام همگا�
 async function showCenter(ctx){
   const jobs=await listBroadcastJobs({limit:10});
   const rows=jobs.map(job=>[Markup.button.callback('#'+job.id+' | '+modeLabel[job.mode]+' | '+(stateLabel[job.status]||job.status)+' | '+job.sent_count+'/'+job.total_recipients,'admin:message-center:job:'+job.id)]);
+  rows.unshift([Markup.button.callback('🎯 ارسال هدفمند به شرکت‌کنندگان کمپین','admin:message-center:targeted')]);
+  rows.unshift([Markup.button.callback('🎫 مدیریت کدهای تخفیف','admin:discounts')]);
   rows.unshift([Markup.button.callback('➕ فوروارد همگانی با حفظ مبدأ','admin:message-center:new:forward')]);
   rows.unshift([Markup.button.callback('➕ پیام همگانی بدون مبدأ','admin:message-center:new:copy')]);
   rows.push([Markup.button.callback('↩️ بازگشت به پنل مدیریت','admin:home')]);
-  return respond(ctx,'📣 مرکز پیام مدیریت\n\nفوروارد، مشخصات پیام منبع را حفظ می‌کند. پیام همگانی، محتوا را بدون نمایش منبع کپی می‌کند. مخاطبان فعلی: کاربران ثبت‌نام‌شده و فعال ربات.',Markup.inlineKeyboard(rows));
+  return respond(ctx,'📣 مرکز پیام مدیریت\n\nفوروارد و کپی همگانی مطابق رفتار فعلی به کاربران ثبت‌نام‌شده و فعال ارسال می‌شوند. ارسال هدفمند کمپین بر اساس کمپین و گروه مخاطبان انتخاب‌شده انجام می‌شود؛ پیش از ارسال، پیش‌نویس باید توسط مدیر تأیید شود. اطلاع‌رسانی نتیجه قرعه‌کشی نیز پس از تأیید مدیر به برندگان یا غیر برندگان می‌رسد.',Markup.inlineKeyboard(rows));
 }
 async function showJob(ctx,id){
   const job=await getBroadcastJob(id);
   if(!job)return showCenter(ctx);
-  const text='📣 ارسال #'+job.id+'\nنوع: '+modeLabel[job.mode]+'\nوضعیت: '+(stateLabel[job.status]||job.status)+'\nکل مخاطبان: '+job.total_recipients+'\nموفق: '+job.sent_count+'\nناموفق: '+job.failed_count+'\nنامشخص: '+job.uncertain_count+'\nایجاد: '+new Date(job.created_at).toLocaleString('fa-IR');
+  const audienceLabels={all_participants:'تمام شرکت‌کنندگان',winners:'برندگان',non_winners:'غیر برندگان'};
+  const kindLabel={marketing:'بازاریابی کمپین',draw_result:'اطلاع‌رسانی نتیجه قرعه‌کشی'};
+  const campaignDetails=job.campaign_id
+    ?'\nکمپین: '+job.campaign_title+' (#'+job.campaign_id+')'+
+      '\nمخاطبان: '+(audienceLabels[job.audience_scope]||job.audience_scope)+
+      '\nنوع پیام: '+(kindLabel[job.message_kind]||job.message_kind)+
+      '\nزمان اجرا: '+(job.scheduled_at?formatTehranDateTime(job.scheduled_at):'فوری')
+    :'';
+  const text='📣 ارسال #'+job.id+
+    '\nنوع: '+modeLabel[job.mode]+
+    '\nوضعیت: '+(stateLabel[job.status]||job.status)+campaignDetails+
+    '\nکل مخاطبان: '+job.total_recipients+
+    '\nموفق: '+job.sent_count+
+    '\nناموفق: '+job.failed_count+
+    '\nنامشخص: '+job.uncertain_count+
+    '\nایجاد: '+new Date(job.created_at).toLocaleString('fa-IR');
   const rows=[];
   if(job.status==='draft')rows.push([Markup.button.callback('✅ تأیید و شروع ارسال','admin:message-center:confirm:'+job.id)]);
   if(['queued','running'].includes(job.status))rows.push([Markup.button.callback('⏸ توقف موقت','admin:message-center:pause:'+job.id)]);
   if(job.status==='paused')rows.push([Markup.button.callback('▶️ ادامه ارسال','admin:message-center:resume:'+job.id)]);
   if(['queued','running','paused','draft'].includes(job.status))rows.push([Markup.button.callback('🛑 لغو ارسال','admin:message-center:cancel:'+job.id)]);
-  rows.push([Markup.button.callback('↩️ بازگشت به مرکز پیام','admin:message-center')]);
+  rows.push([Markup.button.callback('↩️ بازگشت',ctx.from?.id&&isConfiguredSuperAdmin(ctx.from.id)?'admin:message-center':'admin:message-center:targeted')]);
   return respond(ctx,text,Markup.inlineKeyboard(rows));
 }
+
 async function beginCapture(ctx,mode){
   if(!allowed(ctx))return denied(ctx);
   const updateId=Number(ctx.update?.update_id);
@@ -45,9 +71,9 @@ export function registerBroadcastAdminHandlers(bot){
   bot.action('admin:message-center:new:forward',ctx=>beginCapture(ctx,'forward'));
   bot.action('admin:message-center:new:copy',ctx=>beginCapture(ctx,'copy'));
   bot.action('admin:message-center:cancel-capture',async ctx=>{if(!allowed(ctx))return denied(ctx);await pool.execute('DELETE FROM broadcast_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);await ctx.answerCbQuery('لغو شد.');return showCenter(ctx);});
-  bot.action(/^admin:message-center:job:(\d+)$/,async ctx=>{if(!allowed(ctx))return denied(ctx);await ctx.answerCbQuery();return showJob(ctx,Number(ctx.match[1]));});
-  bot.action(/^admin:message-center:confirm:(\d+)$/,async ctx=>{if(!allowed(ctx))return denied(ctx);try{const result=await confirmBroadcastJob({jobId:Number(ctx.match[1]),adminTelegramId:ctx.from.id});await ctx.answerCbQuery('ارسال در صف قرار گرفت.');return showJob(ctx,result.jobId);}catch(error){return ctx.answerCbQuery(error.message||'تأیید ارسال ناموفق بود.',{show_alert:true});}});
-  bot.action(/^admin:message-center:(pause|resume|cancel):(\d+)$/,async ctx=>{if(!allowed(ctx))return denied(ctx);try{await setBroadcastJobState({jobId:Number(ctx.match[2]),action:ctx.match[1],adminTelegramId:ctx.from.id});await ctx.answerCbQuery('وضعیت ارسال به‌روزرسانی شد.');return showJob(ctx,Number(ctx.match[2]));}catch(error){return ctx.answerCbQuery(error.message||'تغییر وضعیت ناموفق بود.',{show_alert:true});}});
+  bot.action(/^admin:message-center:job:(\d+)$/,async ctx=>{const id=Number(ctx.match[1]);if(!await canAccessJob(ctx,id))return denied(ctx);await ctx.answerCbQuery();return showJob(ctx,id);});
+  bot.action(/^admin:message-center:confirm:(\d+)$/,async ctx=>{const id=Number(ctx.match[1]);if(!await canAccessJob(ctx,id))return denied(ctx);try{const result=await confirmBroadcastJob({jobId:id,adminTelegramId:ctx.from.id});await ctx.answerCbQuery('ارسال در صف قرار گرفت.');return showJob(ctx,result.jobId);}catch(error){return ctx.answerCbQuery(error.message||'تأیید ارسال ناموفق بود.',{show_alert:true});}});
+  bot.action(/^admin:message-center:(pause|resume|cancel):(\d+)$/,async ctx=>{const id=Number(ctx.match[2]);if(!await canAccessJob(ctx,id))return denied(ctx);try{await setBroadcastJobState({jobId:id,action:ctx.match[1],adminTelegramId:ctx.from.id});await ctx.answerCbQuery('وضعیت ارسال به‌روزرسانی شد.');return showJob(ctx,Number(ctx.match[2]));}catch(error){return ctx.answerCbQuery(error.message||'تغییر وضعیت ناموفق بود.',{show_alert:true});}});
   bot.on('message',async(ctx,next)=>{
     if(!allowed(ctx))return next();
     const [[session]]=await pool.execute('SELECT mode,last_update_id,updated_at FROM broadcast_admin_sessions WHERE telegram_user_id=? AND updated_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)',[String(ctx.from.id)]);

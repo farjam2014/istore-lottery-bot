@@ -7,7 +7,7 @@
 
 ## Business-owner retention decision — 2026-11-29
 
-The business owner has decided that core business and evidentiary records are retained indefinitely as the default policy: participant profiles; campaign definitions and participation/entry records; issued raffle codes and draw eligibility/proof evidence; payment orders, payment events, receipts and related financial evidence; support tickets and message history; admin audit events, role-change history, and security records. These records are not subject to automatic TTL deletion in the current application. Any exception, correction, deletion, or anonymization must be handled through a documented, authorized process and must account for applicable legal obligations, disputes, fraud prevention, and draw integrity.
+The business owner has instructed that participant profiles, campaigns (including closed campaigns), entries, issued raffle codes (including used and expired codes), draw evidence, payment and receipt records, support history, discount offers/codes/redemptions, and audit records be retained permanently. Campaign closure and code expiry change state only; they do not delete records. Any legally required exception requires documented authorization and legal review.
 
 This decision does not extend retention to short-lived operational state. Existing TTL behavior for temporary registration/admin/payment/support sessions, admin search sessions, processed-update cursors, rate-limit buckets, and Telegram inbox rows remains unchanged. In particular, inbox payload TTLs remain: completed rows older than 3 days, pending/failed rows older than 30 days, and stale processing rows older than 30 days. The separate retention cleanup worker remains disabled by default unless explicitly enabled. Do not change these operational TTLs as part of the indefinite core-record policy.
 
@@ -18,10 +18,9 @@ This is the recorded business-owner preference, not legal approval. Qualified lo
 ## Data inventory
 
 The application may process:
-
 - Telegram identifiers, usernames, display names, and message/update metadata.
 - Raw Telegram Update JSON stored in `telegram_update_inbox` for durable update processing and replay; depending on update type this can include message text, callback data, contact name and phone number, photo file identifiers/captions, and other message metadata. Persisted payloads are stored in a MySQL JSON column and are not application-level encrypted by this code.
-- Participant full name, phone number, and self-declared Instagram handle.
+- Participant full name, phone number, self-declared Instagram handle, date of birth, and Iranian national ID. Date of birth and national ID are stored in dedicated `participants` columns; national ID is stored as plain text per the product decision.
 - Campaign participation, entry status, generated codes, and draw eligibility evidence.
 - Payment order references, amounts, bank-card snapshots, Telegram receipt file identifiers, receipt notes, and review decisions.
 - Support ticket subjects, messages, assignments, status, and timestamps.
@@ -33,6 +32,8 @@ The application may process:
 - In-progress registration session payloads, which can temporarily contain a name, verified phone number, and self-declared Instagram handle before a participant profile is created.
 
 Telegram user IDs, phone numbers, Instagram handles, receipt references, and support content must be treated as personal or potentially identifying data. Access must be limited by role and business purpose.
+
+The forward migration `20261208_001_remove_privacy_consent.sql` removes the obsolete `privacy_consent_version` and `privacy_consent_at` participant columns and their index. The historical migration `20261124_002_privacy_consent.sql` remains unchanged in migration history; the forward migration changes only these schema objects and does not delete participant rows.
 
 ## Purpose limitation
 
@@ -58,8 +59,11 @@ Do not describe Instagram follow status or Instagram account ownership as verifi
 | In-progress registration and pending receipt-upload sessions (`telegram_user_sessions`) | Session payloads may contain name, phone, Instagram handle, and payment-order reference. Sessions expire after 24 hours of inactivity and rows are physically deleted in bounded batches by the retention worker. The replay-cursor migration clears pre-cursor sessions, including pending receipt-upload prompts; submitted receipt records and payment orders are not deleted. The operational TTL still requires business/legal approval. |
 | Admin participant-search terms (`admin_search_sessions.query_text`) | Search sessions expire after 24 hours and the retention worker physically deletes expired rows in bounded batches every 15 minutes. Query text can contain names, phone numbers, Telegram IDs, or Instagram handles. The 24-hour operational default still requires business/legal approval. |
 | Payment-card administration sessions and payment-settings wizard state | Temporary card and payment-setting values are held in `payment_card_admin_sessions.payload` or `admin_wizards.payload`; expired rows are deleted in bounded batches every 15 minutes after 24 hours. The operational TTL and treatment of bank/card data still require business/legal approval. |
-| Participant support/profile-change sessions | Text-session records expire 24 hours after they are started or explicitly restarted; invalid-message retries do not extend this window. Pre-cursor sessions are cleared during the replay migration and expired rows are physically deleted by the 15-minute retention worker. |
+| Participant support/profile-change/profile-completion sessions | Text-session records, including `participant_profile_requirement_sessions`, expire 24 hours after they are started or explicitly restarted; invalid-message retries do not extend this window. Pre-cursor sessions are cleared during the replay migration and expired rows are physically deleted by the 15-minute retention worker. |
 | Participants, campaign entries, issued codes, and draw evidence | Business-owner decision: retain indefinitely by default; no automatic TTL deletion is implemented for these core records. Any exception requires a documented, authorized process and legal review. |
+| Participant date of birth and national ID | Stored in `participants.date_of_birth` and `participants.national_id`; national ID is plain text. Both fields are included in participant and campaign-code CSV exports for users with `participant.export`; export actions are audited. The raw national ID is otherwise masked in participant-facing screens and excluded from routine logs, notifications, callback data, and audit JSON. |
+| Profile correction requests | While pending, `requested_profile` contains the proposed value for super-admin review; the previous value is read from the current `participants` row and is not duplicated in the request. On approval or rejection, raw requested values are replaced with field metadata only. The current national ID remains only in `participants.national_id`; resolved request rows retain request/reviewer/status/timestamp metadata, not raw old/new values. |
+
 | Payment orders, payment events, receipts, and related financial evidence | Business-owner decision: retain indefinitely by default; no automatic TTL deletion is implemented. Applicable statutory retention and access/correction/deletion exceptions require legal validation. |
 | Support messages and tickets | Business-owner decision: retain indefinitely by default; no automatic TTL deletion is implemented. Access remains role-restricted and legal validation is pending. |
 | Admin audit log (`admin_audit_log`) | Business-owner decision: retain indefinitely by default. Migration `20261125_004_admin_audit_append_only.sql` installs database triggers that reject UPDATE and DELETE; there is no retention/archival worker. Any legally required exception needs an explicitly reviewed archive-and-purge design; do not bypass the triggers ad hoc. |
@@ -67,6 +71,8 @@ Do not describe Instagram follow status or Instagram account ownership as verifi
 | Admin role history (`admin_role_events`) | Business-owner decision: retain indefinitely by default. No cleanup or archival path is implemented. |
 | Admin action idempotency records (`admin_action_idempotency`) | Business-owner decision: retain indefinitely by default to preserve replay protection and the administrative record. No cleanup path is implemented. |
 | Outbox payloads and delivery errors (`telegram_notification_outbox`) | The worker stores the full Telegram payload (text, photo file reference, caption, and options) for pending, sending, sent, failed, and uncertain rows. No automatic Outbox payload purge is implemented. New worker versions store only fixed error classifications (`invalid_payload`, `telegram_http_429`, `telegram_http_408_timeout`, `telegram_http_4xx`, `telegram_http_5xx`, `network_or_unknown`) in `last_error`; the retention worker replaces older non-allowlisted values with `legacy_error_redacted` in bounded batches while preserving the Outbox payload. Manual retry is super-admin-only, per-notification, state-checked, and audited. Retrying an `uncertain` row can deliver a duplicate message because Telegram send methods do not provide an end-to-end idempotency key. No automatic Outbox payload purge is implemented. Outbox rows can contain personal/financial information, but are delivery-queue records rather than canonical business evidence; their access and retention need a separate documented review before launch. |
+
+The correction-request cleanup migration affects the live application database only. It does not rewrite pre-existing database backups, filesystem snapshots, binary logs, CSV exports, or other copies created before the migration; those copies remain subject to their separate retention and authorized-purge procedures.
 
 The short operational retention windows above are not a substitute for a complete personal-data retention policy.
 

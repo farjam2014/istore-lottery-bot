@@ -77,7 +77,7 @@ export function generateCampaignCode({campaignId, sequenceNumber}) {
 }
 
 // The caller must execute this function inside its existing MySQL transaction.
-export async function issueCampaignCodes(connection, entryId, campaignId, requestedCount) {
+export async function issueCampaignCodes(connection, entryId, campaignId, requestedCount, paymentOrderId = null) {
   const count = normalizeRequestedCodeCount(requestedCount);
   await connection.execute(
     'INSERT IGNORE INTO campaign_code_counters(campaign_id,last_sequence) VALUES(?,0)',
@@ -101,8 +101,8 @@ export async function issueCampaignCodes(connection, entryId, campaignId, reques
     const sequenceNumber = ++lastSequence;
     const generated = generateCampaignCode({campaignId, sequenceNumber});
     await connection.execute(
-      'INSERT INTO campaign_codes(campaign_entry_id,campaign_id,code,sequence_number,random_prefix,random_suffix,format_version,status) VALUES(?,?,?,?,?,?,2,\'active\')',
-      [entryId, campaignId, generated.code, sequenceNumber, generated.randomPrefix, generated.randomSuffix]
+      'INSERT INTO campaign_codes(campaign_entry_id,payment_order_id,campaign_id,code,sequence_number,random_prefix,random_suffix,format_version,status) VALUES(?,?,?,?,?,?,?,2,\'active\')',
+      [entryId, paymentOrderId, campaignId, generated.code, sequenceNumber, generated.randomPrefix, generated.randomSuffix]
     );
     codes.push(generated.code);
   }

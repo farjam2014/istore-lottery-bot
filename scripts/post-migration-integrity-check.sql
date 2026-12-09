@@ -47,3 +47,40 @@ WHERE sequence_number IS NOT NULL
 GROUP BY campaign_id,sequence_number
 HAVING COUNT(*)>1
 ORDER BY campaign_id,sequence_number;
+
+
+-- Migration 20261208_001 must remove both legacy participant consent columns and their index.
+SELECT
+  CASE WHEN SUM(CASE WHEN COLUMN_NAME IN ('privacy_consent_version','privacy_consent_at') THEN 1 ELSE 0 END)=0
+       THEN 'PASS' ELSE 'FAIL' END AS legacy_consent_columns_absent,
+  (SELECT COUNT(*) FROM information_schema.STATISTICS
+   WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='participants'
+     AND INDEX_NAME='idx_participant_privacy_consent') AS legacy_consent_index_remaining
+FROM information_schema.COLUMNS
+WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='participants';
+
+-- Resolved profile correction requests must not retain raw old/new identity values.
+SELECT
+  (SELECT COUNT(*) FROM information_schema.COLUMNS
+   WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='profile_change_requests'
+     AND COLUMN_NAME='previous_profile') AS previous_profile_columns_remaining,
+  (SELECT COUNT(*) FROM profile_change_requests
+   WHERE status IN ('approved','rejected')
+     AND JSON_CONTAINS_PATH(requested_profile,'one','$.value')) AS resolved_requests_with_raw_values;
+
+-- Configurable discount groups must exist, and campaign-scoped issuance/use must remain singular.
+SELECT id,group_key,status,created_at,updated_at
+FROM discount_product_groups
+ORDER BY id;
+
+SELECT campaign_id,participant_id,COUNT(*) AS issued_code_count
+FROM campaign_discount_codes
+GROUP BY campaign_id,participant_id
+HAVING COUNT(*)>1;
+
+SELECT d.campaign_id,d.participant_id,
+       SUM(r.status='confirmed') AS confirmed_use_count
+FROM campaign_discount_codes d
+JOIN campaign_discount_redemptions r ON r.discount_code_id=d.id
+GROUP BY d.campaign_id,d.participant_id
+HAVING SUM(r.status='confirmed')>1;
