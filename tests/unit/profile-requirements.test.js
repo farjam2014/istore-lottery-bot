@@ -86,7 +86,9 @@ test('profile requirements are additive and do not alter initial registration or
   assert.match(profileRetentionMigration,/status IN \('approved','rejected'\)/);
   assert.match(profileRetentionMigration,/JSON_CONTAINS_PATH\(requested_profile,'one','\$\.value'\)/);
   assert.match(profileRetentionMigration,/DROP COLUMN previous_profile/);
-  assert.match(migrationRunner,/20261209_002_profile_change_request_value_retention\.sql[\s\S]*?SELECT COUNT\(\*\) AS total FROM schema_migrations WHERE version=\?/);
+  assert.ok(migrationRunner.includes("if(file==='20261208_002_campaign_profile_requirements.sql')"));
+  assert.ok(migrationRunner.includes("if(file==='20261209_002_profile_change_request_value_retention.sql')"));
+  assert.ok(migrationRunner.includes('SELECT COUNT(*) AS total FROM schema_migrations WHERE version=?'));
   assert.match(adminHandler,/JSON\.stringify\(\{participant_id:r\.participant_id,field:column\}\)/);
   assert.ok(legacyConsentMigration.includes('ALTER TABLE participants'));
   assert.ok(legacyConsentMigration.includes('DROP INDEX idx_participant_privacy_consent'));
