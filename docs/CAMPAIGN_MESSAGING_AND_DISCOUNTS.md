@@ -37,7 +37,7 @@ All discount values and purchase amounts are in Iranian tomans. Percentage value
 
 ## In-store redemption
 
-This release provides a manual in-store workflow, not a POS integration. The customer first selects one eligible product group through the Telegram bot. An authorized super-admin enters the discount code, verifies the customer's saved group selection, records whether the customer is new or existing, and enters the purchase amount in tomans. The service rechecks the selected group under a database row lock before starting the redemption, so a changed or stale selection cannot be applied accidentally. The bot calculates the discount and sends the transaction details to the code owner in Telegram for confirmation.
+This release provides a manual in-store workflow, not a POS integration. The customer first selects one eligible product group through the Telegram bot. An authorized super-admin enters the discount code and explicitly confirms that the actual purchased item belongs to the customer's selected group, then records whether the customer is new or existing and enters the purchase amount in tomans. The bot has no POS or product-catalog integration; matching the purchased item to the configured group remains a seller responsibility. The service rechecks the selected group under a database row lock before starting the redemption, so a changed or stale selection cannot be applied accidentally. The bot calculates the discount and sends the transaction details to the code owner in Telegram for confirmation.
 
 - A code is reserved for at most 10 minutes, or until its own expiry if sooner.
 - Customer confirmation consumes the code once.
