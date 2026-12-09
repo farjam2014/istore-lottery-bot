@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {pool} from '../../database/pool.js';
+import {hasPermission,isConfiguredSuperAdmin} from '../admin/admin-role.service.js';
 
 function actor(value){const id=String(value??'');if(!/^\d{5,20}$/.test(id))throw new TypeError('شناسه مدیر معتبر نیست.');return id;}
 function modeValue(mode){if(!['forward','copy'].includes(mode))throw new TypeError('نوع ارسال معتبر نیست.');return mode;}
@@ -22,6 +23,11 @@ export async function confirmBroadcastJob({jobId,adminTelegramId}={}){
     const [[job]]=await c.execute("SELECT id,status,created_by FROM broadcast_jobs WHERE id=? FOR UPDATE",[id]);
     if(!job||job.status!=='draft'||String(job.created_by)!==adminId)throw new Error('ارسال پیش‌نویس پیدا نشد یا دیگر قابل تأیید نیست.');
     const [[target]]=await c.execute('SELECT campaign_id,audience_scope,message_kind FROM campaign_broadcast_targets WHERE job_id=? FOR UPDATE',[id]);
+    if(target){
+      if(String(job.created_by)!==adminId||(!isConfiguredSuperAdmin(adminId)&&!await hasPermission(adminId,'campaign.write')))throw new Error('فقط سازنده مجازِ این پیام هدفمند می‌تواند آن را تأیید کند.');
+    }else if(!isConfiguredSuperAdmin(adminId)){
+      throw new Error('ارسال همگانی فقط توسط مدیر کل قابل تأیید است.');
+    }
     if(target){
       const predicates={
         all_participants:'1=1',
@@ -60,8 +66,14 @@ export async function setBroadcastJobState({jobId,action,adminTelegramId}={}){
   const c=await pool.getConnection();
   try{
     await c.beginTransaction();
-    const [[job]]=await c.execute('SELECT id,status FROM broadcast_jobs WHERE id=? FOR UPDATE',[id]);
+    const [[job]]=await c.execute('SELECT id,status,created_by FROM broadcast_jobs WHERE id=? FOR UPDATE',[id]);
     if(!job)throw new Error('ارسال موردنظر پیدا نشد.');
+    const [[target]]=await c.execute('SELECT campaign_id FROM campaign_broadcast_targets WHERE job_id=? FOR UPDATE',[id]);
+    if(target){
+      if(String(job.created_by)!==adminId||(!isConfiguredSuperAdmin(adminId)&&!await hasPermission(adminId,'campaign.write')))throw new Error('فقط سازنده مجازِ این پیام هدفمند می‌تواند وضعیت آن را تغییر دهد.');
+    }else if(!isConfiguredSuperAdmin(adminId)){
+      throw new Error('مدیریت ارسال همگانی فقط در اختیار مدیر کل است.');
+    }
     if(action==='pause'){
       if(!['queued','running'].includes(job.status))throw new Error('این ارسال قابل توقف موقت نیست.');
       await c.execute("UPDATE broadcast_jobs SET status='paused' WHERE id=?",[id]);
