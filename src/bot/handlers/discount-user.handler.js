@@ -23,7 +23,6 @@ async function reply(ctx,text,keyboard){
   return ctx.reply(text,keyboard);
 }
 
-const rulesOf=row=>typeof row.rules==='string'?JSON.parse(row.rules):row.rules||{};
 const methodLabel=rule=>rule.mode==='percent'
   ?(Number(rule.percentBasisPoints)/100)+'٪ تخفیف'
   :Number(rule.fixedAmount||0).toLocaleString('fa-IR')+' تومان تخفیف';
@@ -65,15 +64,17 @@ export function registerDiscountUserHandlers(bot){
 
   bot.action(/^discount:groups:(\d+):(\d+)$/,async ctx=>{
     try{
+      const message=await showGroupPicker(ctx,Number(ctx.match[1]),Number(ctx.match[2]));
       await ctx.answerCbQuery();
-      return await showGroupPicker(ctx,Number(ctx.match[1]),Number(ctx.match[2]));
+      return message;
     }catch(error){return ctx.answerCbQuery(error.message||'نمایش گروه‌های تخفیف ناموفق بود.',{show_alert:true});}
   });
 
   bot.action(/^discount:groups:(\d+)$/,async ctx=>{
     try{
+      const message=await showGroupPicker(ctx,Number(ctx.match[1]),0);
       await ctx.answerCbQuery();
-      return await showGroupPicker(ctx,Number(ctx.match[1]),0);
+      return message;
     }catch(error){return ctx.answerCbQuery(error.message||'نمایش گروه‌های تخفیف ناموفق بود.',{show_alert:true});}
   });
 
@@ -85,7 +86,7 @@ export function registerDiscountUserHandlers(bot){
         telegramUserId:ctx.from.id
       });
       await ctx.answerCbQuery('گروه انتخاب شد.');
-      return reply(ctx,'✅ انتخاب شما ثبت شد.\n\nکمپین: '+(ctx.callbackQuery?.message?.text?.match(/کمپین: (.+)/)?.[1]||'')+
+      return reply(ctx,'✅ انتخاب شما ثبت شد.\n\nکمپین: '+result.campaignTitle+
         '\nکد: '+result.code+
         '\nگروه انتخاب‌شده: '+result.label+
         '\n\nتا پیش از شروع خرید توسط فروشنده می‌توانید این انتخاب را تغییر دهید.',Markup.inlineKeyboard([
