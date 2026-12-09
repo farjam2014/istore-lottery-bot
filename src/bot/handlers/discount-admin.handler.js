@@ -20,6 +20,7 @@ const canRedeem=ctx=>Boolean(ctx.from?.id&&isConfiguredSuperAdmin(ctx.from.id));
 const denied=ctx=>ctx.answerCbQuery('برای این عملیات مجوز ندارید.',{show_alert:true});
 const digits=value=>String(value??'').replace(/[۰-۹٠-٩]/g,d=>({'۰':'0','۱':'1','۲':'2','۳':'3','۴':'4','۵':'5','۶':'6','۷':'7','۸':'8','۹':'9','٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9'}[d]));
 const money=value=>Number(value||0).toLocaleString('fa-IR');
+const buttonText=value=>{const text=String(value??'');return text.length>64?text.slice(0,63)+'…':text;};
 const GROUP_PAGE_SIZE=20;
 
 async function respond(ctx,text,keyboard){
@@ -99,8 +100,8 @@ async function showGroupManager(ctx,session){
   for(const group of visible){
     const nextStatus=group.status==='active'?'inactive':'active';
     const statusLabel=group.status==='active'?'🟢 فعال — غیرفعال‌سازی':'⚪ غیرفعال — فعال‌سازی';
-    buttons.push([Markup.button.callback(statusLabel+' | '+group.name,'admin:discount:group-status:'+group.id+':'+nextStatus+':'+session.last_update_id)]);
-    buttons.push([Markup.button.callback('✏️ تغییر نام | '+group.name,'admin:discount:group-rename:'+group.id+':'+session.last_update_id)]);
+    buttons.push([Markup.button.callback(buttonText(statusLabel+' | '+group.name),'admin:discount:group-status:'+group.id+':'+nextStatus+':'+session.last_update_id)]);
+    buttons.push([Markup.button.callback(buttonText('✏️ تغییر نام | '+group.name),'admin:discount:group-rename:'+group.id+':'+session.last_update_id)]);
   }
   const navigation=[];
   if(page>0)navigation.push(Markup.button.callback('⬅️ قبلی','admin:discount:groups-page:'+(page-1)+':'+session.last_update_id));
@@ -118,7 +119,7 @@ async function showOfferGroup(ctx,session){
   const visible=groups.slice(page*GROUP_PAGE_SIZE,(page+1)*GROUP_PAGE_SIZE);
   const selected=new Set((session.payload.selectedGroupIds||[]).map(Number));
   const buttons=visible.map(group=>[
-    Markup.button.callback((selected.has(Number(group.id))?'✅ ':'▫️ ')+group.name,'admin:discount:offer-group:'+group.id+':'+session.last_update_id)
+    Markup.button.callback(buttonText((selected.has(Number(group.id))?'✅ ':'▫️ ')+group.name),'admin:discount:offer-group:'+group.id+':'+session.last_update_id)
   ]);
   const navigation=[];
   if(page>0)navigation.push(Markup.button.callback('⬅️ قبلی','admin:discount:offer-groups-page:'+(page-1)+':'+session.last_update_id));
