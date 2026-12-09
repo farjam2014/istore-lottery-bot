@@ -99,6 +99,7 @@ async function showDiscountCodeDetails(ctx,codeId,page=0){
         '  مبلغ نهایی: '+Number(redemption.final_amount_toman).toLocaleString('fa-IR')+' تومان'
       );
     }
+    if(detail.redemptions.length===5)lines.push('','نمایش پنج سابقه اخیر استعلام.');
   }else{
     lines.push('','هنوز برای این کد استعلام خریدی ثبت نشده است.');
   }
