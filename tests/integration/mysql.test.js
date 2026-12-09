@@ -869,7 +869,13 @@ test('MySQL integration: update guard and profile change workflow schema are ava
     for(const name of ['admin_search_sessions','telegram_rate_limits','processed_updates','profile_change_sessions','profile_change_requests','participant_profile_requirement_sessions','payment_order_code_exceptions'])assert.ok(names.has(name),'Missing workflow table: '+name);
     const [[migration]]=await pool.execute("SELECT checksum FROM schema_migrations WHERE version='20261114_007_profile_change_sessions.sql'");
     const [[profileRequirementsMigration]]=await pool.execute("SELECT checksum FROM schema_migrations WHERE version='20261208_002_campaign_profile_requirements.sql'");
+    const [[profileRetentionMigration]]=await pool.execute("SELECT checksum FROM schema_migrations WHERE version='20261209_002_profile_change_request_value_retention.sql'");
+    const [[previousProfileColumn]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='profile_change_requests' AND COLUMN_NAME='previous_profile'");
+    const [[requestedProfileColumn]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='profile_change_requests' AND COLUMN_NAME='requested_profile'");
     assert.match(profileRequirementsMigration?.checksum||'',/^[a-f0-9]{64}$/);
+    assert.match(profileRetentionMigration?.checksum||'',/^[a-f0-9]{64}$/);
+    assert.equal(Number(previousProfileColumn.total),0,'Resolved profile corrections must not have a duplicate previous_profile column.');
+    assert.equal(Number(requestedProfileColumn.total),1,'Pending profile corrections must retain requested_profile for super-admin review.');
     assert.match(migration.checksum,/^[a-f0-9]{64}$/);
   }finally{}
 });
