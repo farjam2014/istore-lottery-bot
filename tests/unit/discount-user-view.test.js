@@ -51,7 +51,7 @@ test('fixed discount is capped at the purchase amount',()=>{
 
 test('discount CSV values are quoted and formula-like fields are neutralized',()=>{
   const csv=toCsv([{code:'UST-123',full_name:'نام، "نمونه"',phone:'=1+1'}],['code','full_name','phone']);
-  assert.ok(csv.startsWith('\\uFEFFcode,full_name,phone'));
+  assert.ok(csv.startsWith('\uFEFFcode,full_name,phone'));
   assert.ok(csv.includes('"UST-123"'));
   assert.ok(csv.includes('"نام، ""نمونه"""'));
   assert.ok(csv.includes('"\'=1+1"'));
