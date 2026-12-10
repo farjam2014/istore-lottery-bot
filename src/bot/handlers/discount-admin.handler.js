@@ -1,4 +1,5 @@
 import {Markup} from 'telegraf';
+import {toCsv} from '../../shared/csv.js';
 import {pool} from '../../database/pool.js';
 import {isConfiguredSuperAdmin} from '../../modules/admin/admin-role.service.js';
 import {
@@ -74,7 +75,7 @@ async function clearSession(id,expectedUpdateId){
 
 const ruleDescription=rule=>rule.mode==='percent'
   ?'درصدی ('+(Number(rule.percentBasisPoints)/100)+'٪)'
-  :'مبلغ ثابت ('+money(rule.fixedAmount)+' تومان)';
+  :'مبلغ ثابت ('+money(rule.fixedAmount)+' ریال)';
 
 async function showDiscountHome(ctx){
   const campaigns=await listDiscountCampaigns();
@@ -195,7 +196,7 @@ async function showReport(ctx,campaignId){
     '\nمجموع تخفیف: '+n(sales.discount_amount_toman)+' تومان'+
     '\nمبلغ نهایی ثبت‌شده: '+n(sales.final_amount_toman)+' تومان'+
     '\n\nعملکرد به تفکیک گروه:\n'+(groups||'هنوز خرید تأییدشده‌ای ثبت نشده است.');
-  return respond(ctx,text,Markup.inlineKeyboard([[Markup.button.callback('↩️ بازگشت به تخفیف‌ها','admin:discounts')]]));
+  return respond(ctx,text,Markup.inlineKeyboard([[Markup.button.callback('📥 دریافت CSV کدهای تخصیص‌یافته','admin:discount:report:export:'+campaignId)],[Markup.button.callback('↩️ بازگشت به تخفیف‌ها','admin:discounts')]]));
 }
 
 export function registerDiscountAdminHandlers(bot){
@@ -313,7 +314,7 @@ export function registerDiscountAdminHandlers(bot){
     await ctx.answerCbQuery();
     const prompt=ctx.match[1]==='percent'
       ?'درصد تخفیف برای گروه «'+session.payload.currentGroupLabel+'» را وارد کنید؛ مثال: ۲ یا ۲٫۵'
-      :'مبلغ ثابت تخفیف برای گروه «'+session.payload.currentGroupLabel+'» را به تومان وارد کنید؛ مثال: ۲۰۰۰۰۰۰';
+      :'مبلغ ثابت تخفیف برای گروه «'+session.payload.currentGroupLabel+'» را به ریال وارد کنید؛ مثال: ۲۰۰۰۰۰۰۰';
     return respond(ctx,prompt,Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+saved.last_update_id)]]));
   });
 
@@ -327,6 +328,25 @@ export function registerDiscountAdminHandlers(bot){
       await ctx.answerCbQuery('طرح تخفیف ایجاد شد.');
       return respond(ctx,'طرح تخفیف کمپین #'+result.campaignId+' ثبت شد.\nتعداد مخاطبان در صف صدور: '+money(result.recipientCount)+'\nکدها به‌صورت دسته‌ای صادر و از طریق صف اعلان ارسال می‌شوند.',Markup.inlineKeyboard([[Markup.button.callback('📊 گزارش تخفیف','admin:discount:report:'+result.campaignId)],[Markup.button.callback('↩️ مدیریت تخفیف‌ها','admin:discounts')]]));
     }catch(error){return ctx.answerCbQuery(error.message||'ایجاد طرح تخفیف ناموفق بود.',{show_alert:true});}
+  });
+
+  bot.action(/^admin:discount:report:export:(\\d+)$/,async ctx=>{
+    if(!canManage(ctx))return denied(ctx);
+    const campaignId=Number(ctx.match[1]);
+    const [[campaign]]=await pool.execute('SELECT id,title FROM campaigns WHERE id=?',[campaignId]);
+    if(!campaign)return ctx.answerCbQuery('کمپین پیدا نشد.',{show_alert:true});
+    const [rows]=await pool.execute(
+      "SELECT d.id AS discount_code_id,d.code,d.status,d.issued_at,d.expires_at,d.redeemed_at,p.id AS participant_id,p.telegram_user_id,p.full_name,p.phone,p.instagram_handle,d.selected_product_group_id,g.name AS selected_product_group,r.status AS redemption_status,r.purchase_amount_toman,r.discount_amount_toman,r.final_amount_toman,r.confirmed_at FROM campaign_discount_codes d JOIN participants p ON p.id=d.participant_id LEFT JOIN discount_product_groups g ON g.id=d.selected_product_group_id LEFT JOIN campaign_discount_redemptions r ON r.discount_code_id=d.id WHERE d.campaign_id=? ORDER BY d.id",
+      [campaignId]
+    );
+    const columns=['discount_code_id','code','status','participant_id','telegram_user_id','full_name','phone','instagram_handle','selected_product_group_id','selected_product_group','redemption_status','purchase_amount_toman','discount_amount_toman','final_amount_toman','issued_at','expires_at','redeemed_at','confirmed_at'];
+    const csv=toCsv(rows.map(row=>({...row,issued_at:formatTehranDateTime(row.issued_at),expires_at:formatTehranDateTime(row.expires_at),redeemed_at:formatTehranDateTime(row.redeemed_at),confirmed_at:formatTehranDateTime(row.confirmed_at)})),columns);
+    await pool.execute(
+      "INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,UUID(),'discount.codes_exported','campaign',?,?)",
+      [String(ctx.from.id),campaignId,JSON.stringify({count:rows.length})]
+    );
+    await ctx.answerCbQuery('فایل CSV آماده شد.');
+    return ctx.replyWithDocument({source:Buffer.from(csv,'utf8'),filename:'campaign-'+campaignId+'-discount-codes.csv'},{caption:'کدهای تخفیف کمپین «'+campaign.title+'»: '+rows.length+' رکورد.'});
   });
 
   bot.action(/^admin:discount:report:(\d+)$/,async ctx=>{
