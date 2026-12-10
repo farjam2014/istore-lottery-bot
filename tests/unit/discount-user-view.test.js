@@ -29,23 +29,23 @@ test('discount redemption history distinguishes pending, confirmed, rejected, an
 
 
 test('fixed discounts and purchase amounts are calculated consistently in rial',()=>{
-  const result=calculateDiscount({purchaseAmountToman:50000000,rule:{mode:'fixed',fixedAmount:20000000}});
-  assert.equal(result.purchaseAmountToman,50000000);
-  assert.equal(result.fixedDiscountToman,20000000);
-  assert.equal(result.discountAmountToman,20000000);
-  assert.equal(result.finalAmountToman,30000000);
+  const result=calculateDiscount({purchaseAmountRial:50000000,rule:{mode:'fixed',fixedAmount:20000000}});
+  assert.equal(result.purchaseAmountRial,50000000);
+  assert.equal(result.fixedDiscountRial,20000000);
+  assert.equal(result.discountAmountRial,20000000);
+  assert.equal(result.finalAmountRial,30000000);
 });
 
 test('percentage discounts are calculated from the rial purchase amount',()=>{
-  const result=calculateDiscount({purchaseAmountToman:50000000,rule:{mode:'percent',percentBasisPoints:250}});
-  assert.equal(result.discountAmountToman,1250000);
-  assert.equal(result.finalAmountToman,48750000);
+  const result=calculateDiscount({purchaseAmountRial:50000000,rule:{mode:'percent',percentBasisPoints:250}});
+  assert.equal(result.discountAmountRial,1250000);
+  assert.equal(result.finalAmountRial,48750000);
 });
 
 test('fixed discount is capped at the purchase amount',()=>{
-  const result=calculateDiscount({purchaseAmountToman:10000000,rule:{mode:'fixed',fixedAmount:20000000}});
-  assert.equal(result.discountAmountToman,10000000);
-  assert.equal(result.finalAmountToman,0);
+  const result=calculateDiscount({purchaseAmountRial:10000000,rule:{mode:'fixed',fixedAmount:20000000}});
+  assert.equal(result.discountAmountRial,10000000);
+  assert.equal(result.finalAmountRial,0);
 });
 
 
