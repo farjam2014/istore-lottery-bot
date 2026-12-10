@@ -94,9 +94,9 @@ async function showDiscountCodeDetails(ctx,codeId,page=0){
       lines.push(
         '• '+discountRedemptionStatusLabel(redemption.status)+' — '+formatTehranDateTime(redemption.created_at),
         '  گروه: '+redemption.product_group,
-        '  مبلغ خرید: '+Number(redemption.purchase_amount_toman).toLocaleString('fa-IR')+' تومان',
-        '  تخفیف: '+Number(redemption.discount_amount_toman).toLocaleString('fa-IR')+' تومان',
-        '  مبلغ نهایی: '+Number(redemption.final_amount_toman).toLocaleString('fa-IR')+' تومان'
+        '  مبلغ خرید: '+Number(redemption.purchase_amount_toman).toLocaleString('fa-IR')+' ریال',
+        '  تخفیف: '+Number(redemption.discount_amount_toman).toLocaleString('fa-IR')+' ریال',
+        '  مبلغ نهایی: '+Number(redemption.final_amount_toman).toLocaleString('fa-IR')+' ریال'
       );
     }
     if(detail.redemptions.length===5)lines.push('','نمایش پنج سابقه اخیر استعلام.');
