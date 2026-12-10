@@ -330,7 +330,7 @@ export function registerDiscountAdminHandlers(bot){
     }catch(error){return ctx.answerCbQuery(error.message||'ایجاد طرح تخفیف ناموفق بود.',{show_alert:true});}
   });
 
-  bot.action(/^admin:discount:report:export:(\\d+)$/,async ctx=>{
+  bot.action(/^admin:discount:report:export:(\d+)$/,async ctx=>{
     if(!canManage(ctx))return denied(ctx);
     const campaignId=Number(ctx.match[1]);
     const [[campaign]]=await pool.execute('SELECT id,title FROM campaigns WHERE id=?',[campaignId]);
