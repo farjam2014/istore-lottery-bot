@@ -31,7 +31,7 @@ export async function getParticipantDiscountCodeDetails({codeId,telegramUserId}=
   );
   if(!row)return null;
   const [redemptions]=await pool.execute(
-    'SELECT id,customer_type,product_group_id,product_group,purchase_amount_toman,discount_amount_toman,final_amount_toman,status,created_at,confirmed_at,confirmation_expires_at FROM campaign_discount_redemptions WHERE discount_code_id=? ORDER BY id DESC LIMIT 5',
+    'SELECT id,customer_type,product_group_id,product_group,purchase_amount_rial,discount_amount_rial,final_amount_rial,status,created_at,confirmed_at,confirmation_expires_at FROM campaign_discount_redemptions WHERE discount_code_id=? ORDER BY id DESC LIMIT 5',
     [id]
   );
   return {...row,rules:parseJson(row.rules_snapshot),redemptions};
