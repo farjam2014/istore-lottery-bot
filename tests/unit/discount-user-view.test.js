@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {toCsv} from '../../src/shared/csv.js';
 import {calculateDiscount} from '../../src/modules/discounts/discount.service.js';
 import {
   discountCodeStatusLabel,
@@ -45,4 +46,13 @@ test('fixed discount is capped at the purchase amount',()=>{
   const result=calculateDiscount({purchaseAmountToman:10000000,rule:{mode:'fixed',fixedAmount:20000000}});
   assert.equal(result.discountAmountToman,10000000);
   assert.equal(result.finalAmountToman,0);
+});
+
+
+test('discount CSV values are quoted and formula-like fields are neutralized',()=>{
+  const csv=toCsv([{code:'UST-123',full_name:'نام، "نمونه"',phone:'=1+1'}],['code','full_name','phone']);
+  assert.ok(csv.startsWith('\\uFEFFcode,full_name,phone'));
+  assert.ok(csv.includes('"UST-123"'));
+  assert.ok(csv.includes('"نام، ""نمونه"""'));
+  assert.ok(csv.includes('"\'=1+1"'));
 });
