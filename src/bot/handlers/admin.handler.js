@@ -693,7 +693,7 @@ export function registerAdminHandlers(bot){
     await ctx.answerCbQuery('در حال آماده‌سازی خروجی...');
     const [rows]=await pool.execute('SELECT id,telegram_user_id,telegram_username,full_name,phone,instagram_handle,date_of_birth,national_id,status,created_at FROM participants ORDER BY id DESC LIMIT 10000');
     const columns=['id','telegram_user_id','telegram_username','full_name','phone','instagram_handle','date_of_birth','national_id','status','created_at'];
-    const csv=toCsv(rows.map(row=>({...row,created_at:formatTehranDateTime(row.created_at)})),columns);
+    const csv=toCsv(rows.map(row=>({...row,date_of_birth:formatTehranDate(row.date_of_birth),created_at:formatTehranDateTime(row.created_at)})),columns);
     await audit(ctx.from.id,'participants.exported','participants',null,{count:rows.length,limit:10000});
     return ctx.replyWithDocument({source:Buffer.from(csv,'utf8'),filename:'participants-export.csv'},{caption:`خروجی شرکت‌کنندگان: ${rows.length} رکورد (حداکثر ۱۰٬۰۰۰ رکورد)`});
   });
