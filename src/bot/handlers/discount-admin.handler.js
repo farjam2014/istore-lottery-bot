@@ -178,7 +178,7 @@ async function showReport(ctx,campaignId){
   if(!report.offer)return respond(ctx,'برای این کمپین طرح تخفیفی ثبت نشده است.',Markup.inlineKeyboard([[Markup.button.callback('↩️ بازگشت','admin:discounts')]]));
   const n=value=>money(Number(value||0));
   const codes=report.codes||{},sales=report.sales||{},recipients=report.recipients||{};
-  const groups=(report.groupSales||[]).map(row=>'• '+row.product_group+': '+n(row.confirmed_sales)+' خرید، '+n(row.discount_amount_toman)+' تومان تخفیف').join('\n');
+  const groups=(report.groupSales||[]).map(row=>'• '+row.product_group+': '+n(row.confirmed_sales)+' خرید، '+n(row.discount_amount_toman)+' ریال تخفیف').join('\n');
   const text='📊 گزارش تخفیف کمپین #'+campaignId+
     '\nوضعیت صدور: '+report.offer.status+
     '\nاعتبار تا: '+formatTehranDateTime(report.offer.expires_at)+
@@ -192,9 +192,9 @@ async function showReport(ctx,campaignId){
     '\n\nخریدهای تأییدشده: '+n(sales.confirmed_sales)+
     '\nمشتری جدید: '+n(sales.new_customers)+
     '\nمشتری قدیمی: '+n(sales.existing_customers)+
-    '\nمبلغ خرید ثبت‌شده: '+n(sales.purchase_amount_toman)+' تومان'+
-    '\nمجموع تخفیف: '+n(sales.discount_amount_toman)+' تومان'+
-    '\nمبلغ نهایی ثبت‌شده: '+n(sales.final_amount_toman)+' تومان'+
+    '\nمبلغ خرید ثبت‌شده: '+n(sales.purchase_amount_toman)+' ریال'+
+    '\nمجموع تخفیف: '+n(sales.discount_amount_toman)+' ریال'+
+    '\nمبلغ نهایی ثبت‌شده: '+n(sales.final_amount_toman)+' ریال'+
     '\n\nعملکرد به تفکیک گروه:\n'+(groups||'هنوز خرید تأییدشده‌ای ثبت نشده است.');
   return respond(ctx,text,Markup.inlineKeyboard([[Markup.button.callback('📥 دریافت CSV کدهای تخصیص‌یافته','admin:discount:report:export:'+campaignId)],[Markup.button.callback('↩️ بازگشت به تخفیف‌ها','admin:discounts')]]));
 }
@@ -388,7 +388,7 @@ export function registerDiscountAdminHandlers(bot){
     if(!session||session.step!=='redeem_customer_type'||Number(session.last_update_id)!==Number(ctx.match[2]))return ctx.answerCbQuery('این دکمه مربوط به نشست قبلی است.',{show_alert:true});
     const saved=await saveSession(ctx,'redeem_amount',{payload:{...session.payload,customerType:ctx.match[1]}});
     await ctx.answerCbQuery();
-    return respond(ctx,'مبلغ خرید را به تومان و به‌صورت عدد وارد کنید.\nمثال: ۵۰۰۰۰۰۰۰',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+saved.last_update_id)]]));
+    return respond(ctx,'مبلغ خرید را به ریال و به‌صورت عدد وارد کنید.\nمثال: ۵۰۰۰۰۰۰۰',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+saved.last_update_id)]]));
   });
 
   bot.action(/^admin:discount:cancel:(\d+)$/,async ctx=>{
@@ -431,7 +431,7 @@ export function registerDiscountAdminHandlers(bot){
           rule={groupId:Number(session.payload.currentGroupId),label:session.payload.currentGroupLabel,mode,percentBasisPoints:Math.round(percent*100),fixedAmount:0};
         }else if(mode==='fixed'){
           const amount=Number(digits(raw).replace(/[,٬\s]/g,''));
-          if(!Number.isSafeInteger(amount)||amount<1)throw new Error('مبلغ ثابت باید عدد صحیح و مثبت به تومان باشد.');
+          if(!Number.isSafeInteger(amount)||amount<1)throw new Error('مبلغ ثابت باید عدد صحیح و مثبت به ریال باشد.');
           rule={groupId:Number(session.payload.currentGroupId),label:session.payload.currentGroupLabel,mode,percentBasisPoints:0,fixedAmount:amount};
         }else throw new Error('روش تخفیف معتبر نیست.');
         const rules={...session.payload.rules,[String(rule.groupId)]:rule};
@@ -484,9 +484,9 @@ export function registerDiscountAdminHandlers(bot){
         return respond(ctx,'درخواست تأیید خرید برای مشتری ارسال شد.\nشناسه معامله: #'+result.redemptionId+
           '\nکد: '+result.code+
           '\nگروه کالا: '+result.productGroup+
-          '\nمبلغ خرید: '+money(result.purchaseAmountToman)+' تومان'+
-          '\nمبلغ تخفیف: '+money(result.discountAmountToman)+' تومان'+
-          '\nمبلغ نهایی: '+money(result.finalAmountToman)+' تومان'+
+          '\nمبلغ خرید: '+money(result.purchaseAmountToman)+' ریال'+
+          '\nمبلغ تخفیف: '+money(result.discountAmountToman)+' ریال'+
+          '\nمبلغ نهایی: '+money(result.finalAmountToman)+' ریال'+
           '\n\nکد تا تأیید مشتری رزرو است و هنوز مصرف قطعی نشده است.',Markup.inlineKeyboard([[Markup.button.callback('🎫 مدیریت تخفیف‌ها','admin:discounts')]]));
       }
     }catch(error){return respond(ctx,error.message||'عملیات تخفیف ناموفق بود.');}
