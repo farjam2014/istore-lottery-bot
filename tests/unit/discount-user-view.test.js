@@ -8,7 +8,7 @@ import {
 
 test('discount rule descriptions show the configured percentage or fixed amount',()=>{
   assert.equal(discountRuleDescription({label:'گوشی موبایل',mode:'percent',percentBasisPoints:250}), 'گوشی موبایل — ۲٫۵٪ تخفیف');
-  assert.equal(discountRuleDescription({label:'لوازم جانبی',mode:'fixed',fixedAmount:500000}), 'لوازم جانبی — ۵۰۰٬۰۰۰ تومان تخفیف');
+  assert.equal(discountRuleDescription({label:'لوازم جانبی',mode:'fixed',fixedAmount:500000}), 'لوازم جانبی — ۵۰۰٬۰۰۰ ریال تخفیف');
 });
 
 test('discount code statuses have explicit participant-facing labels',()=>{
