@@ -81,6 +81,7 @@ The migration runner sorts SQL files lexicographically by filename. The current 
 38. `20261208_002_campaign_profile_requirements.sql` — adds participant DOB/national-ID fields, per-campaign requirement flags and entry snapshots, paid order code-issuance state, order-level admin exceptions, and profile-completion sessions.
 39. `20261209_001_configurable_discount_product_groups.sql` — replaces fixed discount product-group values with a dynamic catalog, migrates the initial phone/accessories rules and historical redemption labels, snapshots customer group selection, and records redemption group IDs for once-per-campaign reporting.
 40. `20261209_002_profile_change_request_value_retention.sql` — removes the duplicate previous-value column and scrubs resolved correction-request payloads to metadata-only while preserving pending requests for super-admin review.
+41. `20261210_001_discount_amounts_use_rials.sql` — renames discount-redemption amount columns from legacy `*_toman` names to `*_rial` without changing stored numeric values.
 
 Important migration properties:
 
