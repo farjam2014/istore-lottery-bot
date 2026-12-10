@@ -156,7 +156,7 @@ test('release readiness inventory lists every SQL migration in the repository',(
     .filter(name=>name.endsWith('.sql'))
     .sort();
   const readiness=readFileSync(new URL('../../docs/RELEASE_READINESS.md',import.meta.url),'utf8');
-  assert.equal(migrations.length,40,'Update the release-readiness inventory when adding or removing migrations.');
+  assert.equal(migrations.length,41,'Update the release-readiness inventory when adding or removing migrations.');
   for(const migration of migrations){
     assert.ok(readiness.includes('`'+migration+'`'),'Release readiness inventory is missing '+migration);
   }
