@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {calculateDiscount} from '../../src/modules/discounts/discount.service.js';
 import {
   discountCodeStatusLabel,
   discountRedemptionStatusLabel,
@@ -23,4 +24,25 @@ test('discount redemption history distinguishes pending, confirmed, rejected, an
   assert.equal(discountRedemptionStatusLabel('confirmed'),'خرید تأیید و کد مصرف شد');
   assert.equal(discountRedemptionStatusLabel('rejected'),'اطلاعات خرید رد شده');
   assert.equal(discountRedemptionStatusLabel('expired'),'مهلت استعلام پایان یافته');
+});
+
+
+test('fixed discounts and purchase amounts are calculated consistently in rial',()=>{
+  const result=calculateDiscount({purchaseAmountToman:50000000,rule:{mode:'fixed',fixedAmount:20000000}});
+  assert.equal(result.purchaseAmountToman,50000000);
+  assert.equal(result.fixedDiscountToman,20000000);
+  assert.equal(result.discountAmountToman,20000000);
+  assert.equal(result.finalAmountToman,30000000);
+});
+
+test('percentage discounts are calculated from the rial purchase amount',()=>{
+  const result=calculateDiscount({purchaseAmountToman:50000000,rule:{mode:'percent',percentBasisPoints:250}});
+  assert.equal(result.discountAmountToman,1250000);
+  assert.equal(result.finalAmountToman,48750000);
+});
+
+test('fixed discount is capped at the purchase amount',()=>{
+  const result=calculateDiscount({purchaseAmountToman:10000000,rule:{mode:'fixed',fixedAmount:20000000}});
+  assert.equal(result.discountAmountToman,10000000);
+  assert.equal(result.finalAmountToman,0);
 });
