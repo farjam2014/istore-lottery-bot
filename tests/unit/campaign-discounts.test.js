@@ -30,30 +30,30 @@ test('each selected product group must have exactly one valid discount method',(
   assert.throws(()=>validateDiscountRules({4:{mode:'fixed',fixedAmount:0}}),/مبلغ ثابت/);
 });
 
-test('percentage discount uses basis points and rounds down to whole tomans',()=>{
+test('percentage discount uses basis points and rounds down to whole rials',()=>{
   const result=calculateDiscount({
-    purchaseAmountToman:10_001,
+    purchaseAmountRial:10_001,
     rule:{mode:'percent',percentBasisPoints:1500}
   });
   assert.deepEqual(result,{
-    purchaseAmountToman:10_001,
+    purchaseAmountRial:10_001,
     percentBasisPoints:1500,
-    fixedDiscountToman:0,
-    discountAmountToman:1500,
-    finalAmountToman:8501
+    fixedDiscountRial:0,
+    discountAmountRial:1500,
+    finalAmountRial:8501
   });
 });
 
 test('fixed discounts are capped at the purchase amount',()=>{
-  const fixed=calculateDiscount({purchaseAmountToman:1_000_000,rule:{mode:'fixed',fixedAmount:2_000_000}});
-  assert.equal(fixed.discountAmountToman,1_000_000);
-  assert.equal(fixed.finalAmountToman,0);
+  const fixed=calculateDiscount({purchaseAmountRial:1_000_000,rule:{mode:'fixed',fixedAmount:2_000_000}});
+  assert.equal(fixed.discountAmountRial,1_000_000);
+  assert.equal(fixed.finalAmountRial,0);
 });
 
 test('discount calculations reject invalid purchase amounts and rules',()=>{
-  assert.throws(()=>calculateDiscount({purchaseAmountToman:0,rule:{mode:'fixed',fixedAmount:1}}),/مبلغ خرید/);
-  assert.throws(()=>calculateDiscount({purchaseAmountToman:100,rule:{mode:'unknown'}}),/قانون تخفیف/);
-  assert.throws(()=>calculateDiscount({purchaseAmountToman:100,rule:{mode:'percent',percentBasisPoints:10001}}),/درصد تخفیف/);
+  assert.throws(()=>calculateDiscount({purchaseAmountRial:0,rule:{mode:'fixed',fixedAmount:1}}),/مبلغ خرید/);
+  assert.throws(()=>calculateDiscount({purchaseAmountRial:100,rule:{mode:'unknown'}}),/قانون تخفیف/);
+  assert.throws(()=>calculateDiscount({purchaseAmountRial:100,rule:{mode:'percent',percentBasisPoints:10001}}),/درصد تخفیف/);
 });
 
 test('campaign messaging is limited to the three agreed audience segments',()=>{
