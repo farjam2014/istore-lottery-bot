@@ -110,6 +110,18 @@ export async function assertPaidCodeQuantityBackfillSafe(connection){
   if(missingCodes)throw new Error('Approved legacy payment order '+missingCodes.id+' has no issued codes; reconcile it before paid code quantity migration.');
 }
 async function migrationStatementAlreadyApplied(connection,file,index){
+  if(file==='20261210_001_discount_amounts_use_rials.sql'){
+    if(index!==0)throw new Error('Unexpected statement index in 20261210_001_discount_amounts_use_rials.sql.');
+    const legacyColumns=['purchase_amount_toman','fixed_discount_toman','discount_amount_toman','final_amount_toman'];
+    const rialColumns=['purchase_amount_rial','fixed_discount_rial','discount_amount_rial','final_amount_rial'];
+    const [legacy,rial]=await Promise.all([
+      Promise.all(legacyColumns.map(column=>hasColumn(connection,'campaign_discount_redemptions',column))),
+      Promise.all(rialColumns.map(column=>hasColumn(connection,'campaign_discount_redemptions',column)))
+    ]);
+    if(rial.every(Boolean)&&legacy.every(value=>!value))return true;
+    if(legacy.every(Boolean)&&rial.every(value=>!value))return false;
+    throw new Error('Partial or incompatible discount amount column rename detected. Inspect campaign_discount_redemptions before migration recovery.');
+  }
   if(file==='20261209_001_configurable_discount_product_groups.sql'){
     if(index===0){
       if(!await hasTable(connection,'discount_product_groups'))return false;
