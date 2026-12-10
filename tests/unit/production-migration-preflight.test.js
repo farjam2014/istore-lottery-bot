@@ -77,7 +77,7 @@ test('production migration preflight checks replay and campaign profile schema c
     "table_name='campaign_codes' AND column_name IN ('sequence_number','random_prefix','random_suffix','format_version','status','payment_order_id')",
     "table_name='participant_profile_requirement_sessions' AND column_name IN ('step','last_update_id','updated_at')",
     "table_name='profile_change_requests' AND column_name IN ('requested_profile','status','reviewed_by','reviewed_at')",
-    "table_name='campaign_discount_redemptions' AND column_name IN ('discount_code_id','customer_type','product_group_id','product_group','purchase_amount_toman','discount_amount_toman','final_amount_toman','status','confirmation_expires_at')",
+    "table_name='campaign_discount_redemptions' AND column_name IN ('discount_code_id','customer_type','product_group_id','product_group','purchase_amount_rial','fixed_discount_rial','discount_amount_rial','final_amount_rial','status','confirmation_expires_at')",
     "table_name='discount_product_groups' AND column_name IN ('id','group_key','name','status','created_by')",
   ]){
     assert.ok(preflight.includes(fragment),`preflight is missing schema capability check: ${fragment}`);
