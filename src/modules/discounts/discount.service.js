@@ -236,7 +236,7 @@ function offerNotification({code,codeId,rules,expiresAt,campaignTitle}){
   const groups=Object.values(rules).map(rule=>{
     const method=rule.mode==='percent'
       ?'درصدی ('+(Number(rule.percentBasisPoints)/100)+'٪)'
-      :'مبلغ ثابت ('+money(rule.fixedAmount)+' تومان)';
+      :'مبلغ ثابت ('+money(rule.fixedAmount)+' ریال)';
     return '• '+rule.label+' — '+method;
   });
   return {
@@ -322,7 +322,7 @@ export async function getDiscountCodeForRedemption(code){
 
 export async function createDiscountRedemption({codeId,adminTelegramId,customerType,purchaseAmountToman,expectedProductGroupId}={}){
   const amount=Number(purchaseAmountToman);
-  if(!Number.isSafeInteger(amount)||amount<1||amount>9000000000000000)throw new RangeError('مبلغ خرید باید به تومان و به‌صورت عدد صحیح معتبر وارد شود.');
+  if(!Number.isSafeInteger(amount)||amount<1||amount>9000000000000000)throw new RangeError('مبلغ خرید باید به ریال و به‌صورت عدد صحیح معتبر وارد شود.');
   if(!/^\d{5,20}$/.test(String(adminTelegramId??'')))throw new TypeError('شناسه مدیر معتبر نیست.');
   if(!['new','existing'].includes(customerType))throw new TypeError('نوع مشتری معتبر نیست.');
   const c=await pool.getConnection();
@@ -352,10 +352,10 @@ export async function createDiscountRedemption({codeId,adminTelegramId,customerT
     const text='🧾 تأیید خرید با کد تخفیف UStore\n\nکد: '+code.code+
       '\nگروه کالا: '+productGroup+
       '\nنوع مشتری ثبت‌شده: '+customerTypeLabel+
-      '\nمبلغ خرید: '+money(amount)+' تومان'+
-      '\nروش تخفیف: '+(rule.mode==='percent'?'درصدی ('+(calculation.percentBasisPoints/100)+'٪)':'مبلغ ثابت ('+money(calculation.fixedDiscountToman)+' تومان)')+
-      '\nمبلغ تخفیف: '+money(calculation.discountAmountToman)+' تومان'+
-      '\nمبلغ نهایی: '+money(calculation.finalAmountToman)+' تومان'+
+      '\nمبلغ خرید: '+money(amount)+' ریال'+
+      '\nروش تخفیف: '+(rule.mode==='percent'?'درصدی ('+(calculation.percentBasisPoints/100)+'٪)':'مبلغ ثابت ('+money(calculation.fixedDiscountToman)+' ریال)')+
+      '\nمبلغ تخفیف: '+money(calculation.discountAmountToman)+' ریال'+
+      '\nمبلغ نهایی: '+money(calculation.finalAmountToman)+' ریال'+
       '\nمهلت تأیید حداکثر ۱۰ دقیقه و حداکثر تا پایان اعتبار کد است.'+
       '\n\nلطفاً اطلاعات خرید را بررسی و تأیید کنید. اگر اطلاعات نادرست است، آن را رد کنید تا فروشنده بررسی کند.';
     await enqueueTelegramNotification({
@@ -406,12 +406,12 @@ export async function decideDiscountRedemption({redemptionId,telegramUserId,deci
       await c.execute("UPDATE campaign_discount_redemptions SET status='confirmed',confirmed_at=UTC_TIMESTAMP() WHERE id=? AND status='pending_confirmation'",[redemptionId]);
       const [updated]=await c.execute("UPDATE campaign_discount_codes SET status='redeemed',redeemed_at=UTC_TIMESTAMP(),reserved_until=NULL WHERE id=? AND status='reserved'",[row.discount_code_id]);
       if(Number(updated.affectedRows)!==1)throw new Error('ثبت مصرف کد تخفیف ناموفق بود.');
-      await notifyAdmin('✅ مشتری خرید را تأیید کرد.\nکمپین: '+row.campaign_title+'\nکد: '+row.code+'\nگروه: '+row.product_group+'\nمبلغ خرید: '+money(row.purchase_amount_toman)+' تومان\nمبلغ تخفیف: '+money(row.discount_amount_toman)+' تومان\nمبلغ نهایی: '+money(row.final_amount_toman)+' تومان');
+      await notifyAdmin('✅ مشتری خرید را تأیید کرد.\nکمپین: '+row.campaign_title+'\nکد: '+row.code+'\nگروه: '+row.product_group+'\nمبلغ خرید: '+money(row.purchase_amount_toman)+' ریال\nمبلغ تخفیف: '+money(row.discount_amount_toman)+' ریال\nمبلغ نهایی: '+money(row.final_amount_toman)+' ریال');
     }else{
       await c.execute("UPDATE campaign_discount_redemptions SET status='rejected' WHERE id=? AND status='pending_confirmation'",[redemptionId]);
       const codeStatus=Number(row.code_expired)===1?'expired':'issued';
       await c.execute('UPDATE campaign_discount_codes SET status=?,reserved_until=NULL WHERE id=? AND status=\'reserved\'',[codeStatus,row.discount_code_id]);
-      await notifyAdmin('⚠️ مشتری اطلاعات خرید را رد کرد.\nکمپین: '+row.campaign_title+'\nکد: '+row.code+'\nگروه: '+row.product_group+'\nمبلغ خرید اعلام‌شده: '+money(row.purchase_amount_toman)+' تومان\nکد تا پایان اعتبار آزاد شد؛ لطفاً با مشتری بررسی کنید.');
+      await notifyAdmin('⚠️ مشتری اطلاعات خرید را رد کرد.\nکمپین: '+row.campaign_title+'\nکد: '+row.code+'\nگروه: '+row.product_group+'\nمبلغ خرید اعلام‌شده: '+money(row.purchase_amount_toman)+' ریال\nکد تا پایان اعتبار آزاد شد؛ لطفاً با مشتری بررسی کنید.');
     }
     await c.execute(
       'INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?,?)',

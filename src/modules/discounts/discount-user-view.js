@@ -7,7 +7,7 @@ export function discountRuleDescription(rule){
   }
   if(rule.mode==='fixed'){
     const value=Number(rule.fixedAmount);
-    return label+' — '+(Number.isFinite(value)?value.toLocaleString('fa-IR'):'—')+' تومان تخفیف';
+    return label+' — '+(Number.isFinite(value)?value.toLocaleString('fa-IR'):'—')+' ریال تخفیف';
   }
   return label+' — قانون نامشخص';
 }
