@@ -33,7 +33,7 @@ The rules, group IDs, and group-name snapshots are copied into the offer and eac
 
 The offer is campaign-scoped and each participant receives at most one code for that campaign. That code can be successfully consumed only once. A participant may receive and use a separate campaign discount in another campaign. Rejected or expired confirmation attempts release the same code while valid; they do not create another code or permit a second successful use.
 
-All discount values and purchase amounts are in Iranian tomans. Percentage values are stored as basis points. The calculated discount is capped at the purchase amount, so the final payable amount cannot become negative.
+All discount values and purchase amounts are in Iranian rials. Percentage values are stored as basis points. The calculated discount is capped at the purchase amount, so the final payable amount cannot become negative.
 
 ### Participant-facing "My Discounts" area
 
@@ -45,7 +45,7 @@ The participant can choose or change a product group only while the code remains
 
 ## In-store redemption
 
-This release provides a manual in-store workflow, not a POS integration. The customer first selects one eligible product group through the Telegram bot. An authorized super-admin enters the discount code and explicitly confirms that the actual purchased item belongs to the customer's selected group, then records whether the customer is new or existing and enters the purchase amount in tomans. The bot has no POS or product-catalog integration; matching the purchased item to the configured group remains a seller responsibility. The service rechecks the selected group under a database row lock before starting the redemption, so a changed or stale selection cannot be applied accidentally. The bot calculates the discount and sends the transaction details to the code owner in Telegram for confirmation.
+This release provides a manual in-store workflow, not a POS integration. The customer first selects one eligible product group through the Telegram bot. An authorized super-admin enters the discount code and explicitly confirms that the actual purchased item belongs to the customer's selected group, then records whether the customer is new or existing and enters the purchase amount in rials. The bot has no POS or product-catalog integration; matching the purchased item to the configured group remains a seller responsibility. The service rechecks the selected group under a database row lock before starting the redemption, so a changed or stale selection cannot be applied accidentally. The bot calculates the discount and sends the transaction details to the code owner in Telegram for confirmation.
 
 - A code is reserved for at most 10 minutes, or until its own expiry if sooner.
 - Customer confirmation consumes the code once.
@@ -63,6 +63,6 @@ These are operational records entered during manual redemption. They are not pro
 
 ## Data and deployment notes
 
-Migration `20261207_001_campaign_marketing_discounts.sql` creates the campaign-messaging and initial discount tables. Migration `20261209_001_configurable_discount_product_groups.sql` adds the configurable product-group catalog, migrates the initial phone/accessories rules and historical redemption labels, and stores the customer's selected group. The participant-facing promotional-message preference is not part of the user experience or delivery decision. Deployment still requires the normal migration approval and release procedure; this PR must not be merged or deployed automatically.
+Migration `20261207_001_campaign_marketing_discounts.sql` creates the campaign-messaging and initial discount tables. Migration `20261209_001_configurable_discount_product_groups.sql` adds the configurable product-group catalog, migrates the initial phone/accessories rules and historical redemption labels, and stores the customer's selected group. Migration `20261210_001_discount_amounts_use_rials.sql` renames the four discount-redemption amount columns from `*_toman` to `*_rial` without changing their numeric values; application code, report queries, CSV headings, and service contracts use rial terminology consistently. The original `20261207` migration retains its historical column names because applied migration files are immutable. The participant-facing promotional-message preference is not part of the user experience or delivery decision. Deployment still requires the normal migration approval and release procedure; this PR must not be merged or deployed automatically.
 
 Promotional messaging must still follow the laws and platform rules applicable to the business and its recipients. Removing the in-bot preference control does not override those requirements.

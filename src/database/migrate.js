@@ -70,6 +70,17 @@ async function hasCheckConstraint(connection,table,constraint){
   );
   return Number(row.total)>0;
 }
+async function hasDiscountAmountColumns(connection){
+  const legacyNames=['purchase_amount_toman','fixed_discount_toman','discount_amount_toman','final_amount_toman'];
+  const rialNames=['purchase_amount_rial','fixed_discount_rial','discount_amount_rial','final_amount_rial'];
+  const [legacy,rial]=await Promise.all([
+    Promise.all(legacyNames.map(column=>hasColumn(connection,'campaign_discount_redemptions',column))),
+    Promise.all(rialNames.map(column=>hasColumn(connection,'campaign_discount_redemptions',column)))
+  ]);
+  if(legacy.every(Boolean)||rial.every(Boolean))return true;
+  if(legacy.every(value=>!value)&&rial.every(value=>!value))return false;
+  throw new Error('Partial or incompatible discount amount columns detected. Inspect campaign_discount_redemptions before migration recovery.');
+}
 async function hasTable(connection,table){
   const [[row]]=await connection.execute(
     'SELECT COUNT(*) AS total FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?',
@@ -110,6 +121,18 @@ export async function assertPaidCodeQuantityBackfillSafe(connection){
   if(missingCodes)throw new Error('Approved legacy payment order '+missingCodes.id+' has no issued codes; reconcile it before paid code quantity migration.');
 }
 async function migrationStatementAlreadyApplied(connection,file,index){
+  if(file==='20261210_001_discount_amounts_use_rials.sql'){
+    if(index!==0)throw new Error('Unexpected statement index in 20261210_001_discount_amounts_use_rials.sql.');
+    const legacyColumns=['purchase_amount_toman','fixed_discount_toman','discount_amount_toman','final_amount_toman'];
+    const rialColumns=['purchase_amount_rial','fixed_discount_rial','discount_amount_rial','final_amount_rial'];
+    const [legacy,rial]=await Promise.all([
+      Promise.all(legacyColumns.map(column=>hasColumn(connection,'campaign_discount_redemptions',column))),
+      Promise.all(rialColumns.map(column=>hasColumn(connection,'campaign_discount_redemptions',column)))
+    ]);
+    if(rial.every(Boolean)&&legacy.every(value=>!value))return true;
+    if(legacy.every(Boolean)&&rial.every(value=>!value))return false;
+    throw new Error('Partial or incompatible discount amount column rename detected. Inspect campaign_discount_redemptions before migration recovery.');
+  }
   if(file==='20261209_001_configurable_discount_product_groups.sql'){
     if(index===0){
       if(!await hasTable(connection,'discount_product_groups'))return false;
@@ -331,8 +354,7 @@ async function migrationStatementAlreadyApplied(connection,file,index){
       ],
       [
         hasTable(connection,'campaign_discount_redemptions'),
-        hasColumn(connection,'campaign_discount_redemptions','purchase_amount_toman'),
-        hasColumn(connection,'campaign_discount_redemptions','discount_amount_toman'),
+        hasDiscountAmountColumns(connection),
         hasColumn(connection,'campaign_discount_redemptions','confirmation_expires_at'),
         hasIndex(connection,'campaign_discount_redemptions','idx_discount_redemption_code_status'),
         hasForeignKey(connection,'campaign_discount_redemptions','fk_discount_redemption_code')

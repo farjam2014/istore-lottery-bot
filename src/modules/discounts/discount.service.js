@@ -155,8 +155,8 @@ export async function selectDiscountCodeProductGroup({codeId,groupId,telegramUse
   finally{c.release();}
 }
 
-export function calculateDiscount({purchaseAmountToman,rule}={}){
-  const amount=Number(purchaseAmountToman);
+export function calculateDiscount({purchaseAmountRial,rule}={}){
+  const amount=Number(purchaseAmountRial);
   if(!Number.isSafeInteger(amount)||amount<1)throw new RangeError('مبلغ خرید باید عدد صحیح و بیشتر از صفر باشد.');
   if(!rule||!['percent','fixed'].includes(rule.mode))throw new TypeError('قانون تخفیف معتبر نیست.');
   const percentBasisPoints=Number(rule.percentBasisPoints||0);
@@ -168,11 +168,11 @@ export function calculateDiscount({purchaseAmountToman,rule}={}){
     :fixedAmount;
   const boundedDiscount=Math.min(amount,discountAmount);
   return {
-    purchaseAmountToman:amount,
+    purchaseAmountRial:amount,
     percentBasisPoints:rule.mode==='percent'?percentBasisPoints:0,
-    fixedDiscountToman:rule.mode==='fixed'?fixedAmount:0,
-    discountAmountToman:boundedDiscount,
-    finalAmountToman:amount-boundedDiscount
+    fixedDiscountRial:rule.mode==='fixed'?fixedAmount:0,
+    discountAmountRial:boundedDiscount,
+    finalAmountRial:amount-boundedDiscount
   };
 }
 
@@ -320,8 +320,8 @@ export async function getDiscountCodeForRedemption(code){
   return {...row,rules,selectedProductGroup:selectedRule?.label||null};
 }
 
-export async function createDiscountRedemption({codeId,adminTelegramId,customerType,purchaseAmountToman,expectedProductGroupId}={}){
-  const amount=Number(purchaseAmountToman);
+export async function createDiscountRedemption({codeId,adminTelegramId,customerType,purchaseAmountRial,expectedProductGroupId}={}){
+  const amount=Number(purchaseAmountRial);
   if(!Number.isSafeInteger(amount)||amount<1||amount>9000000000000000)throw new RangeError('مبلغ خرید باید به ریال و به‌صورت عدد صحیح معتبر وارد شود.');
   if(!/^\d{5,20}$/.test(String(adminTelegramId??'')))throw new TypeError('شناسه مدیر معتبر نیست.');
   if(!['new','existing'].includes(customerType))throw new TypeError('نوع مشتری معتبر نیست.');
@@ -340,10 +340,10 @@ export async function createDiscountRedemption({codeId,adminTelegramId,customerT
     const rule=rules[String(productGroupId)];
     if(!productGroupId||!rule)throw new Error('مشتری هنوز گروه کالایی این کد را انتخاب نکرده است. از او بخواهید از پیام کد تخفیف یا بخش «کدهای تخفیف من» گروه را انتخاب کند.');
     const productGroup=String(rule.label||'');
-    const calculation=calculateDiscount({purchaseAmountToman:amount,rule});
+    const calculation=calculateDiscount({purchaseAmountRial:amount,rule});
     const [insert]=await c.execute(
-      "INSERT INTO campaign_discount_redemptions(discount_code_id,admin_telegram_id,customer_type,product_group_id,product_group,purchase_amount_toman,percent_basis_points,fixed_discount_toman,discount_amount_toman,final_amount_toman,status,confirmation_expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,'pending_confirmation',LEAST(DATE_ADD(UTC_TIMESTAMP(),INTERVAL 10 MINUTE),(SELECT expires_at FROM campaign_discount_codes WHERE id=?)))",
-      [code.id,String(adminTelegramId),customerType,productGroupId,productGroup,amount,calculation.percentBasisPoints,calculation.fixedDiscountToman,calculation.discountAmountToman,calculation.finalAmountToman,code.id]
+      "INSERT INTO campaign_discount_redemptions(discount_code_id,admin_telegram_id,customer_type,product_group_id,product_group,purchase_amount_rial,percent_basis_points,fixed_discount_rial,discount_amount_rial,final_amount_rial,status,confirmation_expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,'pending_confirmation',LEAST(DATE_ADD(UTC_TIMESTAMP(),INTERVAL 10 MINUTE),(SELECT expires_at FROM campaign_discount_codes WHERE id=?)))",
+      [code.id,String(adminTelegramId),customerType,productGroupId,productGroup,amount,calculation.percentBasisPoints,calculation.fixedDiscountRial,calculation.discountAmountRial,calculation.finalAmountRial,code.id]
     );
     const redemptionId=Number(insert.insertId);
     const [reserved]=await c.execute("UPDATE campaign_discount_codes SET status='reserved',reserved_until=LEAST(DATE_ADD(UTC_TIMESTAMP(),INTERVAL 10 MINUTE),expires_at) WHERE id=? AND status='issued' AND expires_at>UTC_TIMESTAMP()",[code.id]);
@@ -353,9 +353,9 @@ export async function createDiscountRedemption({codeId,adminTelegramId,customerT
       '\nگروه کالا: '+productGroup+
       '\nنوع مشتری ثبت‌شده: '+customerTypeLabel+
       '\nمبلغ خرید: '+money(amount)+' ریال'+
-      '\nروش تخفیف: '+(rule.mode==='percent'?'درصدی ('+(calculation.percentBasisPoints/100)+'٪)':'مبلغ ثابت ('+money(calculation.fixedDiscountToman)+' ریال)')+
-      '\nمبلغ تخفیف: '+money(calculation.discountAmountToman)+' ریال'+
-      '\nمبلغ نهایی: '+money(calculation.finalAmountToman)+' ریال'+
+      '\nروش تخفیف: '+(rule.mode==='percent'?'درصدی ('+(calculation.percentBasisPoints/100)+'٪)':'مبلغ ثابت ('+money(calculation.fixedDiscountRial)+' ریال)')+
+      '\nمبلغ تخفیف: '+money(calculation.discountAmountRial)+' ریال'+
+      '\nمبلغ نهایی: '+money(calculation.finalAmountRial)+' ریال'+
       '\nمهلت تأیید حداکثر ۱۰ دقیقه و حداکثر تا پایان اعتبار کد است.'+
       '\n\nلطفاً اطلاعات خرید را بررسی و تأیید کنید. اگر اطلاعات نادرست است، آن را رد کنید تا فروشنده بررسی کند.';
     await enqueueTelegramNotification({
@@ -369,7 +369,7 @@ export async function createDiscountRedemption({codeId,adminTelegramId,customerT
     });
     await c.execute(
       "INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,'discount.redemption_started','campaign_discount_redemption',?,?)",
-      [String(adminTelegramId),getCorrelationId(),redemptionId,JSON.stringify({discountCodeId:Number(code.id),productGroupId,productGroup,customerType,purchaseAmountToman:amount,discountAmountToman:calculation.discountAmountToman,finalAmountToman:calculation.finalAmountToman})]
+      [String(adminTelegramId),getCorrelationId(),redemptionId,JSON.stringify({discountCodeId:Number(code.id),productGroupId,productGroup,customerType,purchaseAmountRial:amount,discountAmountRial:calculation.discountAmountRial,finalAmountRial:calculation.finalAmountRial})]
     );
     await c.commit();
     return {redemptionId,code:code.code,customerTelegramId:String(code.telegram_user_id),...calculation,productGroupId,productGroup,customerType,status:'pending_confirmation'};
@@ -383,7 +383,7 @@ export async function decideDiscountRedemption({redemptionId,telegramUserId,deci
   try{
     await c.beginTransaction();
     const [[row]]=await c.execute(
-      'SELECT r.id,r.status,r.discount_code_id,r.admin_telegram_id,r.customer_type,r.product_group,r.purchase_amount_toman,r.discount_amount_toman,r.final_amount_toman,r.confirmation_expires_at,(r.confirmation_expires_at<=UTC_TIMESTAMP()) AS confirmation_expired,d.code,d.campaign_id,d.participant_id,d.status code_status,d.expires_at,(d.expires_at<=UTC_TIMESTAMP()) AS code_expired,p.telegram_user_id,c.title campaign_title FROM campaign_discount_redemptions r JOIN campaign_discount_codes d ON d.id=r.discount_code_id JOIN participants p ON p.id=d.participant_id JOIN campaigns c ON c.id=d.campaign_id WHERE r.id=? FOR UPDATE',
+      'SELECT r.id,r.status,r.discount_code_id,r.admin_telegram_id,r.customer_type,r.product_group,r.purchase_amount_rial,r.discount_amount_rial,r.final_amount_rial,r.confirmation_expires_at,(r.confirmation_expires_at<=UTC_TIMESTAMP()) AS confirmation_expired,d.code,d.campaign_id,d.participant_id,d.status code_status,d.expires_at,(d.expires_at<=UTC_TIMESTAMP()) AS code_expired,p.telegram_user_id,c.title campaign_title FROM campaign_discount_redemptions r JOIN campaign_discount_codes d ON d.id=r.discount_code_id JOIN participants p ON p.id=d.participant_id JOIN campaigns c ON c.id=d.campaign_id WHERE r.id=? FOR UPDATE',
       [redemptionId]
     );
     if(!row||String(row.telegram_user_id)!==String(telegramUserId))throw new Error('این تأییدیه متعلق به حساب شما نیست.');
@@ -406,12 +406,12 @@ export async function decideDiscountRedemption({redemptionId,telegramUserId,deci
       await c.execute("UPDATE campaign_discount_redemptions SET status='confirmed',confirmed_at=UTC_TIMESTAMP() WHERE id=? AND status='pending_confirmation'",[redemptionId]);
       const [updated]=await c.execute("UPDATE campaign_discount_codes SET status='redeemed',redeemed_at=UTC_TIMESTAMP(),reserved_until=NULL WHERE id=? AND status='reserved'",[row.discount_code_id]);
       if(Number(updated.affectedRows)!==1)throw new Error('ثبت مصرف کد تخفیف ناموفق بود.');
-      await notifyAdmin('✅ مشتری خرید را تأیید کرد.\nکمپین: '+row.campaign_title+'\nکد: '+row.code+'\nگروه: '+row.product_group+'\nمبلغ خرید: '+money(row.purchase_amount_toman)+' ریال\nمبلغ تخفیف: '+money(row.discount_amount_toman)+' ریال\nمبلغ نهایی: '+money(row.final_amount_toman)+' ریال');
+      await notifyAdmin('✅ مشتری خرید را تأیید کرد.\nکمپین: '+row.campaign_title+'\nکد: '+row.code+'\nگروه: '+row.product_group+'\nمبلغ خرید: '+money(row.purchase_amount_rial)+' ریال\nمبلغ تخفیف: '+money(row.discount_amount_rial)+' ریال\nمبلغ نهایی: '+money(row.final_amount_rial)+' ریال');
     }else{
       await c.execute("UPDATE campaign_discount_redemptions SET status='rejected' WHERE id=? AND status='pending_confirmation'",[redemptionId]);
       const codeStatus=Number(row.code_expired)===1?'expired':'issued';
       await c.execute('UPDATE campaign_discount_codes SET status=?,reserved_until=NULL WHERE id=? AND status=\'reserved\'',[codeStatus,row.discount_code_id]);
-      await notifyAdmin('⚠️ مشتری اطلاعات خرید را رد کرد.\nکمپین: '+row.campaign_title+'\nکد: '+row.code+'\nگروه: '+row.product_group+'\nمبلغ خرید اعلام‌شده: '+money(row.purchase_amount_toman)+' ریال\nکد تا پایان اعتبار آزاد شد؛ لطفاً با مشتری بررسی کنید.');
+      await notifyAdmin('⚠️ مشتری اطلاعات خرید را رد کرد.\nکمپین: '+row.campaign_title+'\nکد: '+row.code+'\nگروه: '+row.product_group+'\nمبلغ خرید اعلام‌شده: '+money(row.purchase_amount_rial)+' ریال\nکد تا پایان اعتبار آزاد شد؛ لطفاً با مشتری بررسی کنید.');
     }
     await c.execute(
       'INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?,?)',
@@ -428,7 +428,7 @@ export async function expireDiscountRedemptions(){
   try{
     await c.beginTransaction();
     const [expiredRows]=await c.execute(
-      "SELECT r.id,r.admin_telegram_id,r.purchase_amount_toman,d.id discount_code_id,d.code,d.expires_at,(d.expires_at<=UTC_TIMESTAMP()) AS code_expired,c.title campaign_title FROM campaign_discount_redemptions r JOIN campaign_discount_codes d ON d.id=r.discount_code_id JOIN campaigns c ON c.id=d.campaign_id WHERE r.status='pending_confirmation' AND r.confirmation_expires_at<=UTC_TIMESTAMP() AND d.status='reserved' ORDER BY r.id LIMIT 500 FOR UPDATE SKIP LOCKED"
+      "SELECT r.id,r.admin_telegram_id,r.purchase_amount_rial,d.id discount_code_id,d.code,d.expires_at,(d.expires_at<=UTC_TIMESTAMP()) AS code_expired,c.title campaign_title FROM campaign_discount_redemptions r JOIN campaign_discount_codes d ON d.id=r.discount_code_id JOIN campaigns c ON c.id=d.campaign_id WHERE r.status='pending_confirmation' AND r.confirmation_expires_at<=UTC_TIMESTAMP() AND d.status='reserved' ORDER BY r.id LIMIT 500 FOR UPDATE SKIP LOCKED"
     );
     for(const row of expiredRows){
       const codeStatus=Number(row.code_expired)===1?'expired':'issued';
@@ -454,11 +454,11 @@ export async function getDiscountReport(campaignId){
     [campaignId]
   );
   const [[sales]]=await pool.execute(
-    "SELECT COUNT(*) confirmed_sales,COALESCE(SUM(purchase_amount_toman),0) purchase_amount_toman,COALESCE(SUM(discount_amount_toman),0) discount_amount_toman,COALESCE(SUM(final_amount_toman),0) final_amount_toman,SUM(customer_type='new') new_customers,SUM(customer_type='existing') existing_customers FROM campaign_discount_redemptions r JOIN campaign_discount_codes d ON d.id=r.discount_code_id WHERE d.campaign_id=? AND r.status='confirmed'",
+    "SELECT COUNT(*) confirmed_sales,COALESCE(SUM(purchase_amount_rial),0) purchase_amount_rial,COALESCE(SUM(discount_amount_rial),0) discount_amount_rial,COALESCE(SUM(final_amount_rial),0) final_amount_rial,SUM(customer_type='new') new_customers,SUM(customer_type='existing') existing_customers FROM campaign_discount_redemptions r JOIN campaign_discount_codes d ON d.id=r.discount_code_id WHERE d.campaign_id=? AND r.status='confirmed'",
     [campaignId]
   );
   const [groupSales]=await pool.execute(
-    "SELECT r.product_group_id,r.product_group,COUNT(*) confirmed_sales,COALESCE(SUM(r.purchase_amount_toman),0) purchase_amount_toman,COALESCE(SUM(r.discount_amount_toman),0) discount_amount_toman,COALESCE(SUM(r.final_amount_toman),0) final_amount_toman FROM campaign_discount_redemptions r JOIN campaign_discount_codes d ON d.id=r.discount_code_id WHERE d.campaign_id=? AND r.status='confirmed' GROUP BY r.product_group_id,r.product_group ORDER BY confirmed_sales DESC,r.product_group",
+    "SELECT r.product_group_id,r.product_group,COUNT(*) confirmed_sales,COALESCE(SUM(r.purchase_amount_rial),0) purchase_amount_rial,COALESCE(SUM(r.discount_amount_rial),0) discount_amount_rial,COALESCE(SUM(r.final_amount_rial),0) final_amount_rial FROM campaign_discount_redemptions r JOIN campaign_discount_codes d ON d.id=r.discount_code_id WHERE d.campaign_id=? AND r.status='confirmed' GROUP BY r.product_group_id,r.product_group ORDER BY confirmed_sales DESC,r.product_group",
     [campaignId]
   );
   const [[offer]]=await pool.execute('SELECT id,status,expires_at FROM campaign_discount_offers WHERE campaign_id=?',[campaignId]);

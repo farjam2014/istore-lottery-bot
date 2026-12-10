@@ -178,7 +178,7 @@ async function showReport(ctx,campaignId){
   if(!report.offer)return respond(ctx,'برای این کمپین طرح تخفیفی ثبت نشده است.',Markup.inlineKeyboard([[Markup.button.callback('↩️ بازگشت','admin:discounts')]]));
   const n=value=>money(Number(value||0));
   const codes=report.codes||{},sales=report.sales||{},recipients=report.recipients||{};
-  const groups=(report.groupSales||[]).map(row=>'• '+row.product_group+': '+n(row.confirmed_sales)+' خرید، '+n(row.discount_amount_toman)+' ریال تخفیف').join('\n');
+  const groups=(report.groupSales||[]).map(row=>'• '+row.product_group+': '+n(row.confirmed_sales)+' خرید، '+n(row.discount_amount_rial)+' ریال تخفیف').join('\n');
   const text='📊 گزارش تخفیف کمپین #'+campaignId+
     '\nوضعیت صدور: '+report.offer.status+
     '\nاعتبار تا: '+formatTehranDateTime(report.offer.expires_at)+
@@ -192,9 +192,9 @@ async function showReport(ctx,campaignId){
     '\n\nخریدهای تأییدشده: '+n(sales.confirmed_sales)+
     '\nمشتری جدید: '+n(sales.new_customers)+
     '\nمشتری قدیمی: '+n(sales.existing_customers)+
-    '\nمبلغ خرید ثبت‌شده: '+n(sales.purchase_amount_toman)+' ریال'+
-    '\nمجموع تخفیف: '+n(sales.discount_amount_toman)+' ریال'+
-    '\nمبلغ نهایی ثبت‌شده: '+n(sales.final_amount_toman)+' ریال'+
+    '\nمبلغ خرید ثبت‌شده: '+n(sales.purchase_amount_rial)+' ریال'+
+    '\nمجموع تخفیف: '+n(sales.discount_amount_rial)+' ریال'+
+    '\nمبلغ نهایی ثبت‌شده: '+n(sales.final_amount_rial)+' ریال'+
     '\n\nعملکرد به تفکیک گروه:\n'+(groups||'هنوز خرید تأییدشده‌ای ثبت نشده است.');
   return respond(ctx,text,Markup.inlineKeyboard([[Markup.button.callback('📥 دریافت CSV کدهای تخصیص‌یافته','admin:discount:report:export:'+campaignId)],[Markup.button.callback('↩️ بازگشت به تخفیف‌ها','admin:discounts')]]));
 }
@@ -336,7 +336,7 @@ export function registerDiscountAdminHandlers(bot){
     const [[campaign]]=await pool.execute('SELECT id,title FROM campaigns WHERE id=?',[campaignId]);
     if(!campaign)return ctx.answerCbQuery('کمپین پیدا نشد.',{show_alert:true});
     const [rows]=await pool.execute(
-      "SELECT d.id AS discount_code_id,d.code,d.status,rr.issued_at,d.expires_at,d.redeemed_at,p.id AS participant_id,p.telegram_user_id,p.full_name,p.phone,p.instagram_handle,d.selected_product_group_id,g.name AS selected_product_group,r.status AS redemption_status,r.purchase_amount_toman AS purchase_amount_rial,r.discount_amount_toman AS discount_amount_rial,r.final_amount_toman AS final_amount_rial,r.confirmed_at FROM campaign_discount_codes d JOIN participants p ON p.id=d.participant_id LEFT JOIN discount_product_groups g ON g.id=d.selected_product_group_id LEFT JOIN campaign_discount_redemptions r ON r.id=(SELECT MAX(r2.id) FROM campaign_discount_redemptions r2 WHERE r2.discount_code_id=d.id) LEFT JOIN campaign_discount_offer_recipients rr ON rr.discount_code_id=d.id WHERE d.campaign_id=? ORDER BY d.id",
+      "SELECT d.id AS discount_code_id,d.code,d.status,rr.issued_at,d.expires_at,d.redeemed_at,p.id AS participant_id,p.telegram_user_id,p.full_name,p.phone,p.instagram_handle,d.selected_product_group_id,g.name AS selected_product_group,r.status AS redemption_status,r.purchase_amount_rial AS purchase_amount_rial,r.discount_amount_rial AS discount_amount_rial,r.final_amount_rial AS final_amount_rial,r.confirmed_at FROM campaign_discount_codes d JOIN participants p ON p.id=d.participant_id LEFT JOIN discount_product_groups g ON g.id=d.selected_product_group_id LEFT JOIN campaign_discount_redemptions r ON r.id=(SELECT MAX(r2.id) FROM campaign_discount_redemptions r2 WHERE r2.discount_code_id=d.id) LEFT JOIN campaign_discount_offer_recipients rr ON rr.discount_code_id=d.id WHERE d.campaign_id=? ORDER BY d.id",
       [campaignId]
     );
     const columns=['discount_code_id','code','status','participant_id','telegram_user_id','full_name','phone','instagram_handle','selected_product_group_id','selected_product_group','redemption_status','purchase_amount_rial','discount_amount_rial','final_amount_rial','issued_at','expires_at','redeemed_at','confirmed_at'];
@@ -470,7 +470,7 @@ export function registerDiscountAdminHandlers(bot){
             codeId:Number(session.discount_code_id),
             adminTelegramId:ctx.from.id,
             customerType:session.payload.customerType,
-            purchaseAmountToman:amount,
+            purchaseAmountRial:amount,
             expectedProductGroupId:Number(session.payload.productGroupId)
           });
         }catch(error){
@@ -484,9 +484,9 @@ export function registerDiscountAdminHandlers(bot){
         return respond(ctx,'درخواست تأیید خرید برای مشتری ارسال شد.\nشناسه معامله: #'+result.redemptionId+
           '\nکد: '+result.code+
           '\nگروه کالا: '+result.productGroup+
-          '\nمبلغ خرید: '+money(result.purchaseAmountToman)+' ریال'+
-          '\nمبلغ تخفیف: '+money(result.discountAmountToman)+' ریال'+
-          '\nمبلغ نهایی: '+money(result.finalAmountToman)+' ریال'+
+          '\nمبلغ خرید: '+money(result.purchaseAmountRial)+' ریال'+
+          '\nمبلغ تخفیف: '+money(result.discountAmountRial)+' ریال'+
+          '\nمبلغ نهایی: '+money(result.finalAmountRial)+' ریال'+
           '\n\nکد تا تأیید مشتری رزرو است و هنوز مصرف قطعی نشده است.',Markup.inlineKeyboard([[Markup.button.callback('🎫 مدیریت تخفیف‌ها','admin:discounts')]]));
       }
     }catch(error){return respond(ctx,error.message||'عملیات تخفیف ناموفق بود.');}
