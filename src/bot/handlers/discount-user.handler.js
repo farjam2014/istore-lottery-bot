@@ -45,7 +45,7 @@ async function showDiscountCodePage(ctx,page=0){
       '\nکد: '+row.code+
       '\nوضعیت: '+discountCodeStatusLabel(row.status)+
       '\nگروه انتخاب‌شده: '+(selectedRule?.label||'انتخاب نشده')+
-      '\nقوانین گروه‌ها: '+(ruleLines.join(' | ')||'ثبت نشده')+
+      '\nقوانین گروه‌ها: '+(Object.values(row.rules||{}).map(discountRuleDescription).join(' | ')||'ثبت نشده')+
       '\nتاریخ صدور: '+formatTehranDateTime(row.issued_at)+
       '\nاعتبار تا: '+formatTehranDateTime(row.expires_at);
   });
