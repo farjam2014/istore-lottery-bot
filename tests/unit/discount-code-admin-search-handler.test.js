@@ -17,7 +17,8 @@ test('discount search detail reads audit history and redemption attempts without
   const source=await readFile(new URL('../../src/modules/discounts/discount-code-admin-search.service.js',import.meta.url),'utf8');
   assert.match(source,/campaign_discount_redemptions/);
   assert.match(source,/admin_audit_log/);
-  assert.match(source,/علت رد: در فرایند فعلی از مشتری دریافت یا ذخیره نمی‌شود/);
+  const handler=await readFile(new URL('../../src/bot/handlers/discount-code-search.handler.js',import.meta.url),'utf8');
+  assert.match(handler,/علت رد: در فرایند فعلی از مشتری دریافت یا ذخیره نمی‌شود/);
   assert.match(source,/campaign_discount_codes/);
   assert.doesNotMatch(source,/pending_admin_approval/);
 });
