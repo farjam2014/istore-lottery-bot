@@ -91,3 +91,11 @@ test('campaign-specific templates are locked after a discount offer snapshots th
   assert.match(source,/LEFT JOIN campaign_discount_offers/);
   assert.match(source,/متن و پوستر آن هنگام ایجاد طرح ثابت شده‌اند/);
 });
+
+
+test('primary code notification never truncates the actual discount code',()=>{
+  const code='UST-0123456789ABCDEF';
+  const template='{{code}} | {{groups}} | {{expires_at}}';
+  assert.equal(renderDiscountCodeNotification({messageText:template,code,groups:'گوشی',expiresAt:'۱۴۰۵/۱۲/۳۰'}),code+' | گوشی | ۱۴۰۵/۱۲/۳۰');
+  assert.throws(()=>renderDiscountCodeNotification({messageText:'x'.repeat(1000)+'{{code}} {{groups}} {{expires_at}}',code,groups:'گوشی',expiresAt:'۱۴۰۵/۱۲/۳۰'}),/بیش از ۱۰۲۴/);
+});
