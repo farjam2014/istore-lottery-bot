@@ -81,6 +81,7 @@ test('search start is mutually exclusive with both discount and message-template
   assert.ok(start.includes('SELECT step FROM discount_admin_sessions'));
   assert.ok(start.includes('UNION ALL SELECT step FROM discount_offer_message_admin_sessions'));
   assert.ok(start.indexOf('if(wizard)')<start.indexOf('INSERT INTO discount_code_search_sessions'),'Do not create or reset a search session when another admin wizard is active.');
+  assert.ok(!start.includes('DELETE FROM discount_code_search_sessions'),'Do not delete or overwrite a pre-existing search session when another wizard is active.');
   const textHandler=handler.slice(handler.indexOf("bot.on('text'"));
   assert.ok(textHandler.includes('UNION ALL SELECT step FROM discount_offer_message_admin_sessions'));
   assert.ok(textHandler.includes('if(wizard)return next()'));
