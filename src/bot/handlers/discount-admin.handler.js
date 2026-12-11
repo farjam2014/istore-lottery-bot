@@ -333,9 +333,11 @@ export function registerDiscountAdminHandlers(bot){
   });
   bot.action('admin:discount:groups',async ctx=>{
     if(!canManage(ctx))return denied(ctx);
-    const session=await saveSession(ctx,'group_manage',{campaign_id:null,discount_code_id:null,payload:{}});
-    await ctx.answerCbQuery();
-    return showGroupManager(ctx,session);
+    try{
+      const session=await saveSession(ctx,'group_manage',{campaign_id:null,discount_code_id:null,payload:{}});
+      await ctx.answerCbQuery();
+      return showGroupManager(ctx,session);
+    }catch(error){return ctx.answerCbQuery(error.message||'شروع مدیریت گروه‌ها ناموفق بود.',{show_alert:true});}
   });
 
   bot.action(/^admin:discount:group-add:(\d+)$/,async ctx=>{
@@ -381,13 +383,13 @@ export function registerDiscountAdminHandlers(bot){
     if(!canManage(ctx))return denied(ctx);
     const campaignId=Number(ctx.match[1]);
     try{
-      await pool.execute('DELETE FROM campaign_broadcast_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
-      await pool.execute('DELETE FROM broadcast_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
       const count=await previewEligibleDiscountRecipients(campaignId);
       if(count<1)return ctx.answerCbQuery('شرکت‌کننده غیر برنده واجد شرایط وجود ندارد.',{show_alert:true});
       const groups=await listDiscountProductGroups({includeInactive:false});
       if(!groups.length)return ctx.answerCbQuery('ابتدا حداقل یک گروه کالایی فعال ایجاد کنید.',{show_alert:true});
       const session=await saveSession(ctx,'offer_group',{campaign_id:campaignId,discount_code_id:null,payload:{selectedGroupIds:[],rules:{},groupPage:0}});
+      await pool.execute('DELETE FROM campaign_broadcast_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
+      await pool.execute('DELETE FROM broadcast_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
       await ctx.answerCbQuery();
       return showOfferGroup(ctx,session);
     }catch(error){return ctx.answerCbQuery(error.message||'شروع طرح تخفیف ناموفق بود.',{show_alert:true});}
@@ -482,11 +484,13 @@ export function registerDiscountAdminHandlers(bot){
 
   bot.action('admin:discount:redeem',async ctx=>{
     if(!canRedeem(ctx))return denied(ctx);
-    await pool.execute('DELETE FROM campaign_broadcast_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
-    await pool.execute('DELETE FROM broadcast_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
-    const saved=await saveSession(ctx,'redeem_code',{campaign_id:null,discount_code_id:null,payload:{}});
-    await ctx.answerCbQuery();
-    return respond(ctx,'کد تخفیف مشتری را وارد کنید:',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+saved.last_update_id)]]));
+    try{
+      const saved=await saveSession(ctx,'redeem_code',{campaign_id:null,discount_code_id:null,payload:{}});
+      await pool.execute('DELETE FROM campaign_broadcast_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
+      await pool.execute('DELETE FROM broadcast_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
+      await ctx.answerCbQuery();
+      return respond(ctx,'کد تخفیف مشتری را وارد کنید:',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+saved.last_update_id)]]));
+    }catch(error){return ctx.answerCbQuery(error.message||'شروع بررسی کد تخفیف ناموفق بود.',{show_alert:true});}
   });
 
   bot.action(/^admin:discount:redeem-group-confirm:(\d+)$/,async ctx=>{
