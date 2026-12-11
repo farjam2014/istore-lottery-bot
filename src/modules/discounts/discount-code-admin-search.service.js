@@ -33,7 +33,7 @@ export async function getDiscountCodeAdminDetail(codeId){
   );
   if(!code)return null;
   const [redemptions]=await pool.execute(
-    'SELECT id,admin_telegram_id,customer_type,product_group_id,product_group,purchase_amount_rial,percent_basis_points,fixed_discount_rial,discount_amount_rial,final_amount_rial,status,confirmation_expires_at,IF(status='pending_confirmation' AND confirmation_expires_at<=UTC_TIMESTAMP(),1,0) AS is_confirmation_expired,confirmed_at,created_at,updated_at FROM campaign_discount_redemptions WHERE discount_code_id=? ORDER BY id DESC LIMIT 10',
+    "SELECT id,admin_telegram_id,customer_type,product_group_id,product_group,purchase_amount_rial,percent_basis_points,fixed_discount_rial,discount_amount_rial,final_amount_rial,status,confirmation_expires_at,IF(status='pending_confirmation' AND confirmation_expires_at<=UTC_TIMESTAMP(),1,0) AS is_confirmation_expired,confirmed_at,created_at,updated_at FROM campaign_discount_redemptions WHERE discount_code_id=? ORDER BY id DESC LIMIT 10",
     [id]
   );
   const redemptionIds=redemptions.map(row=>Number(row.id));
