@@ -80,12 +80,11 @@ test('special-offer editor uses a dedicated session table and leaves the existin
   assert.match(handler,/saveMessageTemplateSession/);
 });
 
-test('rendered messages remain within Telegram caption limits after placeholder expansion',()=>{
-  const expanded=renderDiscountOfferMessage({messageText:'{{name}}'.repeat(100),name:'نام بسیار طولانی',campaignTitle:'کمپین'});
-  const emoji=renderDiscountOfferMessage({messageText:'{{name}}',name:'😀'.repeat(2000),campaignTitle:'کمپین'});
-  assert.ok(expanded.length<=1024);
-  assert.ok(emoji.length<=1024);
-  assert.doesNotMatch(emoji,/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/);
+test('expanded special-offer messages reject overflow instead of silently truncating the content',()=>{
+  assert.throws(()=>renderDiscountOfferMessage({messageText:'{{name}}'.repeat(100),name:'نام بسیار طولانی',campaignTitle:'کمپین'}),/بیش از ۱۰۲۴ واحد UTF-16/);
+  assert.throws(()=>renderDiscountOfferMessage({messageText:'{{name}}',name:'😀'.repeat(2000),campaignTitle:'کمپین'}),/بیش از ۱۰۲۴ واحد UTF-16/);
+  const exact=renderDiscountOfferMessage({messageText:'x'.repeat(1024),name:'مریم',campaignTitle:'کمپین'});
+  assert.equal(exact.length,1024);
 });
 
 test('campaign-specific templates are locked after a discount offer snapshots them',()=>{
@@ -101,4 +100,33 @@ test('primary code notification never truncates the actual discount code',()=>{
   const template='{{code}} | {{groups}} | {{expires_at}}';
   assert.equal(renderDiscountCodeNotification({messageText:template,code,groups:'گوشی',expiresAt:'۱۴۰۵/۱۲/۳۰'}),code+' | گوشی | ۱۴۰۵/۱۲/۳۰');
   assert.throws(()=>renderDiscountCodeNotification({messageText:'x'.repeat(970)+'{{code}} {{groups}} {{expires_at}}',code,groups:'گوشی'.repeat(30),expiresAt:'۱۴۰۵/۱۲/۳۰'}),/بیش از ۱۰۲۴/);
+});
+
+
+test('discount issuance validates expanded messages before inserting a code and isolates invalid recipients',()=>{
+  const source=readFileSync(new URL('../../src/modules/discounts/discount.service.js',import.meta.url),'utf8');
+  const start=source.indexOf('export async function processDiscountOfferIssuance');
+  const end=source.indexOf('export async function listDiscountCampaigns',start);
+  const issuance=source.slice(start,end);
+  const preflight=issuance.indexOf('try{');
+  const insert=issuance.indexOf('INSERT INTO campaign_discount_codes');
+  assert.ok(preflight>=0&&insert>preflight,'Actual template expansion must be validated before code insertion.');
+  const failure=issuance.slice(preflight,insert);
+  assert.match(failure,/status='failed',error_code='message_template_invalid'/);
+  assert.match(failure,/discount\.offer_recipient_failed/);
+  assert.match(failure,/skipped\+\+;\s*continue;/);
+  assert.match(issuance,/if\(specialMessage!==null\)/);
+});
+
+test('discount and template editor sessions exclude active search and each other',()=>{
+  const admin=readFileSync(new URL('../../src/bot/handlers/discount-admin.handler.js',import.meta.url),'utf8');
+  assert.match(admin,/if\(!current\)[\s\S]*discount_code_search_sessions/);
+  assert.match(admin,/discount_offer_message_admin_sessions/);
+  assert.match(admin,/discount_admin_sessions/);
+});
+
+test('admin guidance names all required primary-message placeholders',()=>{
+  const source=readFileSync(new URL('../../src/bot/handlers/discount-admin.handler.js',import.meta.url),'utf8');
+  assert.match(source,/\{\{code\}\}، \{\{groups\}\} و \{\{expires_at\}\} الزامی هستند/);
+  assert.match(source,/\{\{campaign\}\} اختیاری است/);
 });
