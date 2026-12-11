@@ -214,7 +214,9 @@ export function registerDiscountCodeSearchHandlers(bot){
     const session=await getSession(ctx.from.id);
     if(!session||session.step!=='query')return next();
     const [[wizard]]=await pool.execute("SELECT step FROM discount_admin_sessions WHERE telegram_user_id=? AND updated_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)",[String(ctx.from.id)]);
-    if(wizard)return ctx.reply('یک فرایند مدیریت تخفیف دیگر برای شما باز است ('+wizard.step+'). ابتدا همان فرایند را کامل یا لغو کنید؛ نشست جست‌وجو و اطلاعات آن حفظ شده است.');
+    // This handler is registered before the discount wizard. Let an active wizard
+    // receive its own text instead of consuming it as a search query.
+    if(wizard)return next();
     const updateId=Number(ctx.update?.update_id);
     if(!Number.isSafeInteger(updateId)||updateId<=Number(session.last_update_id))return ctx.reply('این پیام قدیمی یا تکراری است؛ عبارت جست‌وجو را دوباره بفرستید.');
     const raw=String(ctx.message.text??'').trim();
