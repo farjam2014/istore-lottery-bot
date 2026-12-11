@@ -15,12 +15,8 @@ export function renderDiscountOfferMessage({messageText,name,campaignTitle}={}){
  const rendered=normalized.messageText
   .replaceAll('{{name}}',String(name??'').trim()||'همراه iStore')
   .replaceAll('{{campaign}}',String(campaignTitle??'').trim()||'کمپین iStore');
- let bounded='';
- for(const character of rendered){
-  if(bounded.length+character.length>1024)break;
-  bounded+=character;
- }
- return bounded;
+ if(rendered.length>1024)throw new RangeError('متن نهایی پیام تبلیغاتی پس از جایگزینی متغیرها بیش از ۱۰۲۴ واحد UTF-16 است؛ متن قالب یا مقادیر ورودی را کوتاه کنید.');
+ return rendered;
 }
 export async function getDiscountOfferMessageTemplate({campaignId=null,executor=pool}={}){
  if(campaignId!==null&&campaignId!==undefined){
