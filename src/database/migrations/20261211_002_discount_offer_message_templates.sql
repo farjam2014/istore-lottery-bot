@@ -10,7 +10,18 @@ CREATE TABLE IF NOT EXISTS discount_offer_message_templates (
   CONSTRAINT fk_discount_offer_message_template_campaign FOREIGN KEY (campaign_id) REFERENCES campaigns(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-ALTER TABLE campaign_discount_offers ADD COLUMN message_template_snapshot JSON NULL AFTER rules_json;
+SET @discount_offer_snapshot_column_exists := (
+  SELECT COUNT(*)=1 FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='campaign_discount_offers' AND COLUMN_NAME='message_template_snapshot'
+);
+SET @discount_offer_snapshot_ddl := IF(
+  @discount_offer_snapshot_column_exists,
+  'SELECT 1',
+  'ALTER TABLE campaign_discount_offers ADD COLUMN message_template_snapshot JSON NULL AFTER rules_json'
+);
+PREPARE discount_offer_snapshot_stmt FROM @discount_offer_snapshot_ddl;
+EXECUTE discount_offer_snapshot_stmt;
+DEALLOCATE PREPARE discount_offer_snapshot_stmt;
 
 INSERT INTO discount_offer_message_templates(scope_key,campaign_id,message_text,poster_file_id,updated_by)
 VALUES('default',NULL,'✨ پیشنهاد ویژه iStore\n\n{{name}} عزیز، به پاس همراهی شما در کمپین «{{campaign}}»، یک پیشنهاد ویژه از iStore برایتان در نظر گرفته‌ایم.\n\nبرای اطلاع از جزئیات و استفاده از پیشنهاد، با فروشگاه iStore در ارتباط باشید.',NULL,'0')
