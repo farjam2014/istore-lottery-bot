@@ -59,7 +59,7 @@ test('discount issuance snapshots the chosen template and queues the special mes
   assert.match(source,/photo:specialPosterFileId,caption:specialMessage/);
   assert.match(source,/text:specialMessage/);
   assert.match(source,/if\(row\.message_template_snapshot\)/);
-  assert.match(source,/Offers created before this migration have no snapshot/);
+  assert.match(source,/Offers created before migration 002 have no snapshot/);
   assert.match(source,/پیشنهاد ویژه UStore/);
 });
 
@@ -141,8 +141,8 @@ test('discount and template editor sessions exclude active search and each other
   const offerAction=admin.slice(offerStart,offerEnd);
   assert.ok(offerAction.indexOf("saveSession(ctx,'offer_group'")<offerAction.indexOf("DELETE FROM campaign_broadcast_admin_sessions"),'Do not clear an existing broadcast session before the discount session guard succeeds.');
   const redeemStart=admin.indexOf("bot.action('admin:discount:redeem'");
-  const redeemEnd=admin.indexOf("});",redeemStart)+3;
-  const redeemAction=admin.slice(redeemStart,redeemEnd);
+  const redeemEnd=admin.indexOf("\n\n  bot.action(",redeemStart+1);
+  const redeemAction=admin.slice(redeemStart,redeemEnd<0?admin.length:redeemEnd);
   assert.ok(redeemAction.indexOf("saveSession(ctx,'redeem_code'")<redeemAction.indexOf("DELETE FROM campaign_broadcast_admin_sessions"));
   assert.match(admin,/شروع مدیریت گروه‌ها ناموفق بود/);
 });
