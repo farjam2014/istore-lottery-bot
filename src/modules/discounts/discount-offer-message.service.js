@@ -1,0 +1,41 @@
+import {pool} from '../../database/pool.js';
+import {getCorrelationId} from '../../shared/request-context.js';
+export const DEFAULT_DISCOUNT_OFFER_MESSAGE='✨ پیشنهاد ویژه iStore\n\n{{name}} عزیز، به پاس همراهی شما در کمپین «{{campaign}}»، یک پیشنهاد ویژه از iStore برایتان در نظر گرفته‌ایم.\n\nبرای اطلاع از جزئیات و استفاده از پیشنهاد، با فروشگاه iStore در ارتباط باشید.';
+export function validateDiscountOfferMessage({messageText,posterFileId=null}={}){
+ const text=String(messageText??'').trim();
+ if(!text)throw new TypeError('متن پیام ویژه نمی‌تواند خالی باشد.');
+ if(text.length>1024)throw new RangeError('متن پیام ویژه حداکثر ۱۰۲۴ نویسه است تا همراه پوستر نیز در تلگرام ارسال شود.');
+ const photo=posterFileId===null||posterFileId===undefined||String(posterFileId).trim()===''?null:String(posterFileId).trim();
+ if(photo&&photo.length>512)throw new RangeError('شناسه پوستر معتبر نیست.');
+ return {messageText:text,posterFileId:photo};
+}
+export function renderDiscountOfferMessage({messageText,name,campaignTitle}={}){
+ const normalized=validateDiscountOfferMessage({messageText});
+ return normalized.messageText.replaceAll('{{name}}',String(name??'').trim()||'همراه iStore').replaceAll('{{campaign}}',String(campaignTitle??'').trim()||'کمپین iStore');
+}
+export async function getDiscountOfferMessageTemplate({campaignId=null,executor=pool}={}){
+ if(campaignId!==null&&campaignId!==undefined){
+  const id=Number(campaignId);
+  if(!Number.isSafeInteger(id)||id<1)throw new TypeError('شناسه کمپین برای قالب پیام معتبر نیست.');
+  const [[specific]]=await executor.execute("SELECT scope_key,campaign_id,message_text,poster_file_id FROM discount_offer_message_templates WHERE scope_key=? LIMIT 1",['campaign:'+id]);
+  if(specific)return specific;
+ }
+ const [[fallback]]=await executor.execute("SELECT scope_key,campaign_id,message_text,poster_file_id FROM discount_offer_message_templates WHERE scope_key='default' LIMIT 1");
+ return fallback||{scope_key:'default',campaign_id:null,message_text:DEFAULT_DISCOUNT_OFFER_MESSAGE,poster_file_id:null};
+}
+export async function saveDiscountOfferMessageTemplate({campaignId=null,messageText,posterFileId=null,updatedBy}={}){
+ if(!/^\d{5,20}$/.test(String(updatedBy??'')))throw new TypeError('شناسه مدیر معتبر نیست.');
+ const normalized=validateDiscountOfferMessage({messageText,posterFileId});
+ const id=campaignId===null||campaignId===undefined?null:Number(campaignId);
+ if(id!==null&&(!Number.isSafeInteger(id)||id<1))throw new TypeError('شناسه کمپین معتبر نیست.');
+ const scopeKey=id===null?'default':'campaign:'+id;
+ const c=await pool.getConnection();
+ try{
+  await c.beginTransaction();
+  if(id!==null){const [[campaign]]=await c.execute('SELECT id FROM campaigns WHERE id=? FOR UPDATE',[id]);if(!campaign)throw new Error('کمپین انتخاب‌شده پیدا نشد.');}
+  const [[previous]]=await c.execute('SELECT message_text,poster_file_id FROM discount_offer_message_templates WHERE scope_key=? FOR UPDATE',[scopeKey]);
+  await c.execute('INSERT INTO discount_offer_message_templates(scope_key,campaign_id,message_text,poster_file_id,updated_by) VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE campaign_id=VALUES(campaign_id),message_text=VALUES(message_text),poster_file_id=VALUES(poster_file_id),updated_by=VALUES(updated_by),updated_at=UTC_TIMESTAMP()',[scopeKey,id,normalized.messageText,normalized.posterFileId,String(updatedBy)]);
+  await c.execute("INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,'discount.offer_message_template_updated','discount_offer_message_template',?,?)",[String(updatedBy),getCorrelationId(),id,JSON.stringify({scopeKey,posterAttached:Boolean(normalized.posterFileId),previousPosterAttached:Boolean(previous?.poster_file_id),messageLength:normalized.messageText.length})]);
+  await c.commit();return {scopeKey,campaignId:id,...normalized};
+ }catch(error){await c.rollback();throw error;}finally{c.release();}
+}

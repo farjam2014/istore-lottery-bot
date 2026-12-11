@@ -3,6 +3,7 @@ import {pool} from '../../database/pool.js';
 import {enqueueTelegramNotification} from '../notifications/outbox.service.js';
 import {getCorrelationId} from '../../shared/request-context.js';
 import {formatTehranDateTime,parseUtcDateTime} from '../../shared/datetime.js';
+import {getDiscountOfferMessageTemplate,renderDiscountOfferMessage} from './discount-offer-message.service.js';
 
 const parseJson=value=>typeof value==='string'?JSON.parse(value):value;
 const money=value=>Number(value||0).toLocaleString('fa-IR');
@@ -212,8 +213,8 @@ export async function createCampaignDiscountOffer({campaignId,createdBy,rules,ex
       return [key,{...rule,groupId:Number(group.id),label:group.name}];
     }));
     const [offerInsert]=await c.execute(
-      "INSERT INTO campaign_discount_offers(campaign_id,status,target_scope,rules_json,expires_at,created_by) VALUES(?,'issuing','non_winners',?,?,?)",
-      [campaignId,JSON.stringify(rulesSnapshot),expiry,String(createdBy)]
+      "INSERT INTO campaign_discount_offers(campaign_id,status,target_scope,rules_json,message_template_snapshot,expires_at,created_by) VALUES(?,'issuing','non_winners',?,?,?,?)",
+      [campaignId,JSON.stringify(rulesSnapshot),JSON.stringify(await getDiscountOfferMessageTemplate({campaignId:Number(campaignId),executor:c})),expiry,String(createdBy)]
     );
     const offerId=Number(offerInsert.insertId);
     await c.execute(
@@ -258,7 +259,7 @@ export async function processDiscountOfferIssuance({limit=25}={}){
   try{
     await c.beginTransaction();
     const [rows]=await c.execute(
-      "SELECT r.id,r.offer_id,r.participant_id,r.chat_id,o.campaign_id,o.rules_json,o.expires_at,c.title campaign_title,(o.expires_at<=UTC_TIMESTAMP()) AS offer_expired,p.status participant_status FROM campaign_discount_offer_recipients r JOIN campaign_discount_offers o ON o.id=r.offer_id JOIN campaigns c ON c.id=o.campaign_id JOIN participants p ON p.id=r.participant_id WHERE r.status='pending' AND o.status='issuing' ORDER BY r.id LIMIT ? FOR UPDATE SKIP LOCKED",
+      "SELECT r.id,r.offer_id,r.participant_id,r.chat_id,o.campaign_id,o.rules_json,o.message_template_snapshot,o.expires_at,c.title campaign_title,p.full_name,(o.expires_at<=UTC_TIMESTAMP()) AS offer_expired,p.status participant_status FROM campaign_discount_offer_recipients r JOIN campaign_discount_offers o ON o.id=r.offer_id JOIN campaigns c ON c.id=o.campaign_id JOIN participants p ON p.id=r.participant_id WHERE r.status='pending' AND o.status='issuing' ORDER BY r.id LIMIT ? FOR UPDATE SKIP LOCKED",
       [bounded]
     );
     for(const row of rows){
@@ -283,6 +284,13 @@ export async function processDiscountOfferIssuance({limit=25}={}){
         options:notification.options,
         executor:c
       });
+      const messageTemplate=row.message_template_snapshot
+        ?parseJson(row.message_template_snapshot)
+        :await getDiscountOfferMessageTemplate({campaignId:Number(row.campaign_id),executor:c});
+      const specialMessage=renderDiscountOfferMessage({messageText:messageTemplate.message_text||messageTemplate.messageText,name:row.full_name,campaignTitle:row.campaign_title});
+      const posterFileId=messageTemplate.poster_file_id||messageTemplate.posterFileId||null;
+      if(posterFileId)await enqueueTelegramNotification({chatId:row.chat_id,photo:posterFileId,caption:specialMessage,executor:c});
+      else await enqueueTelegramNotification({chatId:row.chat_id,text:specialMessage,executor:c});
       await c.execute(
         "INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,'discount.code_issued','campaign_discount_code',?,?)",
         ['0',getCorrelationId(),insert.insertId,JSON.stringify({offerId:Number(row.offer_id),campaignId:Number(row.campaign_id),participantId:Number(row.participant_id)})]
