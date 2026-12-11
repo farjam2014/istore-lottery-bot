@@ -213,7 +213,7 @@ export function registerDiscountCodeSearchHandlers(bot){
     if(!allowed(ctx))return next();
     const session=await getSession(ctx.from.id);
     if(!session||session.step!=='query')return next();
-    const [[wizard]]=await pool.execute("SELECT step FROM discount_admin_sessions WHERE telegram_user_id=? AND updated_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)",[String(ctx.from.id)]);
+    const [[wizard]]=await pool.execute("SELECT step FROM discount_admin_sessions WHERE telegram_user_id=? AND updated_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR) UNION ALL SELECT step FROM discount_offer_message_admin_sessions WHERE telegram_user_id=? AND updated_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR) LIMIT 1",[String(ctx.from.id),String(ctx.from.id)]);
     // This handler is registered before the discount wizard. Let an active wizard
     // receive its own text instead of consuming it as a search query.
     if(wizard)return next();
