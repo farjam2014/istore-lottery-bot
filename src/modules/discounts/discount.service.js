@@ -272,46 +272,61 @@ export async function processDiscountOfferIssuance({limit=25}={}){
       }
       const rules=parseJson(row.rules_json);
       const code='UST-'+randomBytes(8).toString('hex').toUpperCase();
-      const [insert]=await c.execute(
-        "INSERT INTO campaign_discount_codes(offer_id,campaign_id,participant_id,code,rules_snapshot,status,expires_at) VALUES(?,?,?,?,?,'issued',?)",
-        [row.offer_id,row.campaign_id,row.participant_id,code,JSON.stringify(rules),row.expires_at]
-      );
-      await c.execute("UPDATE campaign_discount_offer_recipients SET status='issued',discount_code_id=?,issued_at=UTC_TIMESTAMP(),error_code=NULL WHERE id=? AND status='pending'",[insert.insertId,row.id]);
-      let notification;
-      if(row.code_notification_template_snapshot){
-        const template=parseJson(row.code_notification_template_snapshot);
-        const groups=Object.values(rules).map(rule=>{
-          const method=rule.mode==='percent'
-            ?'درصدی ('+(Number(rule.percentBasisPoints)/100)+'٪)'
-            :'مبلغ ثابت ('+money(rule.fixedAmount)+' ریال)';
-          return '• '+rule.label+' — '+method;
-        }).join('\n');
-        notification={
-          text:renderDiscountCodeNotification({
+      const hasCustomPrimary=Boolean(row.code_notification_template_snapshot);
+      let primaryText;
+      let primaryPhoto=null;
+      let specialMessage=null;
+      let specialPosterFileId=null;
+      try{
+        if(hasCustomPrimary){
+          const template=parseJson(row.code_notification_template_snapshot);
+          const groups=Object.values(rules).map(rule=>{
+            const method=rule.mode==='percent'
+              ?'درصدی ('+(Number(rule.percentBasisPoints)/100)+'٪)'
+              :'مبلغ ثابت ('+money(rule.fixedAmount)+' ریال)';
+            return '• '+rule.label+' — '+method;
+          }).join('\\n');
+          primaryText=renderDiscountCodeNotification({
             messageText:template.message_text||template.messageText,
             campaignTitle:row.campaign_title,
             code,
             groups,
             expiresAt:formatTehranDateTime(row.expires_at)
-          }),
-          photo:template.poster_file_id||template.posterFileId||null,
-          options:{reply_markup:{inline_keyboard:[[{text:'انتخاب گروه کالایی',callback_data:'discount:groups:'+Number(insert.insertId)}]]}}
-        };
-      }else{
-        notification=offerNotification({code,codeId:Number(insert.insertId),rules,expiresAt:row.expires_at,campaignTitle:row.campaign_title});
+          });
+          primaryPhoto=template.poster_file_id||template.posterFileId||null;
+        }else{
+          primaryText=offerNotification({code,codeId:0,rules,expiresAt:row.expires_at,campaignTitle:row.campaign_title}).text;
+        }
+        if(row.message_template_snapshot){
+          const messageTemplate=parseJson(row.message_template_snapshot);
+          specialMessage=renderDiscountOfferMessage({messageText:messageTemplate.message_text||messageTemplate.messageText,name:row.full_name,campaignTitle:row.campaign_title});
+          specialPosterFileId=messageTemplate.poster_file_id||messageTemplate.posterFileId||null;
+        }
+      }catch(error){
+        // Template expansion is recipient-specific. Fail only this recipient before
+        // creating a code or outbox row; a bad name/group value must not roll back
+        // valid recipients in the same issuance batch.
+        await c.execute("UPDATE campaign_discount_offer_recipients SET status='failed',error_code='message_template_invalid' WHERE id=? AND status='pending'",[row.id]);
+        await c.execute(
+          "INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,'discount.offer_recipient_failed','campaign_discount_offer_recipient',?,?)",
+          ['0',getCorrelationId(),Number(row.id),JSON.stringify({offerId:Number(row.offer_id),campaignId:Number(row.campaign_id),reason:'message_template_invalid'})]
+        );
+        skipped++;
+        continue;
       }
-      if(notification.photo){
-        await enqueueTelegramNotification({chatId:row.chat_id,photo:notification.photo,caption:notification.text,options:notification.options,executor:c});
+      const [insert]=await c.execute(
+        "INSERT INTO campaign_discount_codes(offer_id,campaign_id,participant_id,code,rules_snapshot,status,expires_at) VALUES(?,?,?,?,?,'issued',?)",
+        [row.offer_id,row.campaign_id,row.participant_id,code,JSON.stringify(rules),row.expires_at]
+      );
+      await c.execute("UPDATE campaign_discount_offer_recipients SET status='issued',discount_code_id=?,issued_at=UTC_TIMESTAMP(),error_code=NULL WHERE id=? AND status='pending'",[insert.insertId,row.id]);
+      const notificationOptions={reply_markup:{inline_keyboard:[[{text:'انتخاب گروه کالایی',callback_data:'discount:groups:'+Number(insert.insertId)}]]}};
+      if(primaryPhoto){
+        await enqueueTelegramNotification({chatId:row.chat_id,photo:primaryPhoto,caption:primaryText,options:notificationOptions,executor:c});
       }else{
-        await enqueueTelegramNotification({chatId:row.chat_id,text:notification.text,options:notification.options,executor:c});
+        await enqueueTelegramNotification({chatId:row.chat_id,text:primaryText,options:notificationOptions,executor:c});
       }
-      // Offers created before this migration have no snapshot and retain their original
-      // delivery behavior. New offers always snapshot the selected global/campaign template.
-      if(row.message_template_snapshot){
-        const messageTemplate=parseJson(row.message_template_snapshot);
-        const specialMessage=renderDiscountOfferMessage({messageText:messageTemplate.message_text||messageTemplate.messageText,name:row.full_name,campaignTitle:row.campaign_title});
-        const posterFileId=messageTemplate.poster_file_id||messageTemplate.posterFileId||null;
-        if(posterFileId)await enqueueTelegramNotification({chatId:row.chat_id,photo:posterFileId,caption:specialMessage,executor:c});
+      if(specialMessage!==null){
+        if(specialPosterFileId)await enqueueTelegramNotification({chatId:row.chat_id,photo:specialPosterFileId,caption:specialMessage,executor:c});
         else await enqueueTelegramNotification({chatId:row.chat_id,text:specialMessage,executor:c});
       }
       await c.execute(
