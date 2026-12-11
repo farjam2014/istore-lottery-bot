@@ -120,6 +120,10 @@ test('discount issuance validates expanded messages before inserting a code and 
   assert.match(failure,/discount\.offer_recipient_failed/);
   assert.match(failure,/skipped\+\+;\s*continue;/);
   assert.match(issuance,/if\(specialMessage!==null\)/);
+  const optionalMessage=issuance.slice(issuance.indexOf('if(row.message_template_snapshot)'),insert);
+  assert.match(optionalMessage,/specialMessageSkipped=true/);
+  assert.doesNotMatch(optionalMessage,/continue;/,'A failed optional promotional message must not prevent the primary code from being issued.');
+  assert.match(issuance,/discount\.offer_message_skipped/);
 });
 
 test('discount and template editor sessions exclude active search and each other',()=>{
