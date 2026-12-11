@@ -78,12 +78,12 @@ test('post-migration integrity SQL executes after all versioned migrations are a
     await migrate();
     await migrate();
     const [[history]]=await pool.execute('SELECT COUNT(*) AS total FROM schema_migrations');
-    assert.ok(Number(history.total)>=43,'Expected all 42 release migrations to be recorded before post-migration checks.');
+    assert.ok(Number(history.total)>=43,'Expected all 43 release migrations to be recorded before post-migration checks.');
     const [featureTables]=await pool.execute(
-      "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('campaign_broadcast_targets','campaign_broadcast_admin_sessions','campaign_discount_offers','campaign_discount_codes','campaign_discount_offer_recipients','campaign_discount_redemptions','discount_admin_sessions','discount_code_search_sessions','discount_product_groups','payment_order_code_exceptions','participant_profile_requirement_sessions') ORDER BY TABLE_NAME"
+      "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('campaign_broadcast_targets','campaign_broadcast_admin_sessions','campaign_discount_offers','campaign_discount_codes','campaign_discount_offer_recipients','campaign_discount_redemptions','discount_admin_sessions','discount_code_search_sessions','discount_offer_message_templates','discount_product_groups','payment_order_code_exceptions','participant_profile_requirement_sessions') ORDER BY TABLE_NAME"
     );
     assert.deepEqual(featureTables.map(row=>row.TABLE_NAME).sort(),[
-      'campaign_broadcast_admin_sessions','campaign_broadcast_targets','campaign_discount_codes','campaign_discount_offer_recipients','campaign_discount_offers','campaign_discount_redemptions','discount_admin_sessions','discount_code_search_sessions','discount_product_groups','payment_order_code_exceptions','participant_profile_requirement_sessions'    ].sort(),'The additive campaign messaging, discount, and configurable product-group migrations must create all twelve feature tables.');
+      'campaign_broadcast_admin_sessions','campaign_broadcast_targets','campaign_discount_codes','campaign_discount_offer_recipients','campaign_discount_offers','campaign_discount_redemptions','discount_admin_sessions','discount_code_search_sessions','discount_offer_message_templates','discount_product_groups','payment_order_code_exceptions','participant_profile_requirement_sessions'    ].sort(),'The additive campaign messaging, discount, and configurable product-group migrations must create all twelve feature tables.');
     const [[dobColumn]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='participants' AND COLUMN_NAME='date_of_birth'");
     const [[nationalIdColumn]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='participants' AND COLUMN_NAME='national_id'");
     const [[previousProfileColumn]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='profile_change_requests' AND COLUMN_NAME='previous_profile'");
@@ -96,6 +96,10 @@ test('post-migration integrity SQL executes after all versioned migrations are a
     assert.equal(Number(nationalIdColumn.total),1);
     assert.equal(Number(profileSnapshotColumn.total),1);
     assert.equal(Number(codeIssuanceColumn.total),1);
+    const [[templateSnapshotColumn]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='campaign_discount_offers' AND COLUMN_NAME='message_template_snapshot'");
+    const [[defaultOfferTemplate]]=await pool.execute("SELECT COUNT(*) AS total FROM discount_offer_message_templates WHERE scope_key='default' AND message_text LIKE '%iStore%'");
+    assert.equal(Number(templateSnapshotColumn.total),1,'Discount offers must snapshot the selected special-offer template.');
+    assert.equal(Number(defaultOfferTemplate.total),1,'A default iStore special-offer template must be seeded.');
     const [[broadcastKindColumn]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='campaign_broadcast_targets' AND COLUMN_NAME='message_kind'");
     const [[broadcastSessionKindColumn]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='campaign_broadcast_admin_sessions' AND COLUMN_NAME='message_kind'");
     const [[discountGroupCount]]=await pool.execute("SELECT COUNT(*) AS total FROM discount_product_groups WHERE id IN (1,2) AND group_key IN ('phone','accessories')");
