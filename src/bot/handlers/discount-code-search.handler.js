@@ -154,6 +154,18 @@ export function registerDiscountCodeSearchHandlers(bot){
     return startSession(ctx);
   });
 
+
+  bot.action(/^admin:discount-search:filter:(all|unused|redeemed|expired|pending):(\\d+):(\\d+)$/,async ctx=>{
+    if(!allowed(ctx))return denied(ctx);
+    const session=await getSession(ctx.from.id);
+    if(!session||session.step!=='results'||Number(session.last_update_id)!==Number(ctx.match[3]))return ctx.answerCbQuery('این دکمه قدیمی است.',{show_alert:true});
+    try{
+      const saved=await advanceSession(ctx,session,{page:Number(ctx.match[2]),status_filter:ctx.match[1]});
+      await ctx.answerCbQuery();
+      return showResults(ctx,saved);
+    }catch(error){return ctx.answerCbQuery(error.message||'اعمال فیلتر ناموفق بود.',{show_alert:true});}
+  });
+
   bot.action(/^admin:discount-search:(page|back):(\d+):(\d+)$/,async ctx=>{
     if(!allowed(ctx))return denied(ctx);
     const session=await getSession(ctx.from.id);
@@ -199,6 +211,8 @@ export function registerDiscountCodeSearchHandlers(bot){
     if(!allowed(ctx))return next();
     const session=await getSession(ctx.from.id);
     if(!session||session.step!=='query')return next();
+    const [[wizard]]=await pool.execute("SELECT step FROM discount_admin_sessions WHERE telegram_user_id=? AND updated_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)",[String(ctx.from.id)]);
+    if(wizard)return ctx.reply('یک فرایند مدیریت تخفیف دیگر برای شما باز است ('+wizard.step+'). ابتدا همان فرایند را کامل یا لغو کنید؛ نشست جست‌وجو و اطلاعات آن حفظ شده است.');
     const updateId=Number(ctx.update?.update_id);
     if(!Number.isSafeInteger(updateId)||updateId<=Number(session.last_update_id))return ctx.reply('این پیام قدیمی یا تکراری است؛ عبارت جست‌وجو را دوباره بفرستید.');
     const raw=String(ctx.message.text??'').trim();
