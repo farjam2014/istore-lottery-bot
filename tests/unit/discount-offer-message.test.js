@@ -68,6 +68,9 @@ test('admin template editor supports global and campaign scopes, preview, poster
   for(const fragment of ['admin:discount:message-template:default','admin:discount:message-template:campaigns','admin:discount:message-template:campaign:','admin:discount:code-notification-template:default','admin:discount:code-notification-template:campaigns','admin:discount:code-notification-template:campaign:','admin:discount:message-template:save:','ctx.replyWithPhoto','{{name}}','{{campaign}}','{{code}}','{{groups}}','{{expires_at}}','برای نمایش کامل اطلاعات، متغیر ']){
     assert.ok(source.includes(fragment),'Missing special-offer editor behavior: '+fragment);
   }
+  assert.match(source,/پیش‌نمایش پیام تبلیغاتی ممکن نیست/);
+  assert.match(source,/پیش‌نمایش پیام اصلی ممکن نیست/);
+  assert.match(source,/admin:discount:cancel:/,'An invalid preview must still offer a recoverable cancel action.');
 });
 
 test('special-offer editor uses a dedicated session table and leaves the existing discount wizard untouched',()=>{
