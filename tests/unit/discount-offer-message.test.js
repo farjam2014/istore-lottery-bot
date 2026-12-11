@@ -97,5 +97,5 @@ test('primary code notification never truncates the actual discount code',()=>{
   const code='UST-0123456789ABCDEF';
   const template='{{code}} | {{groups}} | {{expires_at}}';
   assert.equal(renderDiscountCodeNotification({messageText:template,code,groups:'گوشی',expiresAt:'۱۴۰۵/۱۲/۳۰'}),code+' | گوشی | ۱۴۰۵/۱۲/۳۰');
-  assert.throws(()=>renderDiscountCodeNotification({messageText:'x'.repeat(1000)+'{{code}} {{groups}} {{expires_at}}',code,groups:'گوشی',expiresAt:'۱۴۰۵/۱۲/۳۰'}),/بیش از ۱۰۲۴/);
+  assert.throws(()=>renderDiscountCodeNotification({messageText:'x'.repeat(970)+'{{code}} {{groups}} {{expires_at}}',code,groups:'گوشی'.repeat(30),expiresAt:'۱۴۰۵/۱۲/۳۰'}),/بیش از ۱۰۲۴/);
 });
