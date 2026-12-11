@@ -48,3 +48,8 @@ test('admin template editor supports global and campaign scopes, preview, poster
     assert.ok(source.includes(fragment),'Missing special-offer editor behavior: '+fragment);
   }
 });
+
+test('discount admin session enum includes all special-offer editor states',()=>{
+  const migration=readFileSync(new URL('../../src/database/migrations/20261211_002_discount_offer_message_templates.sql',import.meta.url),'utf8');
+  for(const step of ['message_template_text','message_template_photo','message_template_confirm'])assert.ok(migration.includes("'"+step+"'"));
+});

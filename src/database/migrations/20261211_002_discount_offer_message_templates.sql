@@ -23,6 +23,14 @@ PREPARE discount_offer_snapshot_stmt FROM @discount_offer_snapshot_ddl;
 EXECUTE discount_offer_snapshot_stmt;
 DEALLOCATE PREPARE discount_offer_snapshot_stmt;
 
+ALTER TABLE discount_admin_sessions
+  MODIFY COLUMN step ENUM(
+    'offer_group','offer_mode','offer_values','offer_expiry','offer_confirm',
+    'redeem_code','redeem_group','redeem_customer_type','redeem_amount',
+    'group_manage','group_name','group_rename',
+    'message_template_text','message_template_photo','message_template_confirm'
+  ) NOT NULL;
+
 INSERT INTO discount_offer_message_templates(scope_key,campaign_id,message_text,poster_file_id,updated_by)
 VALUES('default',NULL,'✨ پیشنهاد ویژه iStore\n\n{{name}} عزیز، به پاس همراهی شما در کمپین «{{campaign}}»، یک پیشنهاد ویژه از iStore برایتان در نظر گرفته‌ایم.\n\nبرای اطلاع از جزئیات و استفاده از پیشنهاد، با فروشگاه iStore در ارتباط باشید.',NULL,'0')
 ON DUPLICATE KEY UPDATE scope_key=VALUES(scope_key);
