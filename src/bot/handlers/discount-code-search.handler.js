@@ -32,6 +32,8 @@ async function getSession(id){
 }
 
 async function startSession(ctx){
+  const [[wizard]]=await pool.execute("SELECT step FROM discount_admin_sessions WHERE telegram_user_id=? AND updated_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)",[String(ctx.from.id)]);
+  if(wizard)return ctx.reply('یک فرایند مدیریت تخفیف دیگر برای شما باز است ('+wizard.step+'). ابتدا آن را کامل یا لغو کنید؛ سپس جست‌وجو را آغاز کنید. هیچ‌یک از نشست‌ها تغییر یا حذف نمی‌شود.');
   const updateId=Number(ctx.update?.update_id);
   if(!Number.isSafeInteger(updateId))throw new TypeError('شناسه به‌روزرسانی تلگرام معتبر نیست.');
   await pool.execute(
