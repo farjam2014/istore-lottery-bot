@@ -297,6 +297,7 @@ export async function processDiscountOfferIssuance({limit=25}={}){
         }else{
           primaryText=offerNotification({code,codeId:0,rules,expiresAt:row.expires_at,campaignTitle:row.campaign_title}).text;
         }
+        // Offers created before migration 002 have no snapshot and retain their original one-message behavior.
         if(row.message_template_snapshot){
           const messageTemplate=parseJson(row.message_template_snapshot);
           specialMessage=renderDiscountOfferMessage({messageText:messageTemplate.message_text||messageTemplate.messageText,name:row.full_name,campaignTitle:row.campaign_title});
