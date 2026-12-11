@@ -120,6 +120,7 @@ async function showDetail(ctx,session,codeId){
     '',
     '🧾 سوابق درخواست خرید'
   ];
+  if(detail.redemptions.length)lines.push('نمایش حداکثر ۱۰ درخواست خرید اخیر:');
   if(!detail.redemptions.length)lines.push('هنوز درخواست خریدی برای این کد ثبت نشده است.');
   for(const r of detail.redemptions){
     lines.push('#'+r.id+' | '+(discountRedemptionAdminStatusLabel[r.status]||r.status));

@@ -34,7 +34,7 @@ export function buildDiscountCodeSearch(query){
   ];
   const params=[
     '%'+escapeLike(normalized.toUpperCase())+'%',
-    '%'+escapeLike(username)+'%',
+    '%'+escapeLike(username||normalized)+'%',
     '%'+escapeLike(normalized)+'%',
     ...phoneLikes
   ];

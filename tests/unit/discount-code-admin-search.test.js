@@ -23,6 +23,7 @@ test('discount code search supports exact Telegram IDs and usernames with or wit
   assert.ok(id.params.includes('12345678'));
   const username=buildDiscountCodeSearch('@iStore.Shop');
   assert.ok(username.params.includes('%iStore.Shop%'));
+  assert.ok(!buildDiscountCodeSearch('@').params.includes('%%'),'A lone @ must not turn username search into a match-all query.');
 });
 
 test('discount code search escapes SQL LIKE wildcard and escape characters',()=>{
