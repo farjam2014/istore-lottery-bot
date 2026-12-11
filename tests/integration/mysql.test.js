@@ -910,7 +910,7 @@ test('MySQL integration: update guard and profile change workflow schema are ava
   const {migrate}=await import('../../src/database/migrate.js');
   try{
     await migrate();
-    const [tables]=await pool.execute("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('admin_search_sessions','telegram_rate_limits','processed_updates','profile_change_sessions','profile_change_requests','participant_profile_requirement_sessions','payment_order_code_exceptions','discount_code_search_sessions','discount_offer_message_templates')");
+    const [tables]=await pool.execute("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('admin_search_sessions','telegram_rate_limits','processed_updates','profile_change_sessions','profile_change_requests','participant_profile_requirement_sessions','payment_order_code_exceptions','discount_code_search_sessions','discount_offer_message_templates','discount_offer_message_admin_sessions')");
     const names=new Set(tables.map(x=>x.TABLE_NAME));
     for(const name of ['admin_search_sessions','telegram_rate_limits','processed_updates','profile_change_sessions','profile_change_requests','participant_profile_requirement_sessions','payment_order_code_exceptions','discount_code_search_sessions','discount_offer_message_templates','discount_offer_message_admin_sessions'])assert.ok(names.has(name),'Missing workflow table: '+name);
     const [[migration]]=await pool.execute("SELECT checksum FROM schema_migrations WHERE version='20261114_007_profile_change_sessions.sql'");
