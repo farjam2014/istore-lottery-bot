@@ -231,9 +231,9 @@ export function registerDiscountAdminHandlers(bot){
   });
   bot.action('admin:discount:message-template:campaigns',async ctx=>{
     if(!canManage(ctx))return denied(ctx);
-    const campaigns=await listDiscountCampaigns();const buttons=campaigns.map(c=>[Markup.button.callback('#'+c.id+' '+String(c.title).slice(0,35),'admin:discount:message-template:campaign:'+c.id)]);
+    const campaigns=(await listDiscountCampaigns()).filter(c=>!c.offer_id);const buttons=campaigns.map(c=>[Markup.button.callback('#'+c.id+' '+String(c.title).slice(0,35),'admin:discount:message-template:campaign:'+c.id)]);
     buttons.push([Markup.button.callback('↩️ بازگشت','admin:discount:message-template')]);await ctx.answerCbQuery();
-    return respond(ctx,'کمپینی را برای قالب اختصاصی انتخاب کنید. اگر قالب اختصاصی نداشته باشد، قالب عمومی استفاده می‌شود.',Markup.inlineKeyboard(buttons));
+    return respond(ctx,'کمپینی را برای قالب اختصاصی انتخاب کنید. قالب باید پیش از ایجاد طرح تخفیف ذخیره شود؛ پس از ایجاد طرح، متن و پوستر برای آن پیشنهاد ثابت می‌شوند.',Markup.inlineKeyboard(buttons));
   });
   bot.action(/^admin:discount:message-template:campaign:(\d+)$/,async ctx=>{
     if(!canManage(ctx))return denied(ctx);

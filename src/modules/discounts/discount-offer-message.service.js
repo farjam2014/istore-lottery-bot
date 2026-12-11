@@ -32,7 +32,7 @@ export async function saveDiscountOfferMessageTemplate({campaignId=null,messageT
  const c=await pool.getConnection();
  try{
   await c.beginTransaction();
-  if(id!==null){const [[campaign]]=await c.execute('SELECT id FROM campaigns WHERE id=? FOR UPDATE',[id]);if(!campaign)throw new Error('کمپین انتخاب‌شده پیدا نشد.');}
+  if(id!==null){const [[campaign]]=await c.execute('SELECT c.id,o.id offer_id FROM campaigns c LEFT JOIN campaign_discount_offers o ON o.campaign_id=c.id WHERE c.id=? FOR UPDATE',[id]);if(!campaign)throw new Error('کمپین انتخاب‌شده پیدا نشد.');if(campaign.offer_id)throw new Error('طرح تخفیف این کمپین قبلاً ایجاد شده است؛ متن و پوستر آن هنگام ایجاد طرح ثابت شده‌اند و قابل تغییر نیستند.');}
   const [[previous]]=await c.execute('SELECT message_text,poster_file_id FROM discount_offer_message_templates WHERE scope_key=? FOR UPDATE',[scopeKey]);
   await c.execute('INSERT INTO discount_offer_message_templates(scope_key,campaign_id,message_text,poster_file_id,updated_by) VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE campaign_id=VALUES(campaign_id),message_text=VALUES(message_text),poster_file_id=VALUES(poster_file_id),updated_by=VALUES(updated_by),updated_at=UTC_TIMESTAMP()',[scopeKey,id,normalized.messageText,normalized.posterFileId,String(updatedBy)]);
   await c.execute("INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,'discount.offer_message_template_updated','discount_offer_message_template',?,?)",[String(updatedBy),getCorrelationId(),id,JSON.stringify({scopeKey,posterAttached:Boolean(normalized.posterFileId),previousPosterAttached:Boolean(previous?.poster_file_id),messageLength:normalized.messageText.length})]);

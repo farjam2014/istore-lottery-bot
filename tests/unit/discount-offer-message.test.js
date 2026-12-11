@@ -55,3 +55,9 @@ test('discount admin session enum includes all special-offer editor states',()=>
   const migration=readFileSync(new URL('../../src/database/migrations/20261211_002_discount_offer_message_templates.sql',import.meta.url),'utf8');
   for(const step of ['message_template_text','message_template_photo','message_template_confirm'])assert.ok(migration.includes("'"+step+"'"));
 });
+
+test('campaign-specific templates are locked after a discount offer snapshots them',()=>{
+  const source=readFileSync(new URL('../../src/modules/discounts/discount-offer-message.service.js',import.meta.url),'utf8');
+  assert.match(source,/LEFT JOIN campaign_discount_offers/);
+  assert.match(source,/متن و پوستر آن هنگام ایجاد طرح ثابت شده‌اند/);
+});
