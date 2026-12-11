@@ -51,9 +51,18 @@ test('admin template editor supports global and campaign scopes, preview, poster
   }
 });
 
-test('discount admin session enum includes all special-offer editor states',()=>{
+test('special-offer editor uses a dedicated session table and leaves the existing discount wizard untouched',()=>{
   const migration=readFileSync(new URL('../../src/database/migrations/20261211_002_discount_offer_message_templates.sql',import.meta.url),'utf8');
-  for(const step of ['message_template_text','message_template_photo','message_template_confirm'])assert.ok(migration.includes("'"+step+"'"));
+  assert.match(migration,/CREATE TABLE IF NOT EXISTS discount_offer_message_admin_sessions/);
+  assert.doesNotMatch(migration,/ALTER TABLE discount_admin_sessions/);
+  const handler=readFileSync(new URL('../../src/bot/handlers/discount-admin.handler.js',import.meta.url),'utf8');
+  assert.match(handler,/getMessageTemplateSession/);
+  assert.match(handler,/saveMessageTemplateSession/);
+});
+
+test('rendered messages remain within Telegram caption limits after placeholder expansion',()=>{
+  const text=renderDiscountOfferMessage({messageText:'{{name}}'.repeat(150),name:'نام بسیار طولانی',campaignTitle:'کمپین'});
+  assert.ok(text.length<=1024);
 });
 
 test('campaign-specific templates are locked after a discount offer snapshots them',()=>{

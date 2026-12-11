@@ -11,7 +11,10 @@ export function validateDiscountOfferMessage({messageText,posterFileId=null}={})
 }
 export function renderDiscountOfferMessage({messageText,name,campaignTitle}={}){
  const normalized=validateDiscountOfferMessage({messageText});
- return normalized.messageText.replaceAll('{{name}}',String(name??'').trim()||'همراه iStore').replaceAll('{{campaign}}',String(campaignTitle??'').trim()||'کمپین iStore');
+ const rendered=normalized.messageText
+  .replaceAll('{{name}}',String(name??'').trim()||'همراه iStore')
+  .replaceAll('{{campaign}}',String(campaignTitle??'').trim()||'کمپین iStore');
+ return Array.from(rendered).slice(0,1024).join('');
 }
 export async function getDiscountOfferMessageTemplate({campaignId=null,executor=pool}={}){
  if(campaignId!==null&&campaignId!==undefined){
