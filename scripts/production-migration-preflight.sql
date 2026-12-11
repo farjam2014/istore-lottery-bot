@@ -419,6 +419,7 @@ FROM (
   UNION ALL SELECT 'discount_code_search_sessions'
   UNION ALL SELECT 'discount_product_groups'
   UNION ALL SELECT 'discount_offer_message_templates'
+  UNION ALL SELECT 'discount_offer_message_admin_sessions'
 ) expected
 LEFT JOIN information_schema.TABLES actual
   ON actual.TABLE_SCHEMA=DATABASE() AND actual.TABLE_NAME=expected.table_name

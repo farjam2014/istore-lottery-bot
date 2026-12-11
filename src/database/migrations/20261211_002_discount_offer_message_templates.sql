@@ -23,13 +23,16 @@ PREPARE discount_offer_snapshot_stmt FROM @discount_offer_snapshot_ddl;
 EXECUTE discount_offer_snapshot_stmt;
 DEALLOCATE PREPARE discount_offer_snapshot_stmt;
 
-ALTER TABLE discount_admin_sessions
-  MODIFY COLUMN step ENUM(
-    'offer_group','offer_mode','offer_values','offer_expiry','offer_confirm',
-    'redeem_code','redeem_group','redeem_customer_type','redeem_amount',
-    'group_manage','group_name','group_rename',
-    'message_template_text','message_template_photo','message_template_confirm'
-  ) NOT NULL;
+CREATE TABLE IF NOT EXISTS discount_offer_message_admin_sessions (
+  telegram_user_id BIGINT NOT NULL PRIMARY KEY,
+  step ENUM('message_template_text','message_template_photo','message_template_confirm') NOT NULL,
+  campaign_id BIGINT UNSIGNED NULL,
+  payload JSON NOT NULL,
+  last_update_id BIGINT NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_discount_offer_message_admin_session_updated(updated_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO discount_offer_message_templates(scope_key,campaign_id,message_text,poster_file_id,updated_by)
 VALUES('default',NULL,'✨ پیشنهاد ویژه iStore\n\n{{name}} عزیز، به پاس همراهی شما در کمپین «{{campaign}}»، یک پیشنهاد ویژه از iStore برایتان در نظر گرفته‌ایم.\n\nبرای اطلاع از جزئیات و استفاده از پیشنهاد، با فروشگاه iStore در ارتباط باشید.',NULL,'0')
