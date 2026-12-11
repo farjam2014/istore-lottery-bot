@@ -21,3 +21,10 @@ test('discount search detail reads audit history and redemption attempts without
   assert.match(source,/campaign_discount_codes/);
   assert.doesNotMatch(source,/pending_admin_approval/);
 });
+
+test('discount management home exposes search separately from code redemption',async()=>{
+  const source=await readFile(new URL('../../src/bot/handlers/discount-admin.handler.js',import.meta.url),'utf8');
+  assert.match(source,/جست‌وجو و پیگیری کد تخفیف کاربران/);
+  assert.match(source,/admin:discount-search/);
+  assert.match(source,/استعلام و اعمال کد تخفیف/);
+});

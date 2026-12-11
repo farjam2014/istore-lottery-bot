@@ -87,6 +87,7 @@ async function showDiscountHome(ctx){
     else if(canManage(ctx))buttons.push([Markup.button.callback('➕ ایجاد تخفیف | '+label,'admin:discount:offer:'+campaign.id)]);
   }
   if(canRedeem(ctx))buttons.unshift([Markup.button.callback('🔎 استعلام و اعمال کد تخفیف','admin:discount:redeem')]);
+  if(canRedeem(ctx))buttons.unshift([Markup.button.callback('🔍 جست‌وجو و پیگیری کد تخفیف کاربران','admin:discount-search')]);
   buttons.push([Markup.button.callback('↩️ بازگشت به پنل مدیریت','admin:home')]);
   return respond(ctx,'🎫 مدیریت تخفیف‌های کمپین\n\nپس از تکمیل قرعه‌کشی می‌توانید برای غیر برندگان واجد شرایط، یک کد تخفیف اختصاصی صادر کنید. گروه‌های کالا و نرخ هر گروه را خودتان تعریف می‌کنید.',Markup.inlineKeyboard(buttons));
 }
