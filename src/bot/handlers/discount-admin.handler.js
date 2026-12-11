@@ -131,14 +131,18 @@ async function showDiscountHome(ctx){
 }
 
 async function showDiscountOfferMessagePreview(ctx,session){
- const text=renderDiscountOfferMessage({messageText:session.payload.messageText,name:'دوست iStore',campaignTitle:session.campaign_id?'کمپین نمونه #'+session.campaign_id:'کمپین نمونه'});
  const keyboard=Markup.inlineKeyboard([[Markup.button.callback('✅ ذخیره قالب پیام','admin:discount:message-template:save:'+session.last_update_id)],[Markup.button.callback('✏️ ویرایش متن','admin:discount:message-template:edit:'+session.last_update_id)],[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+session.last_update_id)]]);
+ let text;
+ try{text=renderDiscountOfferMessage({messageText:session.payload.messageText,name:'دوست iStore',campaignTitle:session.campaign_id?'کمپین نمونه #'+session.campaign_id:'کمپین نمونه'});}
+ catch(error){return respond(ctx,'پیش‌نمایش پیام تبلیغاتی ممکن نیست: '+(error.message||'متن نهایی بیش از حد مجاز است.')+'\nمتن را کوتاه کنید یا ویرایش کنید.',keyboard);}
  if(session.payload.posterFileId)return ctx.replyWithPhoto(session.payload.posterFileId,{caption:text,reply_markup:keyboard.reply_markup});
  return respond(ctx,'پیش‌نمایش پیام تبلیغاتی iStore\n\n'+text,keyboard);
 }
 async function showDiscountCodeNotificationPreview(ctx,session){
- const text=renderDiscountCodeNotification({messageText:session.payload.messageText,campaignTitle:'PROJECT 13',code:'UST-0123456789ABCDEF',groups:'• گوشی — درصدی (۲٪)\n• لوازم جانبی — مبلغ ثابت (۵۰۰٬۰۰۰ ریال)',expiresAt:'۱۴۰۵/۱۲/۳۰ ۲۳:۵۹'});
  const keyboard=Markup.inlineKeyboard([[Markup.button.callback('✅ ذخیره قالب پیام','admin:discount:message-template:save:'+session.last_update_id)],[Markup.button.callback('✏️ ویرایش متن','admin:discount:message-template:edit:'+session.last_update_id)],[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+session.last_update_id)]]);
+ let text;
+ try{text=renderDiscountCodeNotification({messageText:session.payload.messageText,campaignTitle:'PROJECT 13',code:'UST-0123456789ABCDEF',groups:'• گوشی — درصدی (۲٪)\n• لوازم جانبی — مبلغ ثابت (۵۰۰٬۰۰۰ ریال)',expiresAt:'۱۴۰۵/۱۲/۳۰ ۲۳:۵۹'});}
+ catch(error){return respond(ctx,'پیش‌نمایش پیام اصلی ممکن نیست: '+(error.message||'متن نهایی بیش از حد مجاز است.')+'\nمتن را کوتاه کنید یا ویرایش کنید.',keyboard);}
  if(session.payload.posterFileId)return ctx.replyWithPhoto(session.payload.posterFileId,{caption:text,reply_markup:keyboard.reply_markup});
  return respond(ctx,'پیش‌نمایش پیام اصلی کد تخفیف\n\n'+text,keyboard);
 }
