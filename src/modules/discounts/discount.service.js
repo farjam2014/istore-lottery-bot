@@ -283,7 +283,7 @@ export async function processDiscountOfferIssuance({limit=25}={}){
               ?'درصدی ('+(Number(rule.percentBasisPoints)/100)+'٪)'
               :'مبلغ ثابت ('+money(rule.fixedAmount)+' ریال)';
             return '• '+rule.label+' — '+method;
-          }).join('\\n');
+          }).join('\n');
           primaryText=renderDiscountCodeNotification({
             messageText:template.message_text||template.messageText,
             campaignTitle:row.campaign_title,
