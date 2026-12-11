@@ -15,7 +15,7 @@ import {
   setDiscountProductGroupStatus
 } from '../../modules/discounts/discount.service.js';
 import {formatTehranDateTime,parseJalaliDateTime} from '../../shared/datetime.js';
-import {getDiscountOfferMessageTemplate,renderDiscountOfferMessage,saveDiscountOfferMessageTemplate} from '../../modules/discounts/discount-offer-message.service.js';
+import {getDiscountOfferMessageTemplate,getDiscountCodeNotificationTemplate,renderDiscountOfferMessage,renderDiscountCodeNotification,saveDiscountOfferMessageTemplate,saveDiscountCodeNotificationTemplate} from '../../modules/discounts/discount-offer-message.service.js';
 
 const canManage=ctx=>Boolean(ctx.from?.id&&isConfiguredSuperAdmin(ctx.from.id));
 const canRedeem=ctx=>Boolean(ctx.from?.id&&isConfiguredSuperAdmin(ctx.from.id));
@@ -105,7 +105,8 @@ async function showDiscountHome(ctx){
   const campaigns=await listDiscountCampaigns();
   const buttons=[];
   if(canManage(ctx))buttons.push([Markup.button.callback('🗂 مدیریت گروه‌های کالایی','admin:discount:groups')]);
-  if(canManage(ctx))buttons.push([Markup.button.callback('✨ تنظیم پیام ویژه iStore و پوستر','admin:discount:message-template')]);
+  if(canManage(ctx))buttons.push([Markup.button.callback('✉️ تنظیم پیام اصلی کد تخفیف و پوستر','admin:discount:code-notification-template')]);
+  if(canManage(ctx))buttons.push([Markup.button.callback('✨ تنظیم پیام تبلیغاتی iStore و پوستر','admin:discount:message-template')]);
   for(const campaign of campaigns){
     const label='#'+campaign.id+' '+String(campaign.title).slice(0,30);
     if(campaign.offer_id)buttons.push([Markup.button.callback('📊 گزارش تخفیف | '+label,'admin:discount:report:'+campaign.id)]);
@@ -121,11 +122,24 @@ async function showDiscountOfferMessagePreview(ctx,session){
  const text=renderDiscountOfferMessage({messageText:session.payload.messageText,name:'دوست iStore',campaignTitle:session.campaign_id?'کمپین نمونه #'+session.campaign_id:'کمپین نمونه'});
  const keyboard=Markup.inlineKeyboard([[Markup.button.callback('✅ ذخیره قالب پیام','admin:discount:message-template:save:'+session.last_update_id)],[Markup.button.callback('✏️ ویرایش متن','admin:discount:message-template:edit:'+session.last_update_id)],[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+session.last_update_id)]]);
  if(session.payload.posterFileId)return ctx.replyWithPhoto(session.payload.posterFileId,{caption:text,reply_markup:keyboard.reply_markup});
- return respond(ctx,'پیش‌نمایش پیام ویژه iStore\n\n'+text,keyboard);
+ return respond(ctx,'پیش‌نمایش پیام تبلیغاتی iStore\n\n'+text,keyboard);
+}
+async function showDiscountCodeNotificationPreview(ctx,session){
+ const text=renderDiscountCodeNotification({messageText:session.payload.messageText,campaignTitle:'PROJECT 13',code:'UST-0123456789ABCDEF',groups:'• گوشی — درصدی (۲٪)\n• لوازم جانبی — مبلغ ثابت (۵۰۰٬۰۰۰ ریال)',expiresAt:'۱۴۰۵/۱۲/۳۰ ۲۳:۵۹'});
+ const keyboard=Markup.inlineKeyboard([[Markup.button.callback('✅ ذخیره قالب پیام','admin:discount:message-template:save:'+session.last_update_id)],[Markup.button.callback('✏️ ویرایش متن','admin:discount:message-template:edit:'+session.last_update_id)],[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+session.last_update_id)]]);
+ if(session.payload.posterFileId)return ctx.replyWithPhoto(session.payload.posterFileId,{caption:text,reply_markup:keyboard.reply_markup});
+ return respond(ctx,'پیش‌نمایش پیام اصلی کد تخفیف\n\n'+text,keyboard);
+}
+async function showMessageTemplatePreview(ctx,session){
+ return session.payload.templateType==='code_notification'?showDiscountCodeNotificationPreview(ctx,session):showDiscountOfferMessagePreview(ctx,session);
 }
 async function startDiscountOfferMessageTemplateEdit(ctx,campaignId=null){
  const current=await getDiscountOfferMessageTemplate({campaignId});
- return saveMessageTemplateSession(ctx,'message_template_text',{campaign_id:campaignId,payload:{scopeKey:campaignId===null?'default':'campaign:'+campaignId,messageText:current.message_text,posterFileId:current.poster_file_id||null,previousPosterFileId:current.poster_file_id||null}});
+ return saveMessageTemplateSession(ctx,'message_template_text',{campaign_id:campaignId,payload:{templateType:'special_offer',scopeKey:campaignId===null?'default':'campaign:'+campaignId,messageText:current.message_text,posterFileId:current.poster_file_id||null,previousPosterFileId:current.poster_file_id||null}});
+}
+async function startDiscountCodeNotificationTemplateEdit(ctx,campaignId=null){
+ const current=await getDiscountCodeNotificationTemplate({campaignId});
+ return saveMessageTemplateSession(ctx,'code_notification_text',{campaign_id:campaignId,payload:{templateType:'code_notification',scopeKey:campaignId===null?'default':'campaign:'+campaignId,messageText:current.message_text,posterFileId:current.poster_file_id||null,previousPosterFileId:current.poster_file_id||null}});
 }
 async function showGroupManager(ctx,session){
   const groups=await listDiscountProductGroups({includeInactive:true});
@@ -242,6 +256,28 @@ export function registerDiscountAdminHandlers(bot){
     return showDiscountHome(ctx);
   });
 
+  bot.action('admin:discount:code-notification-template',async ctx=>{
+    if(!canManage(ctx))return denied(ctx);
+    await ctx.answerCbQuery();
+    return respond(ctx,'تنظیمات پیام اصلی کد تخفیف را انتخاب کنید. این پیام شامل کد، گروه‌های تخفیف و دکمه انتخاب گروه است؛ پوستر اختیاری است.',Markup.inlineKeyboard([[Markup.button.callback('🌐 قالب عمومی پیام اصلی','admin:discount:code-notification-template:default')],[Markup.button.callback('🎯 تنظیم برای یک کمپین','admin:discount:code-notification-template:campaigns')],[Markup.button.callback('↩️ بازگشت','admin:discounts')]]));
+  });
+  bot.action('admin:discount:code-notification-template:default',async ctx=>{
+    if(!canManage(ctx))return denied(ctx);
+    try{const s=await startDiscountCodeNotificationTemplateEdit(ctx,null);await ctx.answerCbQuery();return respond(ctx,'متن پیام اصلی کد تخفیف را ارسال کنید. متن کاملاً قابل ویرایش است. متغیرها:\n{{campaign}} نام کمپین، {{code}} کد تخفیف، {{groups}} گروه‌ها و میزان تخفیف، {{expires_at}} تاریخ اعتبار.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+s.last_update_id)]]));}
+    catch(error){return ctx.answerCbQuery(error.message||'بارگذاری قالب پیام ناموفق بود.',{show_alert:true});}
+  });
+  bot.action('admin:discount:code-notification-template:campaigns',async ctx=>{
+    if(!canManage(ctx))return denied(ctx);
+    const campaigns=(await listDiscountCampaigns()).filter(c=>!c.offer_id);const buttons=campaigns.map(c=>[Markup.button.callback('#'+c.id+' '+String(c.title).slice(0,35),'admin:discount:code-notification-template:campaign:'+c.id)]);
+    buttons.push([Markup.button.callback('↩️ بازگشت','admin:discount:code-notification-template')]);await ctx.answerCbQuery();
+    return respond(ctx,campaigns.length?'کمپینی را برای قالب اختصاصی پیام اصلی انتخاب کنید. قالب اختصاصی فقط پیش از ایجاد طرح تخفیف قابل تغییر است.':'کمپین واجد شرایطی بدون طرح تخفیف وجود ندارد. قالب عمومی برای کمپین‌های آینده قابل ویرایش است.',Markup.inlineKeyboard(buttons));
+  });
+  bot.action(/^admin:discount:code-notification-template:campaign:(\d+)$/,async ctx=>{
+    if(!canManage(ctx))return denied(ctx);
+    try{const campaign=(await listDiscountCampaigns()).find(item=>Number(item.id)===Number(ctx.match[1])&&!item.offer_id);if(!campaign)throw new Error('طرح تخفیف این کمپین قبلاً ایجاد شده یا کمپین واجد شرایط نیست؛ قالب پیام آن قابل تغییر نیست.');const s=await startDiscountCodeNotificationTemplateEdit(ctx,Number(ctx.match[1]));await ctx.answerCbQuery();return respond(ctx,'متن پیام اصلی کمپین #'+ctx.match[1]+' را ارسال کنید. متغیرها: {{campaign}}، {{code}}، {{groups}} و {{expires_at}}.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+s.last_update_id)]]));}
+    catch(error){return ctx.answerCbQuery(error.message||'بارگذاری قالب کمپین ناموفق بود.',{show_alert:true});}
+  });
+
   bot.action('admin:discount:message-template',async ctx=>{
     if(!canManage(ctx))return denied(ctx);
     await ctx.answerCbQuery();
@@ -265,14 +301,18 @@ export function registerDiscountAdminHandlers(bot){
   });
   bot.action(/^admin:discount:message-template:save:(\d+)$/,async ctx=>{
     if(!canManage(ctx))return denied(ctx);const s=await getMessageTemplateSession(ctx.from.id);
-    if(!s||s.step!=='message_template_confirm'||Number(s.last_update_id)!==Number(ctx.match[1]))return ctx.answerCbQuery('این پیش‌نمایش قدیمی است.',{show_alert:true});
-    try{await saveDiscountOfferMessageTemplate({campaignId:s.campaign_id===null?null:Number(s.campaign_id),messageText:s.payload.messageText,posterFileId:s.payload.posterFileId||null,updatedBy:ctx.from.id});await clearMessageTemplateSession(ctx.from.id,s.last_update_id);await ctx.answerCbQuery('قالب ذخیره شد.');return showDiscountHome(ctx);}
-    catch(error){return ctx.answerCbQuery(error.message||'ذخیره قالب ناموفق بود.',{show_alert:true});}
+    if(!s||!['message_template_confirm','code_notification_confirm'].includes(s.step)||Number(s.last_update_id)!==Number(ctx.match[1]))return ctx.answerCbQuery('این پیش‌نمایش قدیمی است.',{show_alert:true});
+    try{
+      const args={campaignId:s.campaign_id===null?null:Number(s.campaign_id),messageText:s.payload.messageText,posterFileId:s.payload.posterFileId||null,updatedBy:ctx.from.id};
+      if(s.payload.templateType==='code_notification')await saveDiscountCodeNotificationTemplate(args);else await saveDiscountOfferMessageTemplate(args);
+      await clearMessageTemplateSession(ctx.from.id,s.last_update_id);await ctx.answerCbQuery('قالب ذخیره شد.');return showDiscountHome(ctx);
+    }catch(error){return ctx.answerCbQuery(error.message||'ذخیره قالب ناموفق بود.',{show_alert:true});}
   });
   bot.action(/^admin:discount:message-template:edit:(\d+)$/,async ctx=>{
-    if(!canManage(ctx))return denied(ctx);const s=await getSession(ctx.from.id);
-    if(!s||s.step!=='message_template_confirm'||Number(s.last_update_id)!==Number(ctx.match[1]))return ctx.answerCbQuery('این پیش‌نمایش قدیمی است.',{show_alert:true});
-    const saved=await saveMessageTemplateSession(ctx,'message_template_text',{payload:{...s.payload}});await ctx.answerCbQuery();
+    if(!canManage(ctx))return denied(ctx);const s=await getMessageTemplateSession(ctx.from.id);
+    if(!s||!['message_template_confirm','code_notification_confirm'].includes(s.step)||Number(s.last_update_id)!==Number(ctx.match[1]))return ctx.answerCbQuery('این پیش‌نمایش قدیمی است.',{show_alert:true});
+    const nextStep=s.payload.templateType==='code_notification'?'code_notification_text':'message_template_text';
+    const saved=await saveMessageTemplateSession(ctx,nextStep,{payload:{...s.payload}});await ctx.answerCbQuery();
     return respond(ctx,'متن جدید پیام را ارسال کنید.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+saved.last_update_id)]]));
   });
   bot.action('admin:discount:groups',async ctx=>{
@@ -476,27 +516,30 @@ export function registerDiscountAdminHandlers(bot){
 
   bot.on('photo',async(ctx,next)=>{
     if(!canManage(ctx))return next();const s=await getMessageTemplateSession(ctx.from.id);
-    if(!s||s.step!=='message_template_photo')return next();
+    if(!s||!['message_template_photo','code_notification_photo'].includes(s.step))return next();
     const updateId=Number(ctx.update?.update_id);
     if(!Number.isSafeInteger(updateId)||updateId<=Number(s.last_update_id))return respond(ctx,'این تصویر قدیمی یا تکراری است؛ پوستر را دوباره ارسال کنید.');
-    const saved=await saveMessageTemplateSession(ctx,'message_template_confirm',{payload:{...s.payload,posterFileId:ctx.message.photo.at(-1).file_id}});
-    return showDiscountOfferMessagePreview(ctx,saved);
+    const confirmStep=s.step==='code_notification_photo'?'code_notification_confirm':'message_template_confirm';
+    const saved=await saveMessageTemplateSession(ctx,confirmStep,{payload:{...s.payload,posterFileId:ctx.message.photo.at(-1).file_id}});
+    return showMessageTemplatePreview(ctx,saved);
   });
   bot.on('text',async(ctx,next)=>{
     if(!canManage(ctx)&&!canRedeem(ctx))return next();
     const raw=ctx.message.text.trim();
     const templateSession=canManage(ctx)?await getMessageTemplateSession(ctx.from.id):null;
-    if(templateSession&&['message_template_text','message_template_photo'].includes(templateSession.step)){
+    if(templateSession&&['message_template_text','message_template_photo','code_notification_text','code_notification_photo'].includes(templateSession.step)){
       const updateId=Number(ctx.update?.update_id);
       if(!Number.isSafeInteger(updateId)||updateId<=Number(templateSession.last_update_id))return respond(ctx,'این پیام قدیمی یا تکراری است؛ مرحله تنظیم پیام را دوباره باز کنید.');
       if(/^\/cancel(?:@\w+)?$/i.test(raw)){await clearMessageTemplateSession(ctx.from.id,templateSession.last_update_id);return showDiscountHome(ctx);}
-      if(templateSession.step==='message_template_text'){
+      if(['message_template_text','code_notification_text'].includes(templateSession.step)){
         if(raw.length<1||raw.length>1024)return respond(ctx,'متن پیام باید بین ۱ تا ۱۰۲۴ نویسه باشد.');
-        const saved=await saveMessageTemplateSession(ctx,'message_template_photo',{payload:{...templateSession.payload,messageText:raw,posterFileId:null}});
+        const photoStep=templateSession.step==='code_notification_text'?'code_notification_photo':'message_template_photo';
+        const saved=await saveMessageTemplateSession(ctx,photoStep,{payload:{...templateSession.payload,messageText:raw,posterFileId:null}});
         return respond(ctx,'متن دریافت شد. اکنون پوستر را به‌صورت عکس ارسال کنید. برای حذف/نداشتن پوستر «-» و برای حفظ پوستر قبلی /keep را بفرستید.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+saved.last_update_id)]]));
       }
-      if(raw==='-'){const saved=await saveMessageTemplateSession(ctx,'message_template_confirm',{payload:{...templateSession.payload,posterFileId:null}});return showDiscountOfferMessagePreview(ctx,saved);}
-      if(raw.toLowerCase()==='/keep'){const saved=await saveMessageTemplateSession(ctx,'message_template_confirm',{payload:{...templateSession.payload,posterFileId:templateSession.payload.previousPosterFileId||null}});return showDiscountOfferMessagePreview(ctx,saved);}
+      const confirmStep=templateSession.step==='code_notification_photo'?'code_notification_confirm':'message_template_confirm';
+      if(raw==='-'){const saved=await saveMessageTemplateSession(ctx,confirmStep,{payload:{...templateSession.payload,posterFileId:null}});return showMessageTemplatePreview(ctx,saved);}
+      if(raw.toLowerCase()==='/keep'){const saved=await saveMessageTemplateSession(ctx,confirmStep,{payload:{...templateSession.payload,posterFileId:templateSession.payload.previousPosterFileId||null}});return showMessageTemplatePreview(ctx,saved);}
       if(raw.startsWith('/'))return next();
       return respond(ctx,'یک عکس پوستر، «-» برای حذف پوستر، یا /keep برای حفظ پوستر قبلی ارسال کنید.');
     }

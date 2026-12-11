@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {
   DEFAULT_DISCOUNT_OFFER_MESSAGE,
+  DEFAULT_DISCOUNT_CODE_NOTIFICATION_MESSAGE,
   validateDiscountOfferMessage,
-  renderDiscountOfferMessage
+  renderDiscountOfferMessage,
+  renderDiscountCodeNotification
 } from '../../src/modules/discounts/discount-offer-message.service.js';
 
 test('default special-offer copy uses the exact iStore brand spelling and supported placeholders',()=>{
@@ -12,6 +14,17 @@ test('default special-offer copy uses the exact iStore brand spelling and suppor
   assert.doesNotMatch(DEFAULT_DISCOUNT_OFFER_MESSAGE,/UStore|IStore|istore/);
   assert.match(DEFAULT_DISCOUNT_OFFER_MESSAGE,/\{\{name\}\}/);
   assert.match(DEFAULT_DISCOUNT_OFFER_MESSAGE,/\{\{campaign\}\}/);
+});
+
+test('default primary discount-code notification uses iStore and supports its delivery placeholders',()=>{
+  assert.match(DEFAULT_DISCOUNT_CODE_NOTIFICATION_MESSAGE,/iStore/);
+  assert.doesNotMatch(DEFAULT_DISCOUNT_CODE_NOTIFICATION_MESSAGE,/UStore/);
+  for(const token of ['{{campaign}}','{{code}}','{{groups}}','{{expires_at}}'])assert.ok(DEFAULT_DISCOUNT_CODE_NOTIFICATION_MESSAGE.includes(token));
+});
+
+test('primary discount-code notification renders editable copy and required values',()=>{
+  const text=renderDiscountCodeNotification({messageText:'{{campaign}} | {{code}} | {{groups}} | {{expires_at}}',campaignTitle:'PROJECT 13',code:'UST-0123456789ABCDEF',groups:'گوشی — ۲٪',expiresAt:'۱۴۰۵/۱۲/۳۰'});
+  assert.equal(text,'PROJECT 13 | UST-0123456789ABCDEF | گوشی — ۲٪ | ۱۴۰۵/۱۲/۳۰');
 });
 
 test('special-offer message renders only the intended user and campaign placeholders',()=>{
@@ -34,6 +47,8 @@ test('discount issuance snapshots the chosen template and queues the special mes
   const source=readFileSync(new URL('../../src/modules/discounts/discount.service.js',import.meta.url),'utf8');
   assert.match(source,/message_template_snapshot/);
   assert.match(source,/JSON\.stringify\(await getDiscountOfferMessageTemplate/);
+  assert.match(source,/JSON\.stringify\(await getDiscountCodeNotificationTemplate/);
+  assert.match(source,/code_notification_template_snapshot/);
   const original=source.indexOf('text:notification.text');
   const special=source.indexOf('const specialMessage=renderDiscountOfferMessage');
   assert.ok(original>=0&&special>original,'The original code message must be queued before the separate iStore message.');
@@ -46,7 +61,7 @@ test('discount issuance snapshots the chosen template and queues the special mes
 
 test('admin template editor supports global and campaign scopes, preview, poster upload, and explicit save',()=>{
   const source=readFileSync(new URL('../../src/bot/handlers/discount-admin.handler.js',import.meta.url),'utf8');
-  for(const fragment of ['admin:discount:message-template:default','admin:discount:message-template:campaigns','admin:discount:message-template:campaign:','admin:discount:message-template:save:','ctx.replyWithPhoto','{{name}}','{{campaign}}']){
+  for(const fragment of ['admin:discount:message-template:default','admin:discount:message-template:campaigns','admin:discount:message-template:campaign:','admin:discount:code-notification-template:default','admin:discount:code-notification-template:campaigns','admin:discount:code-notification-template:campaign:','admin:discount:message-template:save:','ctx.replyWithPhoto','{{name}}','{{campaign}}','{{code}}','{{groups}}','{{expires_at}}']){
     assert.ok(source.includes(fragment),'Missing special-offer editor behavior: '+fragment);
   }
 });
@@ -54,6 +69,8 @@ test('admin template editor supports global and campaign scopes, preview, poster
 test('special-offer editor uses a dedicated session table and leaves the existing discount wizard untouched',()=>{
   const migration=readFileSync(new URL('../../src/database/migrations/20261211_002_discount_offer_message_templates.sql',import.meta.url),'utf8');
   assert.match(migration,/CREATE TABLE IF NOT EXISTS discount_offer_message_admin_sessions/);
+  assert.match(migration,/CREATE TABLE IF NOT EXISTS discount_code_notification_templates/);
+  assert.match(migration,/code_notification_template_snapshot/);
   assert.doesNotMatch(migration,/ALTER TABLE discount_admin_sessions/);
   const handler=readFileSync(new URL('../../src/bot/handlers/discount-admin.handler.js',import.meta.url),'utf8');
   assert.match(handler,/getMessageTemplateSession/);

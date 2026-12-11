@@ -420,6 +420,7 @@ FROM (
   UNION ALL SELECT 'discount_product_groups'
   UNION ALL SELECT 'discount_offer_message_templates'
   UNION ALL SELECT 'discount_offer_message_admin_sessions'
+  UNION ALL SELECT 'discount_code_notification_templates'
 ) expected
 LEFT JOIN information_schema.TABLES actual
   ON actual.TABLE_SCHEMA=DATABASE() AND actual.TABLE_NAME=expected.table_name
@@ -453,9 +454,10 @@ WHERE table_schema=DATABASE()
     OR (table_name='telegram_update_inbox' AND column_name IN ('update_id','payload','status','attempts','available_at','locked_at','lease_token','completed_at','last_error'))
     OR (table_name='campaign_broadcast_targets' AND column_name IN ('job_id','campaign_id','audience_scope','message_kind','scheduled_at'))
     OR (table_name='campaign_broadcast_admin_sessions' AND column_name IN ('telegram_user_id','step','campaign_id','audience_scope','message_kind','mode','scheduled_at','last_update_id'))
-    OR (table_name='campaign_discount_offers' AND column_name IN ('campaign_id','status','target_scope','rules_json','message_template_snapshot','expires_at'))
+    OR (table_name='campaign_discount_offers' AND column_name IN ('campaign_id','status','target_scope','rules_json','message_template_snapshot','code_notification_template_snapshot','expires_at'))
     OR (table_name='discount_offer_message_templates' AND column_name IN ('scope_key','campaign_id','message_text','poster_file_id','updated_by'))
     OR (table_name='discount_offer_message_admin_sessions' AND column_name IN ('telegram_user_id','step','campaign_id','payload','last_update_id','updated_at'))
+    OR (table_name='discount_code_notification_templates' AND column_name IN ('scope_key','campaign_id','message_text','poster_file_id','updated_by'))
     OR (table_name='campaign_discount_codes' AND column_name IN ('offer_id','participant_id','code','rules_snapshot','selected_product_group_id','status','expires_at','reserved_until'))
     OR (table_name='campaign_discount_offer_recipients' AND column_name IN ('offer_id','participant_id','chat_id','status','discount_code_id'))
     OR (table_name='campaign_discount_redemptions' AND column_name IN ('discount_code_id','customer_type','product_group_id','product_group','purchase_amount_rial','fixed_discount_rial','discount_amount_rial','final_amount_rial','status','confirmation_expires_at'))
