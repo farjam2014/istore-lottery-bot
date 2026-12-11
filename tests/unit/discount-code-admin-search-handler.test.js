@@ -29,3 +29,25 @@ test('discount management home exposes search separately from code redemption',a
   assert.match(source,/admin:discount-search/);
   assert.match(source,/استعلام و اعمال کد تخفیف/);
 });
+
+
+test('discount search filter callbacks are registered and apply the selected status to the stored search',async()=>{
+  const source=await readFile(new URL('../../src/bot/handlers/discount-code-search.handler.js',import.meta.url),'utf8');
+  assert.match(source,/bot\.action\(\/\^admin:discount-search:filter:\(all\|unused\|redeemed\|expired\|pending\)/);
+  assert.match(source,/status_filter:ctx\.match\[1\]/);
+  assert.match(source,/return showResults\(ctx,saved\)/);
+});
+
+test('discount search input is isolated from an active discount wizard without deleting either session',async()=>{
+  const source=await readFile(new URL('../../src/bot/handlers/discount-code-search.handler.js',import.meta.url),'utf8');
+  assert.match(source,/SELECT step FROM discount_admin_sessions/);
+  assert.match(source,/نشست جست‌وجو و اطلاعات آن حفظ شده است/);
+  const register=await readFile(new URL('../../src/bot/register.js',import.meta.url),'utf8');
+  assert.ok(register.indexOf('registerDiscountCodeSearchHandlers(bot)')<register.indexOf('registerDiscountAdminHandlers(bot)'));
+});
+
+test('Iranian mobile normalization accepts 0098 international dialing prefix',async()=>{
+  const {buildDiscountCodeSearch}=await import('../../src/modules/discounts/discount-code-search.js');
+  const result=buildDiscountCodeSearch('00989123456789');
+  assert.ok(result.params.includes('%+989123456789%'));
+});
