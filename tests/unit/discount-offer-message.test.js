@@ -126,7 +126,9 @@ test('discount issuance validates expanded messages before inserting a code and 
   const optionalMessage=issuance.slice(issuance.indexOf('if(row.message_template_snapshot)'),insert);
   assert.match(optionalMessage,/specialMessageSkipped=true/);
   assert.doesNotMatch(optionalMessage,/continue;/,'A failed optional promotional message must not prevent the primary code from being issued.');
-  assert.match(issuance,/discount\.offer_message_skipped/);
+  assert.match(issuance,/discount\.offer_message_skipped','campaign_discount_code'/);
+  const search=readFileSync(new URL('../../src/bot/handlers/discount-code-search.handler.js',import.meta.url),'utf8');
+  assert.match(search,/discount\.offer_message_skipped.*پیام تبلیغاتی دوم ارسال نشد/);
 });
 
 test('discount and template editor sessions exclude active search and each other',()=>{
