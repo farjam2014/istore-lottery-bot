@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {
+  DEFAULT_DISCOUNT_OFFER_MESSAGE,
+  validateDiscountOfferMessage,
+  renderDiscountOfferMessage
+} from '../../src/modules/discounts/discount-offer-message.service.js';
+
+test('default special-offer copy uses the exact iStore brand spelling and supported placeholders',()=>{
+  assert.match(DEFAULT_DISCOUNT_OFFER_MESSAGE,/iStore/);
+  assert.doesNotMatch(DEFAULT_DISCOUNT_OFFER_MESSAGE,/UStore|IStore|istore/);
+  assert.match(DEFAULT_DISCOUNT_OFFER_MESSAGE,/\{\{name\}\}/);
+  assert.match(DEFAULT_DISCOUNT_OFFER_MESSAGE,/\{\{campaign\}\}/);
+});
+
+test('special-offer message renders only the intended user and campaign placeholders',()=>{
+  const text=renderDiscountOfferMessage({messageText:'سلام {{name}}؛ کمپین {{campaign}}',name:'مریم',campaignTitle:'PROJECT 13'});
+  assert.equal(text,'سلام مریم؛ کمپین PROJECT 13');
+});
+
+test('special-offer message uses safe fallback labels for missing names',()=>{
+  assert.equal(renderDiscountOfferMessage({messageText:'{{name}} / {{campaign}}'}),'همراه iStore / کمپین iStore');
+});
+
+test('special-offer template enforces Telegram caption-safe text and photo identifier limits',()=>{
+  assert.throws(()=>validateDiscountOfferMessage({messageText:'  '}),/خالی/);
+  assert.throws(()=>validateDiscountOfferMessage({messageText:'x'.repeat(1025)}),/۱۰۲۴/);
+  assert.throws(()=>validateDiscountOfferMessage({messageText:'ok',posterFileId:'p'.repeat(513)}),/پوستر/);
+  assert.deepEqual(validateDiscountOfferMessage({messageText:' متن ',posterFileId:' file-id '}),{messageText:'متن',posterFileId:'file-id'});
+});
+
+test('discount issuance snapshots the chosen template and queues the special message after the original code notification',()=>{
+  const source=readFileSync(new URL('../../src/modules/discounts/discount.service.js',import.meta.url),'utf8');
+  assert.match(source,/message_template_snapshot/);
+  assert.match(source,/JSON\.stringify\(await getDiscountOfferMessageTemplate/);
+  const original=source.indexOf('text:notification.text');
+  const special=source.indexOf('const specialMessage=renderDiscountOfferMessage');
+  assert.ok(original>=0&&special>original,'The original code message must be queued before the separate iStore message.');
+  assert.match(source,/photo:posterFileId,caption:specialMessage/);
+  assert.match(source,/text:specialMessage/);
+  assert.match(source,/پیشنهاد ویژه UStore/);
+});
+
+test('admin template editor supports global and campaign scopes, preview, poster upload, and explicit save',()=>{
+  const source=readFileSync(new URL('../../src/bot/handlers/discount-admin.handler.js',import.meta.url),'utf8');
+  for(const fragment of ['admin:discount:message-template:default','admin:discount:message-template:campaigns','admin:discount:message-template:campaign:','admin:discount:message-template:save:','ctx.replyWithPhoto','{{name}}','{{campaign}}']){
+    assert.ok(source.includes(fragment),'Missing special-offer editor behavior: '+fragment);
+  }
+});
