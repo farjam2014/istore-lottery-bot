@@ -21,7 +21,9 @@ export function buildDiscountCodeSearch(query){
   const phoneCandidates=new Set();
   if(digits.length>=7){
     phoneCandidates.add(compactPhone);
-    if(digits.startsWith('09'))phoneCandidates.add('+98'+digits.slice(1));
+    if(digits.startsWith('0098')&&digits.length>=13)phoneCandidates.add('+98'+digits.slice(4));
+    else if(digits.startsWith('98')&&digits.length>=11)phoneCandidates.add('+'+digits);
+    else if(digits.startsWith('09'))phoneCandidates.add('+98'+digits.slice(1));
     else if(digits.startsWith('989'))phoneCandidates.add('+'+digits);
     else if(compactPhone.startsWith('+989'))phoneCandidates.add('+'+digits);
   }
