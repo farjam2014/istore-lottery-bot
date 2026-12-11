@@ -19,7 +19,8 @@ const eventLabels={
   'discount.redemption_confirm':'تأیید خرید توسط مشتری',
   'discount.redemption_reject':'رد اطلاعات خرید توسط مشتری',
   'discount.redemption_expired':'انقضای درخواست تأیید خرید',
-  'discount.code_expired':'انقضای کد تخفیف'
+  'discount.code_expired':'انقضای کد تخفیف',
+  'discount.offer_message_skipped':'پیام تبلیغاتی دوم ارسال نشد؛ قالب یا متن نهایی نامعتبر بود'
 };
 
 async function getSession(id){
