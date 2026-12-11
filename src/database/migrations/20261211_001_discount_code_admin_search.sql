@@ -3,6 +3,7 @@ CREATE TABLE IF NOT EXISTS discount_code_search_sessions (
   step ENUM('query','results') NOT NULL DEFAULT 'query',
   query_text VARCHAR(100) NULL,
   page INT UNSIGNED NOT NULL DEFAULT 0,
+  status_filter ENUM('all','unused','redeemed','expired','pending') NOT NULL DEFAULT 'all',
   last_update_id BIGINT NOT NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

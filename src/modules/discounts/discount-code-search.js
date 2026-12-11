@@ -72,3 +72,18 @@ export const discountRedemptionAdminStatusLabel=Object.freeze({
 export function discountCodeAdminStatus(row){
   return row?.status==='issued'&&Number(row?.is_expired)===1?'expired':String(row?.status??'unknown');
 }
+
+export const discountCodeSearchStatusPredicate=Object.freeze({
+  all:'1=1',
+  unused:"d.status='issued' AND d.expires_at>UTC_TIMESTAMP()",
+  redeemed:"d.status='redeemed'",
+  expired:"d.status='expired' OR (d.status='issued' AND d.expires_at<=UTC_TIMESTAMP())",
+  pending:"d.status='reserved'"
+});
+export const discountCodeSearchStatusLabel=Object.freeze({
+  all:'همه وضعیت‌ها',
+  unused:'استفاده‌نشده',
+  redeemed:'مصرف‌شده',
+  expired:'منقضی',
+  pending:'در انتظار تأیید مشتری'
+});

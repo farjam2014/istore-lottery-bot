@@ -1,5 +1,5 @@
 import {pool} from '../../database/pool.js';
-import {buildDiscountCodeSearch,paginateDiscountCodeResults,discountCodeAdminStatus} from './discount-code-search.js';
+import {buildDiscountCodeSearch,paginateDiscountCodeResults,discountCodeAdminStatus,discountCodeSearchStatusPredicate} from './discount-code-search.js';
 
 const parseJson=value=>{
   if(value&&typeof value==='object')return value;
@@ -7,15 +7,18 @@ const parseJson=value=>{
   try{return JSON.parse(value);}catch{return {};}
 };
 
-export async function searchDiscountCodes({query,page=0,limit=5}={}){
+export async function searchDiscountCodes({query,page=0,limit=5,status='all'}={}){
   const search=buildDiscountCodeSearch(query);
+  const statusPredicate=discountCodeSearchStatusPredicate[status];
+  if(!statusPredicate)throw new TypeError('فیلتر وضعیت کد تخفیف معتبر نیست.');
+  const where=search.where+' AND ('+statusPredicate+')';
   const [[count]]=await pool.execute(
-    'SELECT COUNT(*) AS total FROM campaign_discount_codes d JOIN participants p ON p.id=d.participant_id '+search.where,
+    'SELECT COUNT(*) AS total FROM campaign_discount_codes d JOIN participants p ON p.id=d.participant_id '+where,
     search.params
   );
   const pagination=paginateDiscountCodeResults(page,count?.total,limit);
   const [rows]=await pool.execute(
-    "SELECT d.id,d.code,d.status,IF(d.status='issued' AND d.expires_at<=UTC_TIMESTAMP(),1,0) AS is_expired,d.expires_at,d.issued_at,d.redeemed_at,p.id participant_id,p.full_name,p.phone,p.telegram_username,p.telegram_user_id,c.id campaign_id,c.title campaign_title,(SELECT COUNT(*) FROM campaign_discount_redemptions r WHERE r.discount_code_id=d.id) redemption_count,(SELECT r.status FROM campaign_discount_redemptions r WHERE r.discount_code_id=d.id ORDER BY r.id DESC LIMIT 1) latest_redemption_status FROM campaign_discount_codes d JOIN participants p ON p.id=d.participant_id JOIN campaigns c ON c.id=d.campaign_id "+search.where+" ORDER BY d.id DESC LIMIT ? OFFSET ?",
+    "SELECT d.id,d.code,d.status,IF(d.status='issued' AND d.expires_at<=UTC_TIMESTAMP(),1,0) AS is_expired,d.expires_at,d.issued_at,d.redeemed_at,p.id participant_id,p.full_name,p.phone,p.telegram_username,p.telegram_user_id,c.id campaign_id,c.title campaign_title,(SELECT COUNT(*) FROM campaign_discount_redemptions r WHERE r.discount_code_id=d.id) redemption_count,(SELECT r.status FROM campaign_discount_redemptions r WHERE r.discount_code_id=d.id ORDER BY r.id DESC LIMIT 1) latest_redemption_status FROM campaign_discount_codes d JOIN participants p ON p.id=d.participant_id JOIN campaigns c ON c.id=d.campaign_id "+where+" ORDER BY d.id DESC LIMIT ? OFFSET ?",
     [...search.params,pagination.limit,pagination.offset]
   );
   return {query:search.query,pagination,rows:rows.map(row=>({...row,status:discountCodeAdminStatus(row)}))};

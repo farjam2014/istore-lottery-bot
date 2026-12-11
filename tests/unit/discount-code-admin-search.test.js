@@ -5,7 +5,8 @@ import {
   paginateDiscountCodeResults,
   discountCodeAdminStatus,
   discountCodeAdminStatusLabel,
-  discountRedemptionAdminStatusLabel
+  discountRedemptionAdminStatusLabel,
+  discountCodeSearchStatusPredicate
 } from '../../src/modules/discounts/discount-code-search.js';
 
 test('discount code search normalizes Persian and Arabic digits and matches canonical Iranian phone format',()=>{
@@ -46,4 +47,12 @@ test('discount code status exposes expiry without mutating persisted code state'
   assert.equal(discountCodeAdminStatus({status:'redeemed',is_expired:0}),'redeemed');
   assert.equal(discountCodeAdminStatusLabel.reserved,'رزروشده؛ در انتظار تأیید مشتری');
   assert.equal(discountRedemptionAdminStatusLabel.pending_confirmation,'در انتظار تأیید مشتری');
+});
+
+test('discount code status filters map only to existing persisted states',()=>{
+  assert.match(discountCodeSearchStatusPredicate.unused,/d.status='issued'/);
+  assert.match(discountCodeSearchStatusPredicate.redeemed,/d.status='redeemed'/);
+  assert.match(discountCodeSearchStatusPredicate.expired,/expires_at<=UTC_TIMESTAMP/);
+  assert.match(discountCodeSearchStatusPredicate.pending,/d.status='reserved'/);
+  assert.doesNotMatch(Object.values(discountCodeSearchStatusPredicate).join(' '),/pending_admin_approval/);
 });

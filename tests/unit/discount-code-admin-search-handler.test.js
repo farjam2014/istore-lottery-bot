@@ -8,6 +8,8 @@ test('discount admin registers a separate search and tracking screen without reu
   assert.match(source,/admin:discount-search:detail:/);
   assert.match(source,/discount_code_search_sessions/);
   assert.match(source,/step!=='query'/);
+  assert.match(source,/discount-search:filter/);
+  assert.match(source,/status_filter/);
   assert.match(source,/شماره موبایل، Telegram ID، نام کاربری تلگرام یا خود کد تخفیف/);
 });
 
@@ -15,6 +17,7 @@ test('discount search detail reads audit history and redemption attempts without
   const source=await readFile(new URL('../../src/modules/discounts/discount-code-admin-search.service.js',import.meta.url),'utf8');
   assert.match(source,/campaign_discount_redemptions/);
   assert.match(source,/admin_audit_log/);
+  assert.match(source,/علت رد: در فرایند فعلی از مشتری دریافت یا ذخیره نمی‌شود/);
   assert.match(source,/campaign_discount_codes/);
   assert.doesNotMatch(source,/pending_admin_approval/);
 });
