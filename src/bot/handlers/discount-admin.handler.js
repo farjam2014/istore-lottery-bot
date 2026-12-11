@@ -533,7 +533,7 @@ export function registerDiscountAdminHandlers(bot){
       if(/^\/cancel(?:@\w+)?$/i.test(raw)){await clearMessageTemplateSession(ctx.from.id,templateSession.last_update_id);return showDiscountHome(ctx);}
       if(['message_template_text','code_notification_text'].includes(templateSession.step)){
         if(raw.length<1||raw.length>1024)return respond(ctx,'متن پیام باید بین ۱ تا ۱۰۲۴ نویسه باشد.');
-        if(templateSession.step==='code_notification_text'&&!raw.includes('{{code}}'))return respond(ctx,'برای جلوگیری از ارسال پیام بدون کد تخفیف، متغیر {{code}} را در متن نگه دارید.');
+        if(templateSession.step==='code_notification_text'){for(const token of ['{{code}}','{{groups}}','{{expires_at}}'])if(!raw.includes(token))return respond(ctx,'برای نمایش کامل اطلاعات، متغیر '+token+' را در متن نگه دارید.');}
         const photoStep=templateSession.step==='code_notification_text'?'code_notification_photo':'message_template_photo';
         const saved=await saveMessageTemplateSession(ctx,photoStep,{payload:{...templateSession.payload,messageText:raw,posterFileId:null}});
         return respond(ctx,'متن دریافت شد. اکنون پوستر را به‌صورت عکس ارسال کنید. برای حذف/نداشتن پوستر «-» و برای حفظ پوستر قبلی /keep را بفرستید.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+saved.last_update_id)]]));
