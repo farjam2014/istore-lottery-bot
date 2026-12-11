@@ -335,12 +335,6 @@ export async function processDiscountOfferIssuance({limit=25}={}){
       }else{
         await enqueueTelegramNotification({chatId:row.chat_id,text:primaryText,options:notificationOptions,executor:c});
       }
-      if(specialMessageSkipped){
-        await c.execute(
-          "INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,'discount.offer_message_skipped','campaign_discount_offer_recipient',?,?)",
-          ['0',getCorrelationId(),Number(row.id),JSON.stringify({offerId:Number(row.offer_id),campaignId:Number(row.campaign_id),messageKind:'special_offer',reason:'message_template_invalid'})]
-        );
-      }
       if(specialMessage!==null){
         if(specialPosterFileId)await enqueueTelegramNotification({chatId:row.chat_id,photo:specialPosterFileId,caption:specialMessage,executor:c});
         else await enqueueTelegramNotification({chatId:row.chat_id,text:specialMessage,executor:c});
@@ -349,6 +343,12 @@ export async function processDiscountOfferIssuance({limit=25}={}){
         "INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,'discount.code_issued','campaign_discount_code',?,?)",
         ['0',getCorrelationId(),insert.insertId,JSON.stringify({offerId:Number(row.offer_id),campaignId:Number(row.campaign_id),participantId:Number(row.participant_id)})]
       );
+      if(specialMessageSkipped){
+        await c.execute(
+          "INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,'discount.offer_message_skipped','campaign_discount_code',?,?)",
+          ['0',getCorrelationId(),insert.insertId,JSON.stringify({offerId:Number(row.offer_id),campaignId:Number(row.campaign_id),messageKind:'special_offer',reason:'message_template_invalid'})]
+        );
+      }
       issued++;
     }
     await c.execute(
