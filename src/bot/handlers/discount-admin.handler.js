@@ -58,6 +58,12 @@ async function saveSession(ctx,step,fields={}){
   if(!Number.isSafeInteger(updateId))throw new TypeError('شناسه به‌روزرسانی تلگرام معتبر نیست.');
   const current=await getSession(ctx.from.id);
   if(current&&updateId<=Number(current.last_update_id))throw new Error('این پیام یا دکمه قدیمی است؛ فرایند را دوباره آغاز کنید.');
+  if(!current){
+    const [[searchSession]]=await pool.execute("SELECT step FROM discount_code_search_sessions WHERE telegram_user_id=? AND updated_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)",[String(ctx.from.id)]);
+    const [[templateSession]]=await pool.execute("SELECT step FROM discount_offer_message_admin_sessions WHERE telegram_user_id=? AND updated_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)",[String(ctx.from.id)]);
+    if(searchSession)throw new Error('ابتدا جست‌وجوی کد تخفیف را پایان دهید؛ سپس فرایند مدیریت را آغاز کنید.');
+    if(templateSession)throw new Error('ابتدا تنظیم پیام و پوستر را کامل یا لغو کنید؛ سپس فرایند مدیریت را آغاز کنید.');
+  }
   const value=(key,fallback)=>Object.hasOwn(fields,key)?fields[key]:(current?.[key]??fallback);
   const campaignId=value('campaign_id',null);
   const codeId=value('discount_code_id',null);
@@ -87,6 +93,12 @@ async function saveMessageTemplateSession(ctx,step,fields={}){
   if(!Number.isSafeInteger(updateId))throw new TypeError('شناسه به‌روزرسانی تلگرام معتبر نیست.');
   const current=await getMessageTemplateSession(ctx.from.id);
   if(current&&updateId<=Number(current.last_update_id))throw new Error('این پیام یا دکمه قدیمی است؛ فرایند تنظیم پیام را دوباره آغاز کنید.');
+  if(!current){
+    const [[searchSession]]=await pool.execute("SELECT step FROM discount_code_search_sessions WHERE telegram_user_id=? AND updated_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)",[String(ctx.from.id)]);
+    const [[discountSession]]=await pool.execute("SELECT step FROM discount_admin_sessions WHERE telegram_user_id=? AND updated_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)",[String(ctx.from.id)]);
+    if(searchSession)throw new Error('ابتدا جست‌وجوی کد تخفیف را پایان دهید؛ سپس تنظیم پیام را آغاز کنید.');
+    if(discountSession)throw new Error('ابتدا فرایند مدیریت تخفیف را کامل یا لغو کنید؛ سپس تنظیم پیام را آغاز کنید.');
+  }
   const campaignId=Object.hasOwn(fields,'campaign_id')?fields.campaign_id:(current?.campaign_id??null);
   const payload=Object.hasOwn(fields,'payload')?fields.payload:(current?.payload||{});
   await pool.execute('INSERT INTO discount_offer_message_admin_sessions(telegram_user_id,step,campaign_id,payload,last_update_id) VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE step=IF(VALUES(last_update_id)>last_update_id,VALUES(step),step),campaign_id=IF(VALUES(last_update_id)>last_update_id,VALUES(campaign_id),campaign_id),payload=IF(VALUES(last_update_id)>last_update_id,VALUES(payload),payload),updated_at=IF(VALUES(last_update_id)>last_update_id,UTC_TIMESTAMP(),updated_at),last_update_id=GREATEST(last_update_id,VALUES(last_update_id))',[String(ctx.from.id),step,campaignId,JSON.stringify(payload),updateId]);
@@ -263,7 +275,7 @@ export function registerDiscountAdminHandlers(bot){
   });
   bot.action('admin:discount:code-notification-template:default',async ctx=>{
     if(!canManage(ctx))return denied(ctx);
-    try{const s=await startDiscountCodeNotificationTemplateEdit(ctx,null);await ctx.answerCbQuery();return respond(ctx,'متن پیام اصلی کد تخفیف را ارسال کنید. متن کاملاً قابل ویرایش است. متغیرها:\n{{campaign}} نام کمپین، {{code}} کد تخفیف (الزامی)، {{groups}} گروه‌ها و میزان تخفیف، {{expires_at}} تاریخ اعتبار. متغیر {{code}} را حذف نکنید.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+s.last_update_id)]]));}
+    try{const s=await startDiscountCodeNotificationTemplateEdit(ctx,null);await ctx.answerCbQuery();return respond(ctx,'متن پیام اصلی کد تخفیف را ارسال کنید. متن کاملاً قابل ویرایش است. متغیرها:\n{{campaign}} نام کمپین، {{code}} کد تخفیف (الزامی)، {{groups}} گروه‌ها و میزان تخفیف، {{expires_at}} تاریخ اعتبار. متغیرهای {{code}}، {{groups}} و {{expires_at}} الزامی هستند و نباید حذف شوند؛ {{campaign}} اختیاری است.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+s.last_update_id)]]));}
     catch(error){return ctx.answerCbQuery(error.message||'بارگذاری قالب پیام ناموفق بود.',{show_alert:true});}
   });
   bot.action('admin:discount:code-notification-template:campaigns',async ctx=>{
@@ -274,7 +286,7 @@ export function registerDiscountAdminHandlers(bot){
   });
   bot.action(/^admin:discount:code-notification-template:campaign:(\d+)$/,async ctx=>{
     if(!canManage(ctx))return denied(ctx);
-    try{const campaign=(await listDiscountCampaigns()).find(item=>Number(item.id)===Number(ctx.match[1])&&!item.offer_id);if(!campaign)throw new Error('طرح تخفیف این کمپین قبلاً ایجاد شده یا کمپین واجد شرایط نیست؛ قالب پیام آن قابل تغییر نیست.');const s=await startDiscountCodeNotificationTemplateEdit(ctx,Number(ctx.match[1]));await ctx.answerCbQuery();return respond(ctx,'متن پیام اصلی کمپین #'+ctx.match[1]+' را ارسال کنید. متغیرها: {{campaign}}، {{code}} (الزامی)، {{groups}} و {{expires_at}}. {{code}} را حذف نکنید.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+s.last_update_id)]]));}
+    try{const campaign=(await listDiscountCampaigns()).find(item=>Number(item.id)===Number(ctx.match[1])&&!item.offer_id);if(!campaign)throw new Error('طرح تخفیف این کمپین قبلاً ایجاد شده یا کمپین واجد شرایط نیست؛ قالب پیام آن قابل تغییر نیست.');const s=await startDiscountCodeNotificationTemplateEdit(ctx,Number(ctx.match[1]));await ctx.answerCbQuery();return respond(ctx,'متن پیام اصلی کمپین #'+ctx.match[1]+' را ارسال کنید. متغیرها: {{campaign}}، {{code}}، {{groups}} و {{expires_at}} (هر سه الزامی)؛ {{campaign}} اختیاری است. هیچ‌یک از سه متغیر الزامی را حذف نکنید.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+s.last_update_id)]]));}
     catch(error){return ctx.answerCbQuery(error.message||'بارگذاری قالب کمپین ناموفق بود.',{show_alert:true});}
   });
 
