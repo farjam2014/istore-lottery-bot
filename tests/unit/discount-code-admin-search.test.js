@@ -12,7 +12,7 @@ test('discount code search normalizes Persian and Arabic digits and matches cano
   const search=buildDiscountCodeSearch('۰۹۱۲٣٤٥٦٧٨٩٠');
   assert.equal(search.query,'091234567890');
   assert.ok(search.params.includes('%+9891234567890%'));
-  assert.ok(search.params.includes('091234567890'));
+  assert.ok(search.params.includes('%091234567890%'));
   assert.ok(search.params.includes('091234567890'));
 });
 
