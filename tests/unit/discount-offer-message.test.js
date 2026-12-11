@@ -134,6 +134,15 @@ test('discount and template editor sessions exclude active search and each other
   assert.match(admin,/if\(!current\)[\s\S]*discount_code_search_sessions/);
   assert.match(admin,/discount_offer_message_admin_sessions/);
   assert.match(admin,/discount_admin_sessions/);
+  const offerStart=admin.indexOf("bot.action(/^admin:discount:offer:");
+  const offerEnd=admin.indexOf("bot.action(/^admin:discount:offer-group:",offerStart);
+  const offerAction=admin.slice(offerStart,offerEnd);
+  assert.ok(offerAction.indexOf("saveSession(ctx,'offer_group'")<offerAction.indexOf("DELETE FROM campaign_broadcast_admin_sessions"),'Do not clear an existing broadcast session before the discount session guard succeeds.');
+  const redeemStart=admin.indexOf("bot.action('admin:discount:redeem'");
+  const redeemEnd=admin.indexOf("});",redeemStart)+3;
+  const redeemAction=admin.slice(redeemStart,redeemEnd);
+  assert.ok(redeemAction.indexOf("saveSession(ctx,'redeem_code'")<redeemAction.indexOf("DELETE FROM campaign_broadcast_admin_sessions"));
+  assert.match(admin,/شروع مدیریت گروه‌ها ناموفق بود/);
 });
 
 test('admin guidance names all required primary-message placeholders',()=>{
