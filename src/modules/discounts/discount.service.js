@@ -275,8 +275,6 @@ export async function processDiscountOfferIssuance({limit=25}={}){
       const hasCustomPrimary=Boolean(row.code_notification_template_snapshot);
       let primaryText;
       let primaryPhoto=null;
-      let specialMessage=null;
-      let specialPosterFileId=null;
       try{
         if(hasCustomPrimary){
           const template=parseJson(row.code_notification_template_snapshot);
@@ -297,23 +295,34 @@ export async function processDiscountOfferIssuance({limit=25}={}){
         }else{
           primaryText=offerNotification({code,codeId:0,rules,expiresAt:row.expires_at,campaignTitle:row.campaign_title}).text;
         }
-        // Offers created before migration 002 have no snapshot and retain their original one-message behavior.
-        if(row.message_template_snapshot){
-          const messageTemplate=parseJson(row.message_template_snapshot);
-          specialMessage=renderDiscountOfferMessage({messageText:messageTemplate.message_text||messageTemplate.messageText,name:row.full_name,campaignTitle:row.campaign_title});
-          specialPosterFileId=messageTemplate.poster_file_id||messageTemplate.posterFileId||null;
-        }
       }catch(error){
-        // Template expansion is recipient-specific. Fail only this recipient before
-        // creating a code or outbox row; a bad name/group value must not roll back
-        // valid recipients in the same issuance batch.
+        // The primary message contains the actual discount code. If it cannot be
+        // rendered safely, do not create an undeliverable code for this recipient.
         await c.execute("UPDATE campaign_discount_offer_recipients SET status='failed',error_code='message_template_invalid' WHERE id=? AND status='pending'",[row.id]);
         await c.execute(
           "INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,'discount.offer_recipient_failed','campaign_discount_offer_recipient',?,?)",
-          ['0',getCorrelationId(),Number(row.id),JSON.stringify({offerId:Number(row.offer_id),campaignId:Number(row.campaign_id),reason:'message_template_invalid'})]
+          ['0',getCorrelationId(),Number(row.id),JSON.stringify({offerId:Number(row.offer_id),campaignId:Number(row.campaign_id),reason:'primary_message_template_invalid'})]
         );
         skipped++;
         continue;
+      }
+
+      // Offers created before migration 002 have no snapshot and retain their original one-message behavior.
+      let specialMessage=null;
+      let specialPosterFileId=null;
+      let specialMessageSkipped=false;
+      if(row.message_template_snapshot){
+        try{
+          const messageTemplate=parseJson(row.message_template_snapshot);
+          specialMessage=renderDiscountOfferMessage({messageText:messageTemplate.message_text||messageTemplate.messageText,name:row.full_name,campaignTitle:row.campaign_title});
+          specialPosterFileId=messageTemplate.poster_file_id||messageTemplate.posterFileId||null;
+        }catch(error){
+          // The second message is promotional, not required to deliver the code.
+          // Skip only this message and continue issuing the valid primary code.
+          specialMessageSkipped=true;
+          specialMessage=null;
+          specialPosterFileId=null;
+        }
       }
       const [insert]=await c.execute(
         "INSERT INTO campaign_discount_codes(offer_id,campaign_id,participant_id,code,rules_snapshot,status,expires_at) VALUES(?,?,?,?,?,'issued',?)",
@@ -325,6 +334,12 @@ export async function processDiscountOfferIssuance({limit=25}={}){
         await enqueueTelegramNotification({chatId:row.chat_id,photo:primaryPhoto,caption:primaryText,options:notificationOptions,executor:c});
       }else{
         await enqueueTelegramNotification({chatId:row.chat_id,text:primaryText,options:notificationOptions,executor:c});
+      }
+      if(specialMessageSkipped){
+        await c.execute(
+          "INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,'discount.offer_message_skipped','campaign_discount_offer_recipient',?,?)",
+          ['0',getCorrelationId(),Number(row.id),JSON.stringify({offerId:Number(row.offer_id),campaignId:Number(row.campaign_id),messageKind:'special_offer',reason:'message_template_invalid'})]
+        );
       }
       if(specialMessage!==null){
         if(specialPosterFileId)await enqueueTelegramNotification({chatId:row.chat_id,photo:specialPosterFileId,caption:specialMessage,executor:c});
