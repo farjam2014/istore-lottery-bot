@@ -52,7 +52,7 @@ export async function saveDiscountOfferMessageTemplate({campaignId=null,messageT
 
 export function validateDiscountCodeNotificationMessage({messageText,posterFileId=null}={}){
  const normalized=validateDiscountOfferMessage({messageText,posterFileId});
- if(!normalized.messageText.includes('{{code}}'))throw new TypeError('متن پیام اصلی باید متغیر {{code}} را داشته باشد تا کد تخفیف به مشتری ارسال شود.');
+ for(const token of ['{{code}}','{{groups}}','{{expires_at}}'])if(!normalized.messageText.includes(token))throw new TypeError('متن پیام اصلی باید متغیر '+token+' را داشته باشد تا کد، گروه‌های مشمول و اعتبار تخفیف به مشتری نمایش داده شوند.');
  return normalized;
 }
 
@@ -63,12 +63,10 @@ export function renderDiscountCodeNotification({messageText,campaignTitle,code,g
   .replaceAll('{{code}}',String(code??'').trim())
   .replaceAll('{{groups}}',String(groups??'').trim())
   .replaceAll('{{expires_at}}',String(expiresAt??'').trim());
- let bounded='';
- for(const character of rendered){
-  if(bounded.length+character.length>1024)break;
-  bounded+=character;
- }
- return bounded;
+ if(!String(code??'').trim())throw new TypeError('کد تخفیف برای ساخت پیام اصلی خالی است.');
+ if(rendered.length>1024)throw new RangeError('متن نهایی پیام کد تخفیف پس از جایگزینی متغیرها بیش از ۱۰۲۴ واحد UTF-16 است؛ متن قالب را کوتاه کنید.');
+ if(!rendered.includes(String(code).trim()))throw new Error('کد تخفیف در متن نهایی کامل حفظ نشده است.');
+ return rendered;
 }
 
 export async function getDiscountCodeNotificationTemplate({campaignId=null,executor=pool}={}){
