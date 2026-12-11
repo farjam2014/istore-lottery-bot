@@ -86,3 +86,11 @@ test('search start is mutually exclusive with both discount and message-template
   assert.ok(textHandler.includes('UNION ALL SELECT step FROM discount_offer_message_admin_sessions'));
   assert.ok(textHandler.includes('if(wizard)return next()'));
 });
+
+test('discount search handler is registered before discount admin wizard routing',async()=>{
+  const register=await readFile(new URL('../../src/bot/register.js',import.meta.url),'utf8');
+  assert.ok(register.indexOf('registerDiscountCodeSearchHandlers(bot)')<register.indexOf('registerDiscountAdminHandlers(bot)'));
+  const handler=await readFile(new URL('../../src/bot/handlers/discount-code-search.handler.js',import.meta.url),'utf8');
+  const textHandler=handler.slice(handler.indexOf("bot.on('text'"));
+  assert.ok(textHandler.includes('if(wizard)return next()'));
+});
