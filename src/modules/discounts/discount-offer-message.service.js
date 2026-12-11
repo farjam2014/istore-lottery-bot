@@ -1,6 +1,7 @@
 import {pool} from '../../database/pool.js';
 import {getCorrelationId} from '../../shared/request-context.js';
-export const DEFAULT_DISCOUNT_OFFER_MESSAGE='✨ پیشنهاد ویژه iStore\n\n{{name}} عزیز، به پاس همراهی شما در کمپین «{{campaign}}»، یک پیشنهاد ویژه از iStore برایتان در نظر گرفته‌ایم.\n\nبرای اطلاع از جزئیات و استفاده از پیشنهاد، با فروشگاه iStore در ارتباط باشید.';\nexport const DEFAULT_DISCOUNT_CODE_NOTIFICATION_MESSAGE='🎁 پیشنهاد ویژه iStore\n\nکمپین: {{campaign}}\n\nبرای همراهی شما در کمپین، یک کد تخفیف اختصاصی در نظر گرفته‌ایم.\n\nکد تخفیف شما:\n{{code}}\n\nگروه‌های کالایی مشمول تخفیف:\n{{groups}}\n\nاعتبار تا: {{expires_at}}\n\nبرای استفاده، یکی از گروه‌های بالا را از دکمه زیر انتخاب کنید. تا پیش از شروع خرید می‌توانید انتخاب را تغییر دهید؛ پس از شروع خرید، گروه قفل می‌شود. هر کد فقط یک‌بار در همین کمپین قابل مصرف است.';
+export const DEFAULT_DISCOUNT_OFFER_MESSAGE='✨ پیشنهاد ویژه iStore\n\n{{name}} عزیز، به پاس همراهی شما در کمپین «{{campaign}}»، یک پیشنهاد ویژه از iStore برایتان در نظر گرفته‌ایم.\n\nبرای اطلاع از جزئیات و استفاده از پیشنهاد، با فروشگاه iStore در ارتباط باشید.';
+export const DEFAULT_DISCOUNT_CODE_NOTIFICATION_MESSAGE='🎁 پیشنهاد ویژه iStore\n\nکمپین: {{campaign}}\n\nبرای همراهی شما در کمپین، یک کد تخفیف اختصاصی در نظر گرفته‌ایم.\n\nکد تخفیف شما:\n{{code}}\n\nگروه‌های کالایی مشمول تخفیف:\n{{groups}}\n\nاعتبار تا: {{expires_at}}\n\nبرای استفاده، یکی از گروه‌های بالا را از دکمه زیر انتخاب کنید. تا پیش از شروع خرید می‌توانید انتخاب را تغییر دهید؛ پس از شروع خرید، گروه قفل می‌شود. هر کد فقط یک‌بار در همین کمپین قابل مصرف است.';
 export function validateDiscountOfferMessage({messageText,posterFileId=null}={}){
  const text=String(messageText??'').trim();
  if(!text)throw new TypeError('متن پیام ویژه نمی‌تواند خالی باشد.');
