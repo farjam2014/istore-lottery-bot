@@ -235,18 +235,18 @@ export function registerDiscountAdminHandlers(bot){
     buttons.push([Markup.button.callback('↩️ بازگشت','admin:discount:message-template')]);await ctx.answerCbQuery();
     return respond(ctx,'کمپینی را برای قالب اختصاصی انتخاب کنید. اگر قالب اختصاصی نداشته باشد، قالب عمومی استفاده می‌شود.',Markup.inlineKeyboard(buttons));
   });
-  bot.action(/^admin:discount:message-template:campaign:(\\d+)$/,async ctx=>{
+  bot.action(/^admin:discount:message-template:campaign:(\d+)$/,async ctx=>{
     if(!canManage(ctx))return denied(ctx);
     try{const s=await startDiscountOfferMessageTemplateEdit(ctx,Number(ctx.match[1]));await ctx.answerCbQuery();return respond(ctx,'متن قالب اختصاصی کمپین #'+ctx.match[1]+' را ارسال کنید.\n\nمتن فعلی/ارث‌رسیده: '+String(s.payload.messageText).slice(0,600)+'\n\nمتغیرها: {{name}} و {{campaign}}',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+s.last_update_id)]]));}
     catch(error){return ctx.answerCbQuery(error.message||'بارگذاری قالب کمپین ناموفق بود.',{show_alert:true});}
   });
-  bot.action(/^admin:discount:message-template:save:(\\d+)$/,async ctx=>{
+  bot.action(/^admin:discount:message-template:save:(\d+)$/,async ctx=>{
     if(!canManage(ctx))return denied(ctx);const s=await getSession(ctx.from.id);
     if(!s||s.step!=='message_template_confirm'||Number(s.last_update_id)!==Number(ctx.match[1]))return ctx.answerCbQuery('این پیش‌نمایش قدیمی است.',{show_alert:true});
     try{await saveDiscountOfferMessageTemplate({campaignId:s.campaign_id===null?null:Number(s.campaign_id),messageText:s.payload.messageText,posterFileId:s.payload.posterFileId||null,updatedBy:ctx.from.id});await clearSession(ctx.from.id,s.last_update_id);await ctx.answerCbQuery('قالب ذخیره شد.');return showDiscountHome(ctx);}
     catch(error){return ctx.answerCbQuery(error.message||'ذخیره قالب ناموفق بود.',{show_alert:true});}
   });
-  bot.action(/^admin:discount:message-template:edit:(\\d+)$/,async ctx=>{
+  bot.action(/^admin:discount:message-template:edit:(\d+)$/,async ctx=>{
     if(!canManage(ctx))return denied(ctx);const s=await getSession(ctx.from.id);
     if(!s||s.step!=='message_template_confirm'||Number(s.last_update_id)!==Number(ctx.match[1]))return ctx.answerCbQuery('این پیش‌نمایش قدیمی است.',{show_alert:true});
     const saved=await saveSession(ctx,'message_template_text',{payload:{...s.payload}});await ctx.answerCbQuery();
