@@ -50,11 +50,12 @@ test('discount search input is isolated from an active discount wizard without d
 test('search start is mutually exclusive with both discount and message-template editor sessions',async()=>{
   const handler=await readFile(new URL('../../src/bot/handlers/discount-code-search.handler.js',import.meta.url),'utf8');
   const start=handler.slice(handler.indexOf('async function startSession'),handler.indexOf('async function advanceSession'));
-  assert.match(start,/UNION ALL SELECT step FROM discount_offer_message_admin_sessions/);
-  assert.match(start,/discount_admin_sessions[\\s\\S]*discount_offer_message_admin_sessions/);
+  assert.ok(start.includes('SELECT step FROM discount_admin_sessions'));
+  assert.ok(start.includes('UNION ALL SELECT step FROM discount_offer_message_admin_sessions'));
+  assert.ok(start.indexOf('if(wizard)')<start.indexOf('INSERT INTO discount_code_search_sessions'),'Do not create or reset a search session when another admin wizard is active.');
   const textHandler=handler.slice(handler.indexOf("bot.on('text'"));
-  assert.match(textHandler,/UNION ALL SELECT step FROM discount_offer_message_admin_sessions/);
-  assert.match(textHandler,/if\\(wizard\\)return next\\(\\)/);
+  assert.ok(textHandler.includes('UNION ALL SELECT step FROM discount_offer_message_admin_sessions'));
+  assert.ok(textHandler.includes('if(wizard)return next()'));
 });
 
 test('Iranian mobile normalization accepts 0098 international dialing prefix',async()=>{
