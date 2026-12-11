@@ -41,7 +41,8 @@ test('discount search filter callbacks are registered and apply the selected sta
 test('discount search input is isolated from an active discount wizard without deleting either session',async()=>{
   const source=await readFile(new URL('../../src/bot/handlers/discount-code-search.handler.js',import.meta.url),'utf8');
   assert.match(source,/SELECT step FROM discount_admin_sessions/);
-  assert.match(source,/نشست جست‌وجو و اطلاعات آن حفظ شده است/);
+  const textHandler=source.slice(source.indexOf("bot.on('text'"));
+  assert.match(textHandler,/if\(wizard\)return next\(\)/,'Search must defer text when a discount wizard owns the active session.');
   const register=await readFile(new URL('../../src/bot/register.js',import.meta.url),'utf8');
   assert.ok(register.indexOf('registerDiscountCodeSearchHandlers(bot)')<register.indexOf('registerDiscountAdminHandlers(bot)'));
 });
@@ -55,7 +56,8 @@ test('Iranian mobile normalization accepts 0098 international dialing prefix',as
 
 test('active discount wizard receives text instead of the earlier search handler consuming it',async()=>{
   const handler=await readFile(new URL('../../src/bot/handlers/discount-code-search.handler.js',import.meta.url),'utf8');
-  const wizardGuard=handler.match(/const \[\[wizard\]\]=await pool\.execute\("SELECT step FROM discount_admin_sessions[\s\S]*?if\(wizard\)return ([^;]+);/);
+  const textHandler=handler.slice(handler.indexOf("bot.on('text'"));
+  const wizardGuard=textHandler.match(/const \[\[wizard\]\]=await pool\.execute\("SELECT step FROM discount_admin_sessions[\s\S]*?if\(wizard\)return ([^;]+);/);
   assert.ok(wizardGuard,'Search text handler must check for an active discount wizard.');
   assert.equal(wizardGuard[1],'next()','Search handler must pass the text update to the wizard handler.');
   const register=await readFile(new URL('../../src/bot/register.js',import.meta.url),'utf8');
