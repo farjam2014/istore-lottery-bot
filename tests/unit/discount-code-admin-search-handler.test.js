@@ -47,6 +47,16 @@ test('discount search input is isolated from an active discount wizard without d
   assert.ok(register.indexOf('registerDiscountCodeSearchHandlers(bot)')<register.indexOf('registerDiscountAdminHandlers(bot)'));
 });
 
+test('search start is mutually exclusive with both discount and message-template editor sessions',async()=>{
+  const handler=await readFile(new URL('../../src/bot/handlers/discount-code-search.handler.js',import.meta.url),'utf8');
+  const start=handler.slice(handler.indexOf('async function startSession'),handler.indexOf('async function advanceSession'));
+  assert.match(start,/UNION ALL SELECT step FROM discount_offer_message_admin_sessions/);
+  assert.match(start,/discount_admin_sessions[\\s\\S]*discount_offer_message_admin_sessions/);
+  const textHandler=handler.slice(handler.indexOf("bot.on('text'"));
+  assert.match(textHandler,/UNION ALL SELECT step FROM discount_offer_message_admin_sessions/);
+  assert.match(textHandler,/if\\(wizard\\)return next\\(\\)/);
+});
+
 test('Iranian mobile normalization accepts 0098 international dialing prefix',async()=>{
   const {buildDiscountCodeSearch}=await import('../../src/modules/discounts/discount-code-search.js');
   const result=buildDiscountCodeSearch('00989123456789');
