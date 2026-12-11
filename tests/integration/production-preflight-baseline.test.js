@@ -62,7 +62,7 @@ test('read-only production preflight executes against the legacy base schema wit
     const pendingOutboxErrorChecks=resultSets.filter(row=>row?.metric==='telegram_notification_outbox_legacy_error_rows'&&row?.check_status==='PENDING_OR_MISSING_COLUMN');
     assert.equal(pendingOutboxErrorChecks.length,1,'Legacy baseline must report the Outbox error column as pending without querying it.');
     const historyRows=resultSets.filter(row=>row?.migration_status==='MISSING');
-    assert.equal(historyRows.length,43,'Preflight must report all 42 release migrations as pending on a legacy baseline.');
+    assert.equal(historyRows.length,43,'Preflight must report all 43 release migrations as pending on a legacy baseline.');
   }finally{
     if(readOnlyConnection)await readOnlyConnection.end();
     if(baseConnection)await baseConnection.end();
