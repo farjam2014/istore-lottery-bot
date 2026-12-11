@@ -95,6 +95,7 @@ test('campaign-specific templates are locked after a discount offer snapshots th
 });
 
 
+// Regression: expanded content must be rejected rather than cutting off the customer's code.
 test('primary code notification never truncates the actual discount code',()=>{
   const code='UST-0123456789ABCDEF';
   const template='{{code}} | {{groups}} | {{expires_at}}';
