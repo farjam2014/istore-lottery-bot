@@ -51,3 +51,13 @@ test('Iranian mobile normalization accepts 0098 international dialing prefix',as
   const result=buildDiscountCodeSearch('00989123456789');
   assert.ok(result.params.includes('%+989123456789%'));
 });
+
+
+test('active discount wizard receives text instead of the earlier search handler consuming it',async()=>{
+  const handler=await readFile(new URL('../../src/bot/handlers/discount-code-search.handler.js',import.meta.url),'utf8');
+  const wizardGuard=handler.match(/const \[\[wizard\]\]=await pool\.execute\("SELECT step FROM discount_admin_sessions[\s\S]*?if\(wizard\)return ([^;]+);/);
+  assert.ok(wizardGuard,'Search text handler must check for an active discount wizard.');
+  assert.equal(wizardGuard[1],'next()','Search handler must pass the text update to the wizard handler.');
+  const register=await readFile(new URL('../../src/bot/register.js',import.meta.url),'utf8');
+  assert.ok(register.indexOf('registerDiscountCodeSearchHandlers(bot)')<register.indexOf('registerDiscountAdminHandlers(bot)'),'Regression depends on search being registered before the wizard.');
+});
