@@ -284,13 +284,15 @@ export async function processDiscountOfferIssuance({limit=25}={}){
         options:notification.options,
         executor:c
       });
-      const messageTemplate=row.message_template_snapshot
-        ?parseJson(row.message_template_snapshot)
-        :await getDiscountOfferMessageTemplate({campaignId:Number(row.campaign_id),executor:c});
-      const specialMessage=renderDiscountOfferMessage({messageText:messageTemplate.message_text||messageTemplate.messageText,name:row.full_name,campaignTitle:row.campaign_title});
-      const posterFileId=messageTemplate.poster_file_id||messageTemplate.posterFileId||null;
-      if(posterFileId)await enqueueTelegramNotification({chatId:row.chat_id,photo:posterFileId,caption:specialMessage,executor:c});
-      else await enqueueTelegramNotification({chatId:row.chat_id,text:specialMessage,executor:c});
+      // Offers created before this migration have no snapshot and retain their original
+      // delivery behavior. New offers always snapshot the selected global/campaign template.
+      if(row.message_template_snapshot){
+        const messageTemplate=parseJson(row.message_template_snapshot);
+        const specialMessage=renderDiscountOfferMessage({messageText:messageTemplate.message_text||messageTemplate.messageText,name:row.full_name,campaignTitle:row.campaign_title});
+        const posterFileId=messageTemplate.poster_file_id||messageTemplate.posterFileId||null;
+        if(posterFileId)await enqueueTelegramNotification({chatId:row.chat_id,photo:posterFileId,caption:specialMessage,executor:c});
+        else await enqueueTelegramNotification({chatId:row.chat_id,text:specialMessage,executor:c});
+      }
       await c.execute(
         "INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,'discount.code_issued','campaign_discount_code',?,?)",
         ['0',getCorrelationId(),insert.insertId,JSON.stringify({offerId:Number(row.offer_id),campaignId:Number(row.campaign_id),participantId:Number(row.participant_id)})]

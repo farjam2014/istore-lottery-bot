@@ -39,6 +39,8 @@ test('discount issuance snapshots the chosen template and queues the special mes
   assert.ok(original>=0&&special>original,'The original code message must be queued before the separate iStore message.');
   assert.match(source,/photo:posterFileId,caption:specialMessage/);
   assert.match(source,/text:specialMessage/);
+  assert.match(source,/if\(row\.message_template_snapshot\)/);
+  assert.match(source,/Offers created before this migration have no snapshot/);
   assert.match(source,/پیشنهاد ویژه UStore/);
 });
 
