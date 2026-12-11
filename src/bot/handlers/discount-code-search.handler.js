@@ -155,7 +155,7 @@ export function registerDiscountCodeSearchHandlers(bot){
   });
 
 
-  bot.action(/^admin:discount-search:filter:(all|unused|redeemed|expired|pending):(\\d+):(\\d+)$/,async ctx=>{
+  bot.action(/^admin:discount-search:filter:(all|unused|redeemed|expired|pending):(\d+):(\d+)$/,async ctx=>{
     if(!allowed(ctx))return denied(ctx);
     const session=await getSession(ctx.from.id);
     if(!session||session.step!=='results'||Number(session.last_update_id)!==Number(ctx.match[3]))return ctx.answerCbQuery('این دکمه قدیمی است.',{show_alert:true});
