@@ -233,11 +233,11 @@ export function registerDiscountAdminHandlers(bot){
     if(!canManage(ctx))return denied(ctx);
     const campaigns=(await listDiscountCampaigns()).filter(c=>!c.offer_id);const buttons=campaigns.map(c=>[Markup.button.callback('#'+c.id+' '+String(c.title).slice(0,35),'admin:discount:message-template:campaign:'+c.id)]);
     buttons.push([Markup.button.callback('↩️ بازگشت','admin:discount:message-template')]);await ctx.answerCbQuery();
-    return respond(ctx,'کمپینی را برای قالب اختصاصی انتخاب کنید. قالب باید پیش از ایجاد طرح تخفیف ذخیره شود؛ پس از ایجاد طرح، متن و پوستر برای آن پیشنهاد ثابت می‌شوند.',Markup.inlineKeyboard(buttons));
+    return respond(ctx,campaigns.length?'کمپینی را برای قالب اختصاصی انتخاب کنید. قالب باید پیش از ایجاد طرح تخفیف ذخیره شود؛ پس از ایجاد طرح، متن و پوستر برای آن پیشنهاد ثابت می‌شوند.':'کمپین واجد شرایطی بدون طرح تخفیف برای تنظیم قالب اختصاصی وجود ندارد. قالب عمومی برای کمپین‌های آینده قابل ویرایش است.',Markup.inlineKeyboard(buttons));
   });
   bot.action(/^admin:discount:message-template:campaign:(\d+)$/,async ctx=>{
     if(!canManage(ctx))return denied(ctx);
-    try{const s=await startDiscountOfferMessageTemplateEdit(ctx,Number(ctx.match[1]));await ctx.answerCbQuery();return respond(ctx,'متن قالب اختصاصی کمپین #'+ctx.match[1]+' را ارسال کنید.\n\nمتن فعلی/ارث‌رسیده: '+String(s.payload.messageText).slice(0,600)+'\n\nمتغیرها: {{name}} و {{campaign}}',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+s.last_update_id)]]));}
+    try{const campaign=(await listDiscountCampaigns()).find(item=>Number(item.id)===Number(ctx.match[1])&&!item.offer_id);if(!campaign)throw new Error('طرح تخفیف این کمپین قبلاً ایجاد شده یا کمپین واجد شرایط نیست؛ قالب آن قابل تغییر نیست.');const s=await startDiscountOfferMessageTemplateEdit(ctx,Number(ctx.match[1]));await ctx.answerCbQuery();return respond(ctx,'متن قالب اختصاصی کمپین #'+ctx.match[1]+' را ارسال کنید.\n\nمتن فعلی/ارث‌رسیده: '+String(s.payload.messageText).slice(0,600)+'\n\nمتغیرها: {{name}} و {{campaign}}',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+s.last_update_id)]]));}
     catch(error){return ctx.answerCbQuery(error.message||'بارگذاری قالب کمپین ناموفق بود.',{show_alert:true});}
   });
   bot.action(/^admin:discount:message-template:save:(\d+)$/,async ctx=>{
