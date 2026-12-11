@@ -3,6 +3,7 @@ import {pool} from '../../database/pool.js';
 import {enqueueTelegramNotification} from '../notifications/outbox.service.js';
 import {getCorrelationId} from '../../shared/request-context.js';
 import {formatTehranDateTime,parseUtcDateTime} from '../../shared/datetime.js';
+import {getDiscountOfferMessageTemplate,getDiscountCodeNotificationTemplate,renderDiscountOfferMessage,renderDiscountCodeNotification} from './discount-offer-message.service.js';
 
 const parseJson=value=>typeof value==='string'?JSON.parse(value):value;
 const money=value=>Number(value||0).toLocaleString('fa-IR');
@@ -212,8 +213,8 @@ export async function createCampaignDiscountOffer({campaignId,createdBy,rules,ex
       return [key,{...rule,groupId:Number(group.id),label:group.name}];
     }));
     const [offerInsert]=await c.execute(
-      "INSERT INTO campaign_discount_offers(campaign_id,status,target_scope,rules_json,expires_at,created_by) VALUES(?,'issuing','non_winners',?,?,?)",
-      [campaignId,JSON.stringify(rulesSnapshot),expiry,String(createdBy)]
+      "INSERT INTO campaign_discount_offers(campaign_id,status,target_scope,rules_json,message_template_snapshot,code_notification_template_snapshot,expires_at,created_by) VALUES(?,'issuing','non_winners',?,?,?,?,?)",
+      [campaignId,JSON.stringify(rulesSnapshot),JSON.stringify(await getDiscountOfferMessageTemplate({campaignId:Number(campaignId),executor:c})),JSON.stringify(await getDiscountCodeNotificationTemplate({campaignId:Number(campaignId),executor:c})),expiry,String(createdBy)]
     );
     const offerId=Number(offerInsert.insertId);
     await c.execute(
@@ -258,7 +259,7 @@ export async function processDiscountOfferIssuance({limit=25}={}){
   try{
     await c.beginTransaction();
     const [rows]=await c.execute(
-      "SELECT r.id,r.offer_id,r.participant_id,r.chat_id,o.campaign_id,o.rules_json,o.expires_at,c.title campaign_title,(o.expires_at<=UTC_TIMESTAMP()) AS offer_expired,p.status participant_status FROM campaign_discount_offer_recipients r JOIN campaign_discount_offers o ON o.id=r.offer_id JOIN campaigns c ON c.id=o.campaign_id JOIN participants p ON p.id=r.participant_id WHERE r.status='pending' AND o.status='issuing' ORDER BY r.id LIMIT ? FOR UPDATE SKIP LOCKED",
+      "SELECT r.id,r.offer_id,r.participant_id,r.chat_id,o.campaign_id,o.rules_json,o.message_template_snapshot,o.code_notification_template_snapshot,o.expires_at,c.title campaign_title,p.full_name,(o.expires_at<=UTC_TIMESTAMP()) AS offer_expired,p.status participant_status FROM campaign_discount_offer_recipients r JOIN campaign_discount_offers o ON o.id=r.offer_id JOIN campaigns c ON c.id=o.campaign_id JOIN participants p ON p.id=r.participant_id WHERE r.status='pending' AND o.status='issuing' ORDER BY r.id LIMIT ? FOR UPDATE SKIP LOCKED",
       [bounded]
     );
     for(const row of rows){
@@ -271,18 +272,63 @@ export async function processDiscountOfferIssuance({limit=25}={}){
       }
       const rules=parseJson(row.rules_json);
       const code='UST-'+randomBytes(8).toString('hex').toUpperCase();
+      const hasCustomPrimary=Boolean(row.code_notification_template_snapshot);
+      let primaryText;
+      let primaryPhoto=null;
+      let specialMessage=null;
+      let specialPosterFileId=null;
+      try{
+        if(hasCustomPrimary){
+          const template=parseJson(row.code_notification_template_snapshot);
+          const groups=Object.values(rules).map(rule=>{
+            const method=rule.mode==='percent'
+              ?'درصدی ('+(Number(rule.percentBasisPoints)/100)+'٪)'
+              :'مبلغ ثابت ('+money(rule.fixedAmount)+' ریال)';
+            return '• '+rule.label+' — '+method;
+          }).join('\\n');
+          primaryText=renderDiscountCodeNotification({
+            messageText:template.message_text||template.messageText,
+            campaignTitle:row.campaign_title,
+            code,
+            groups,
+            expiresAt:formatTehranDateTime(row.expires_at)
+          });
+          primaryPhoto=template.poster_file_id||template.posterFileId||null;
+        }else{
+          primaryText=offerNotification({code,codeId:0,rules,expiresAt:row.expires_at,campaignTitle:row.campaign_title}).text;
+        }
+        if(row.message_template_snapshot){
+          const messageTemplate=parseJson(row.message_template_snapshot);
+          specialMessage=renderDiscountOfferMessage({messageText:messageTemplate.message_text||messageTemplate.messageText,name:row.full_name,campaignTitle:row.campaign_title});
+          specialPosterFileId=messageTemplate.poster_file_id||messageTemplate.posterFileId||null;
+        }
+      }catch(error){
+        // Template expansion is recipient-specific. Fail only this recipient before
+        // creating a code or outbox row; a bad name/group value must not roll back
+        // valid recipients in the same issuance batch.
+        await c.execute("UPDATE campaign_discount_offer_recipients SET status='failed',error_code='message_template_invalid' WHERE id=? AND status='pending'",[row.id]);
+        await c.execute(
+          "INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,'discount.offer_recipient_failed','campaign_discount_offer_recipient',?,?)",
+          ['0',getCorrelationId(),Number(row.id),JSON.stringify({offerId:Number(row.offer_id),campaignId:Number(row.campaign_id),reason:'message_template_invalid'})]
+        );
+        skipped++;
+        continue;
+      }
       const [insert]=await c.execute(
         "INSERT INTO campaign_discount_codes(offer_id,campaign_id,participant_id,code,rules_snapshot,status,expires_at) VALUES(?,?,?,?,?,'issued',?)",
         [row.offer_id,row.campaign_id,row.participant_id,code,JSON.stringify(rules),row.expires_at]
       );
       await c.execute("UPDATE campaign_discount_offer_recipients SET status='issued',discount_code_id=?,issued_at=UTC_TIMESTAMP(),error_code=NULL WHERE id=? AND status='pending'",[insert.insertId,row.id]);
-      const notification=offerNotification({code,codeId:Number(insert.insertId),rules,expiresAt:row.expires_at,campaignTitle:row.campaign_title});
-      await enqueueTelegramNotification({
-        chatId:row.chat_id,
-        text:notification.text,
-        options:notification.options,
-        executor:c
-      });
+      const notificationOptions={reply_markup:{inline_keyboard:[[{text:'انتخاب گروه کالایی',callback_data:'discount:groups:'+Number(insert.insertId)}]]}};
+      if(primaryPhoto){
+        await enqueueTelegramNotification({chatId:row.chat_id,photo:primaryPhoto,caption:primaryText,options:notificationOptions,executor:c});
+      }else{
+        await enqueueTelegramNotification({chatId:row.chat_id,text:primaryText,options:notificationOptions,executor:c});
+      }
+      if(specialMessage!==null){
+        if(specialPosterFileId)await enqueueTelegramNotification({chatId:row.chat_id,photo:specialPosterFileId,caption:specialMessage,executor:c});
+        else await enqueueTelegramNotification({chatId:row.chat_id,text:specialMessage,executor:c});
+      }
       await c.execute(
         "INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,'discount.code_issued','campaign_discount_code',?,?)",
         ['0',getCorrelationId(),insert.insertId,JSON.stringify({offerId:Number(row.offer_id),campaignId:Number(row.campaign_id),participantId:Number(row.participant_id)})]

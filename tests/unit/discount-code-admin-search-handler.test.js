@@ -63,3 +63,13 @@ test('active discount wizard receives text instead of the earlier search handler
   const register=await readFile(new URL('../../src/bot/register.js',import.meta.url),'utf8');
   assert.ok(register.indexOf('registerDiscountCodeSearchHandlers(bot)')<register.indexOf('registerDiscountAdminHandlers(bot)'),'Regression depends on search being registered before the wizard.');
 });
+
+
+test('search passes text to either active admin wizard instead of consuming it',async()=>{
+  const handler=await readFile(new URL('../../src/bot/handlers/discount-code-search.handler.js',import.meta.url),'utf8');
+  assert.match(handler,/UNION ALL SELECT step FROM discount_offer_message_admin_sessions/);
+  const textHandler=handler.slice(handler.indexOf("bot.on('text'"));
+  assert.match(textHandler,/if\(wizard\)return next\(\)/);
+  const register=await readFile(new URL('../../src/bot/register.js',import.meta.url),'utf8');
+  assert.ok(register.indexOf('registerDiscountCodeSearchHandlers(bot)')<register.indexOf('registerDiscountAdminHandlers(bot)'));
+});
