@@ -94,3 +94,13 @@ test('discount search handler is registered before discount admin wizard routing
   const textHandler=handler.slice(handler.indexOf("bot.on('text'"));
   assert.ok(textHandler.includes('if(wizard)return next()'));
 });
+
+test('search and message-template session tables are introduced in ordered additive migrations',async()=>{
+  const searchMigration=await readFile(new URL('../../src/database/migrations/20261211_001_discount_code_admin_search.sql',import.meta.url),'utf8');
+  const templateMigration=await readFile(new URL('../../src/database/migrations/20261211_002_discount_offer_message_templates.sql',import.meta.url),'utf8');
+  assert.ok(searchMigration.includes('CREATE TABLE IF NOT EXISTS discount_code_search_sessions'));
+  assert.ok(templateMigration.includes('CREATE TABLE IF NOT EXISTS discount_offer_message_admin_sessions'));
+  assert.ok('20261211_001_discount_code_admin_search.sql'<'20261211_002_discount_offer_message_templates.sql');
+  assert.ok(templateMigration.includes('ALTER TABLE campaign_discount_offers ADD COLUMN message_template_snapshot JSON NULL'));
+  assert.ok(templateMigration.includes('ALTER TABLE campaign_discount_offers ADD COLUMN code_notification_template_snapshot JSON NULL'));
+});
