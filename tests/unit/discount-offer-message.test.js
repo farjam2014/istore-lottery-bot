@@ -86,6 +86,9 @@ test('expanded special-offer messages reject overflow instead of silently trunca
   assert.throws(()=>renderDiscountOfferMessage({messageText:'{{name}}',name:'😀'.repeat(2000),campaignTitle:'کمپین'}),/بیش از ۱۰۲۴ واحد UTF-16/);
   const exact=renderDiscountOfferMessage({messageText:'x'.repeat(1024),name:'مریم',campaignTitle:'کمپین'});
   assert.equal(exact.length,1024);
+  const exactEmoji=renderDiscountOfferMessage({messageText:'{{name}}',name:'😀'.repeat(512),campaignTitle:'کمپین'});
+  assert.equal(exactEmoji.length,1024,'The limit is measured in UTF-16 units, including both units of each emoji.');
+  assert.throws(()=>renderDiscountOfferMessage({messageText:'{{name}}',name:'😀'.repeat(513),campaignTitle:'کمپین'}),/بیش از ۱۰۲۴ واحد UTF-16/);
 });
 
 test('campaign-specific templates are locked after a discount offer snapshots them',()=>{
