@@ -50,8 +50,14 @@ export async function saveDiscountOfferMessageTemplate({campaignId=null,messageT
 }
 
 
+export function validateDiscountCodeNotificationMessage({messageText,posterFileId=null}={}){
+ const normalized=validateDiscountOfferMessage({messageText,posterFileId});
+ if(!normalized.messageText.includes('{{code}}'))throw new TypeError('متن پیام اصلی باید متغیر {{code}} را داشته باشد تا کد تخفیف به مشتری ارسال شود.');
+ return normalized;
+}
+
 export function renderDiscountCodeNotification({messageText,campaignTitle,code,groups,expiresAt}={}){
- const normalized=validateDiscountOfferMessage({messageText});
+ const normalized=validateDiscountCodeNotificationMessage({messageText});
  const rendered=normalized.messageText
   .replaceAll('{{campaign}}',String(campaignTitle??'').trim()||'کمپین')
   .replaceAll('{{code}}',String(code??'').trim())
@@ -78,7 +84,7 @@ export async function getDiscountCodeNotificationTemplate({campaignId=null,execu
 
 export async function saveDiscountCodeNotificationTemplate({campaignId=null,messageText,posterFileId=null,updatedBy}={}){
  if(!/^\d{5,20}$/.test(String(updatedBy??'')))throw new TypeError('شناسه مدیر معتبر نیست.');
- const normalized=validateDiscountOfferMessage({messageText,posterFileId});
+ const normalized=validateDiscountCodeNotificationMessage({messageText,posterFileId});
  const id=campaignId===null||campaignId===undefined?null:Number(campaignId);
  if(id!==null&&(!Number.isSafeInteger(id)||id<1))throw new TypeError('شناسه کمپین معتبر نیست.');
  const scopeKey=id===null?'default':'campaign:'+id;

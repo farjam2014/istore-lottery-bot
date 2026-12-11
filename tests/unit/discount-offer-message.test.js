@@ -25,6 +25,7 @@ test('default primary discount-code notification uses iStore and supports its de
 test('primary discount-code notification renders editable copy and required values',()=>{
   const text=renderDiscountCodeNotification({messageText:'{{campaign}} | {{code}} | {{groups}} | {{expires_at}}',campaignTitle:'PROJECT 13',code:'UST-0123456789ABCDEF',groups:'گوشی — ۲٪',expiresAt:'۱۴۰۵/۱۲/۳۰'});
   assert.equal(text,'PROJECT 13 | UST-0123456789ABCDEF | گوشی — ۲٪ | ۱۴۰۵/۱۲/۳۰');
+  assert.throws(()=>renderDiscountCodeNotification({messageText:'پیام بدون کد'}),/متغیر \{\{code\}\}/);
 });
 
 test('special-offer message renders only the intended user and campaign placeholders',()=>{

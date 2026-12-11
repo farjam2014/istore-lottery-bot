@@ -263,7 +263,7 @@ export function registerDiscountAdminHandlers(bot){
   });
   bot.action('admin:discount:code-notification-template:default',async ctx=>{
     if(!canManage(ctx))return denied(ctx);
-    try{const s=await startDiscountCodeNotificationTemplateEdit(ctx,null);await ctx.answerCbQuery();return respond(ctx,'متن پیام اصلی کد تخفیف را ارسال کنید. متن کاملاً قابل ویرایش است. متغیرها:\n{{campaign}} نام کمپین، {{code}} کد تخفیف، {{groups}} گروه‌ها و میزان تخفیف، {{expires_at}} تاریخ اعتبار.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+s.last_update_id)]]));}
+    try{const s=await startDiscountCodeNotificationTemplateEdit(ctx,null);await ctx.answerCbQuery();return respond(ctx,'متن پیام اصلی کد تخفیف را ارسال کنید. متن کاملاً قابل ویرایش است. متغیرها:\n{{campaign}} نام کمپین، {{code}} کد تخفیف (الزامی)، {{groups}} گروه‌ها و میزان تخفیف، {{expires_at}} تاریخ اعتبار. متغیر {{code}} را حذف نکنید.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+s.last_update_id)]]));}
     catch(error){return ctx.answerCbQuery(error.message||'بارگذاری قالب پیام ناموفق بود.',{show_alert:true});}
   });
   bot.action('admin:discount:code-notification-template:campaigns',async ctx=>{
@@ -274,7 +274,7 @@ export function registerDiscountAdminHandlers(bot){
   });
   bot.action(/^admin:discount:code-notification-template:campaign:(\d+)$/,async ctx=>{
     if(!canManage(ctx))return denied(ctx);
-    try{const campaign=(await listDiscountCampaigns()).find(item=>Number(item.id)===Number(ctx.match[1])&&!item.offer_id);if(!campaign)throw new Error('طرح تخفیف این کمپین قبلاً ایجاد شده یا کمپین واجد شرایط نیست؛ قالب پیام آن قابل تغییر نیست.');const s=await startDiscountCodeNotificationTemplateEdit(ctx,Number(ctx.match[1]));await ctx.answerCbQuery();return respond(ctx,'متن پیام اصلی کمپین #'+ctx.match[1]+' را ارسال کنید. متغیرها: {{campaign}}، {{code}}، {{groups}} و {{expires_at}}.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+s.last_update_id)]]));}
+    try{const campaign=(await listDiscountCampaigns()).find(item=>Number(item.id)===Number(ctx.match[1])&&!item.offer_id);if(!campaign)throw new Error('طرح تخفیف این کمپین قبلاً ایجاد شده یا کمپین واجد شرایط نیست؛ قالب پیام آن قابل تغییر نیست.');const s=await startDiscountCodeNotificationTemplateEdit(ctx,Number(ctx.match[1]));await ctx.answerCbQuery();return respond(ctx,'متن پیام اصلی کمپین #'+ctx.match[1]+' را ارسال کنید. متغیرها: {{campaign}}، {{code}} (الزامی)، {{groups}} و {{expires_at}}. {{code}} را حذف نکنید.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:discount:cancel:'+s.last_update_id)]]));}
     catch(error){return ctx.answerCbQuery(error.message||'بارگذاری قالب کمپین ناموفق بود.',{show_alert:true});}
   });
 
