@@ -26,6 +26,8 @@ test('primary discount-code notification renders editable copy and required valu
   const text=renderDiscountCodeNotification({messageText:'{{campaign}} | {{code}} | {{groups}} | {{expires_at}}',campaignTitle:'PROJECT 13',code:'UST-0123456789ABCDEF',groups:'گوشی — ۲٪',expiresAt:'۱۴۰۵/۱۲/۳۰'});
   assert.equal(text,'PROJECT 13 | UST-0123456789ABCDEF | گوشی — ۲٪ | ۱۴۰۵/۱۲/۳۰');
   assert.throws(()=>renderDiscountCodeNotification({messageText:'پیام بدون کد'}),/متغیر \{\{code\}\}/);
+  assert.throws(()=>renderDiscountCodeNotification({messageText:'{{code}} {{expires_at}}'}),/متغیر \\{\\{groups\\}\\}/);
+  assert.throws(()=>renderDiscountCodeNotification({messageText:'{{code}} {{groups}}'}),/متغیر \\{\\{expires_at\\}\\}/);
 });
 
 test('special-offer message renders only the intended user and campaign placeholders',()=>{
