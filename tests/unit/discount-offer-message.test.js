@@ -52,10 +52,11 @@ test('discount issuance snapshots the chosen template and queues the special mes
   assert.match(source,/JSON\.stringify\(await getDiscountOfferMessageTemplate/);
   assert.match(source,/JSON\.stringify\(await getDiscountCodeNotificationTemplate/);
   assert.match(source,/code_notification_template_snapshot/);
-  const original=source.indexOf('text:notification.text');
-  const special=source.indexOf('const specialMessage=renderDiscountOfferMessage');
-  assert.ok(original>=0&&special>original,'The original code message must be queued before the separate iStore message.');
-  assert.match(source,/photo:posterFileId,caption:specialMessage/);
+  const primary=source.indexOf('text:primaryText');
+  const special=source.indexOf('if(specialMessage!==null)');
+  assert.ok(primary>=0&&special>primary,'The primary code message must be queued before the separate iStore message.');
+  assert.match(source,/photo:primaryPhoto,caption:primaryText/);
+  assert.match(source,/photo:specialPosterFileId,caption:specialMessage/);
   assert.match(source,/text:specialMessage/);
   assert.match(source,/if\(row\.message_template_snapshot\)/);
   assert.match(source,/Offers created before this migration have no snapshot/);
