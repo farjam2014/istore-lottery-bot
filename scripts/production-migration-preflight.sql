@@ -416,6 +416,7 @@ FROM (
   UNION ALL SELECT 'campaign_discount_offer_recipients'
   UNION ALL SELECT 'campaign_discount_redemptions'
   UNION ALL SELECT 'discount_admin_sessions'
+  UNION ALL SELECT 'discount_code_search_sessions'
   UNION ALL SELECT 'discount_product_groups'
   UNION ALL SELECT 'discount_offer_message_templates'
 ) expected
