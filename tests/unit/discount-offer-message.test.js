@@ -61,8 +61,11 @@ test('special-offer editor uses a dedicated session table and leaves the existin
 });
 
 test('rendered messages remain within Telegram caption limits after placeholder expansion',()=>{
-  const text=renderDiscountOfferMessage({messageText:'{{name}}'.repeat(150),name:'نام بسیار طولانی',campaignTitle:'کمپین'});
-  assert.ok(text.length<=1024);
+  const expanded=renderDiscountOfferMessage({messageText:'{{name}}'.repeat(100),name:'نام بسیار طولانی',campaignTitle:'کمپین'});
+  const emoji=renderDiscountOfferMessage({messageText:'{{name}}',name:'😀'.repeat(2000),campaignTitle:'کمپین'});
+  assert.ok(expanded.length<=1024);
+  assert.ok(emoji.length<=1024);
+  assert.doesNotMatch(emoji,/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/);
 });
 
 test('campaign-specific templates are locked after a discount offer snapshots them',()=>{
