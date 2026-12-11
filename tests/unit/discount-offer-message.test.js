@@ -64,7 +64,7 @@ test('discount issuance snapshots the chosen template and queues the special mes
 
 test('admin template editor supports global and campaign scopes, preview, poster upload, and explicit save',()=>{
   const source=readFileSync(new URL('../../src/bot/handlers/discount-admin.handler.js',import.meta.url),'utf8');
-  for(const fragment of ['admin:discount:message-template:default','admin:discount:message-template:campaigns','admin:discount:message-template:campaign:','admin:discount:code-notification-template:default','admin:discount:code-notification-template:campaigns','admin:discount:code-notification-template:campaign:','admin:discount:message-template:save:','ctx.replyWithPhoto','{{name}}','{{campaign}}','{{code}}','{{groups}}','{{expires_at}}','برای جلوگیری از ارسال پیام بدون کد تخفیف، متغیر {{code}} را در متن نگه دارید.']){
+  for(const fragment of ['admin:discount:message-template:default','admin:discount:message-template:campaigns','admin:discount:message-template:campaign:','admin:discount:code-notification-template:default','admin:discount:code-notification-template:campaigns','admin:discount:code-notification-template:campaign:','admin:discount:message-template:save:','ctx.replyWithPhoto','{{name}}','{{campaign}}','{{code}}','{{groups}}','{{expires_at}}','برای نمایش کامل اطلاعات، متغیر '+token+' را در متن نگه دارید.']){
     assert.ok(source.includes(fragment),'Missing special-offer editor behavior: '+fragment);
   }
 });
