@@ -26,8 +26,8 @@ test('primary discount-code notification renders editable copy and required valu
   const text=renderDiscountCodeNotification({messageText:'{{campaign}} | {{code}} | {{groups}} | {{expires_at}}',campaignTitle:'PROJECT 13',code:'UST-0123456789ABCDEF',groups:'گوشی — ۲٪',expiresAt:'۱۴۰۵/۱۲/۳۰'});
   assert.equal(text,'PROJECT 13 | UST-0123456789ABCDEF | گوشی — ۲٪ | ۱۴۰۵/۱۲/۳۰');
   assert.throws(()=>renderDiscountCodeNotification({messageText:'پیام بدون کد'}),/متغیر \{\{code\}\}/);
-  assert.throws(()=>renderDiscountCodeNotification({messageText:'{{code}} {{expires_at}}'}),/متغیر \\{\\{groups\\}\\}/);
-  assert.throws(()=>renderDiscountCodeNotification({messageText:'{{code}} {{groups}}'}),/متغیر \\{\\{expires_at\\}\\}/);
+  assert.throws(()=>renderDiscountCodeNotification({messageText:'{{code}} {{expires_at}}'}),/متغیر .*groups/);
+  assert.throws(()=>renderDiscountCodeNotification({messageText:'{{code}} {{groups}}'}),/متغیر .*expires_at/);
 });
 
 test('special-offer message renders only the intended user and campaign placeholders',()=>{
@@ -64,7 +64,7 @@ test('discount issuance snapshots the chosen template and queues the special mes
 
 test('admin template editor supports global and campaign scopes, preview, poster upload, and explicit save',()=>{
   const source=readFileSync(new URL('../../src/bot/handlers/discount-admin.handler.js',import.meta.url),'utf8');
-  for(const fragment of ['admin:discount:message-template:default','admin:discount:message-template:campaigns','admin:discount:message-template:campaign:','admin:discount:code-notification-template:default','admin:discount:code-notification-template:campaigns','admin:discount:code-notification-template:campaign:','admin:discount:message-template:save:','ctx.replyWithPhoto','{{name}}','{{campaign}}','{{code}}','{{groups}}','{{expires_at}}','برای نمایش کامل اطلاعات، متغیر '+token+' را در متن نگه دارید.']){
+  for(const fragment of ['admin:discount:message-template:default','admin:discount:message-template:campaigns','admin:discount:message-template:campaign:','admin:discount:code-notification-template:default','admin:discount:code-notification-template:campaigns','admin:discount:code-notification-template:campaign:','admin:discount:message-template:save:','ctx.replyWithPhoto','{{name}}','{{campaign}}','{{code}}','{{groups}}','{{expires_at}}','برای نمایش کامل اطلاعات، متغیر ']){
     assert.ok(source.includes(fragment),'Missing special-offer editor behavior: '+fragment);
   }
 });
