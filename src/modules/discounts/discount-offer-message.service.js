@@ -14,7 +14,12 @@ export function renderDiscountOfferMessage({messageText,name,campaignTitle}={}){
  const rendered=normalized.messageText
   .replaceAll('{{name}}',String(name??'').trim()||'همراه iStore')
   .replaceAll('{{campaign}}',String(campaignTitle??'').trim()||'کمپین iStore');
- return Array.from(rendered).slice(0,1024).join('');
+ let bounded='';
+ for(const character of rendered){
+  if(bounded.length+character.length>1024)break;
+  bounded+=character;
+ }
+ return bounded;
 }
 export async function getDiscountOfferMessageTemplate({campaignId=null,executor=pool}={}){
  if(campaignId!==null&&campaignId!==undefined){
