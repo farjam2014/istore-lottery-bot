@@ -27,6 +27,7 @@ async function getSession(id){
     "SELECT step,query_text,page,status_filter,last_update_id,updated_at FROM discount_code_search_sessions WHERE telegram_user_id=? AND updated_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)",
     [String(id)]
   );
+  if(!row)await pool.execute('DELETE FROM discount_code_search_sessions WHERE telegram_user_id=? AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)',[String(id)]);
   return row||null;
 }
 
@@ -85,6 +86,7 @@ async function showResults(ctx,session){
   buttons.push(filters.map(filter=>Markup.button.callback((filter===(session.status_filter||'all')?'✓ ':'')+discountCodeSearchStatusLabel[filter],'admin:discount-search:filter:'+filter+':'+p.page+':'+session.last_update_id)).slice(0,2));
   buttons.push(filters.slice(2).map(filter=>Markup.button.callback((filter===(session.status_filter||'all')?'✓ ':'')+discountCodeSearchStatusLabel[filter],'admin:discount-search:filter:'+filter+':'+p.page+':'+session.last_update_id)));
   buttons.push([Markup.button.callback('🔎 جست‌وجوی جدید','admin:discount-search:new:'+session.last_update_id)]);
+  buttons.push([Markup.button.callback('✖️ پایان جست‌وجو','admin:discount-search:cancel:'+session.last_update_id)]);
   buttons.push([Markup.button.callback('↩️ بازگشت به مدیریت تخفیف‌ها','admin:discounts')]);
   const message=lines.join('\n');
   const keyboard=Markup.inlineKeyboard(buttons);
@@ -136,6 +138,7 @@ async function showDetail(ctx,session,codeId){
   const keyboard=Markup.inlineKeyboard([
     [Markup.button.callback('⬅️ بازگشت به نتایج','admin:discount-search:back:'+session.page+':'+session.last_update_id)],
     [Markup.button.callback('🔎 جست‌وجوی جدید','admin:discount-search:new:'+session.last_update_id)],
+    [Markup.button.callback('✖️ پایان جست‌وجو','admin:discount-search:cancel:'+session.last_update_id)],
     [Markup.button.callback('↩️ مدیریت تخفیف‌ها','admin:discounts')]
   ]);
   const message=lines.join('\n');

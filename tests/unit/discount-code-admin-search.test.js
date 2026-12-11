@@ -45,6 +45,7 @@ test('discount code status exposes expiry without mutating persisted code state'
   assert.equal(discountCodeAdminStatus({status:'issued',is_expired:1}),'expired');
   assert.equal(discountCodeAdminStatus({status:'issued',is_expired:0}),'issued');
   assert.equal(discountCodeAdminStatus({status:'redeemed',is_expired:0}),'redeemed');
+  assert.equal(discountCodeAdminStatus({status:'reserved',is_reserved_expired:1}),'expired');
   assert.equal(discountCodeAdminStatusLabel.reserved,'رزروشده؛ در انتظار تأیید مشتری');
   assert.equal(discountRedemptionAdminStatusLabel.pending_confirmation,'در انتظار تأیید مشتری');
 });
@@ -53,6 +54,8 @@ test('discount code status filters map only to existing persisted states',()=>{
   assert.match(discountCodeSearchStatusPredicate.unused,/d.status='issued'/);
   assert.match(discountCodeSearchStatusPredicate.redeemed,/d.status='redeemed'/);
   assert.match(discountCodeSearchStatusPredicate.expired,/expires_at<=UTC_TIMESTAMP/);
+  assert.match(discountCodeSearchStatusPredicate.expired,/reserved_until<=UTC_TIMESTAMP/);
   assert.match(discountCodeSearchStatusPredicate.pending,/d.status='reserved'/);
+  assert.match(discountCodeSearchStatusPredicate.pending,/reserved_until>UTC_TIMESTAMP/);
   assert.doesNotMatch(Object.values(discountCodeSearchStatusPredicate).join(' '),/pending_admin_approval/);
 });
