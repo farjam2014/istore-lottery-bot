@@ -393,6 +393,10 @@ export async function decideDiscountRedemption({redemptionId,telegramUserId,deci
       await c.execute("UPDATE campaign_discount_redemptions SET status='expired' WHERE id=? AND status='pending_confirmation'",[redemptionId]);
       const codeStatus=Number(row.code_expired)===1?'expired':'issued';
       await c.execute('UPDATE campaign_discount_codes SET status=?,reserved_until=NULL WHERE id=? AND status=\'reserved\'',[codeStatus,row.discount_code_id]);
+      if(codeStatus==='expired')await c.execute(
+        "INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,'discount.code_expired','campaign_discount_code',?,?)",
+        ['0',getCorrelationId(),Number(row.discount_code_id),JSON.stringify({source:'redemption_confirmation_timeout',redemptionId:Number(redemptionId)})]
+      );
       await notifyAdmin('⌛ مهلت تأیید خرید کد '+row.code+' برای کمپین «'+row.campaign_title+'» به پایان رسید. کد در صورت معتبر بودن دوباره قابل استفاده است.');
       await c.execute(
         'INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?,?)',
@@ -434,6 +438,10 @@ export async function expireDiscountRedemptions(){
       const codeStatus=Number(row.code_expired)===1?'expired':'issued';
       await c.execute("UPDATE campaign_discount_redemptions SET status='expired' WHERE id=? AND status='pending_confirmation'",[row.id]);
       await c.execute("UPDATE campaign_discount_codes SET status=?,reserved_until=NULL WHERE id=? AND status='reserved'",[codeStatus,row.discount_code_id]);
+      if(codeStatus==='expired')await c.execute(
+        "INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,'discount.code_expired','campaign_discount_code',?,?)",
+        ['0',getCorrelationId(),Number(row.discount_code_id),JSON.stringify({source:'redemption_timeout',redemptionId:Number(row.id)})]
+      );
       await enqueueTelegramNotification({
         chatId:row.admin_telegram_id,
         text:'⌛ مهلت تأیید خرید کد '+row.code+' برای کمپین «'+row.campaign_title+'» به پایان رسید. کد در صورت معتبر بودن دوباره قابل استفاده است.',
@@ -441,9 +449,18 @@ export async function expireDiscountRedemptions(){
         executor:c
       });
     }
-    const [codes]=await c.execute("UPDATE campaign_discount_codes SET status='expired',reserved_until=NULL WHERE status='issued' AND expires_at<=UTC_TIMESTAMP()");
+    const [expiredCodes]=await c.execute(
+      "SELECT id FROM campaign_discount_codes WHERE status='issued' AND expires_at<=UTC_TIMESTAMP() ORDER BY id LIMIT 1000 FOR UPDATE SKIP LOCKED"
+    );
+    for(const expiredCode of expiredCodes){
+      const [updated]=await c.execute("UPDATE campaign_discount_codes SET status='expired',reserved_until=NULL WHERE id=? AND status='issued' AND expires_at<=UTC_TIMESTAMP()",[expiredCode.id]);
+      if(Number(updated.affectedRows)===1)await c.execute(
+        "INSERT INTO admin_audit_log(admin_telegram_id,correlation_id,action,entity_type,entity_id,details) VALUES(?,?,'discount.code_expired','campaign_discount_code',?,?)",
+        ['0',getCorrelationId(),Number(expiredCode.id),JSON.stringify({source:'scheduled_expiry'})]
+      );
+    }
     await c.commit();
-    return {redemptions:expiredRows.length,codes:Number(codes.affectedRows||0)};
+    return {redemptions:expiredRows.length,codes:expiredCodes.length};
   }catch(error){await c.rollback();throw error;}
   finally{c.release();}
 }
