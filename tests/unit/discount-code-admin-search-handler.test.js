@@ -104,3 +104,12 @@ test('search and message-template session tables are introduced in ordered addit
   assert.ok(templateMigration.includes('ALTER TABLE campaign_discount_offers ADD COLUMN message_template_snapshot JSON NULL'));
   assert.ok(templateMigration.includes('ALTER TABLE campaign_discount_offers ADD COLUMN code_notification_template_snapshot JSON NULL'));
 });
+
+test('discount search session guards bind exactly one parameter per SQL placeholder',async()=>{
+  const source=await readFile(new URL('../../src/bot/handlers/discount-code-search.handler.js',import.meta.url),'utf8');
+  const calls=[...source.matchAll(/pool\.execute\("([^"]*SELECT step FROM discount_admin_sessions[^"]*)",\s*\[([^\]]*)\]\)/g)];
+  assert.equal(calls.length,2,'Both search-start and search-text guards must be covered.');
+  for(const [,sql,params] of calls){
+    assert.equal((sql.match(/\?/g)||[]).length,(params.match(/String\(ctx\.from\.id\)/g)||[]).length,'Prepared statement placeholder count must match bound Telegram ID values.');
+  }
+});
