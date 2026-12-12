@@ -65,11 +65,12 @@ test('active discount wizard receives text instead of the earlier search handler
   assert.ok(register.indexOf('registerDiscountCodeSearchHandlers(bot)')<register.indexOf('registerDiscountAdminHandlers(bot)'),'Regression depends on search being registered before the wizard.');
 });
 
+
 test('discount search session guards bind exactly one parameter per SQL placeholder',async()=>{
   const source=await readFile(new URL('../../src/bot/handlers/discount-code-search.handler.js',import.meta.url),'utf8');
-  const calls=[...source.matchAll(/pool\\.execute\\("([^"]*SELECT step FROM discount_admin_sessions[^"]*)",\\s*\\[([^\\]]*)\\]\\)/g)];
+  const calls=[...source.matchAll(/pool\.execute\("([^"]*SELECT step FROM discount_admin_sessions[^"]*)",\s*\[([^\]]*)\]\)/g)];
   assert.equal(calls.length,2,'Both search-start and search-text guards must be covered.');
   for(const [,sql,params] of calls){
-    assert.equal((sql.match(/\\?/g)||[]).length,(params.match(/String\\(ctx\\.from\\.id\\)/g)||[]).length,'Prepared statement placeholder count must match bound Telegram ID values.');
+    assert.equal((sql.match(/\?/g)||[]).length,(params.match(/String\(ctx\.from\.id\)/g)||[]).length,'Prepared statement placeholder count must match bound Telegram ID values.');
   }
 });
