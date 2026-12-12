@@ -134,7 +134,7 @@ test('handler failure preserves payload, enters bounded retry state and never lo
   assert.equal(row.lease,null);
   assert.ok(row.availableDelay>0);
   assert.equal(JSON.stringify(emitted).includes(secretError),false,'raw handler exception must not be logged');
-  assert.deepEqual(emitted[0].data,{reason:'telegram_update_failed',stage:'middleware_or_handler',errorCode:'UNCLASSIFIED',updateId:300});
+  assert.deepEqual(emitted[0].data,{reason:'handler_failed',stage:'middleware_or_handler',errorCode:'UNCLASSIFIED',updateId:300});
 });
 
 test('callback and non-text buckets enforce independent limits',async()=>{
@@ -286,7 +286,7 @@ test('inbox completion failures are distinguished from middleware or handler fai
   await assert.rejects(guard(context({id:301,userId:'33331'}),async()=>{}),/private database detail/);
   const failure=emitted.find(entry=>entry.data.reason==='telegram_update_failed');
   assert.deepEqual(failure.data,{
-    reason:'telegram_update_failed',
+    reason:'handler_failed',
     stage:'complete_inbox',
     errorCode:'ER_LOCK_DEADLOCK',
     updateId:301
