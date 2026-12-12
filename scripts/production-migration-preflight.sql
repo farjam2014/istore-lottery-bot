@@ -105,7 +105,7 @@ SELECT COUNT(*) AS prepared_draw_count
 FROM campaign_draws
 WHERE status='prepared';
 
--- Migration history and presence of all 42 release migrations.
+-- Migration history and presence of all 43 release migrations.
 SELECT version, checksum, applied_at
 FROM schema_migrations
 ORDER BY version;
