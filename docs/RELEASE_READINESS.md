@@ -39,7 +39,7 @@ Unless that separate approval explicitly authorizes otherwise, take and verify a
 
 ## 3. Migration order and behavior
 
-The migration runner sorts SQL files lexicographically by filename. The current source contains 40 migrations, applied in this order:
+The migration runner sorts SQL files lexicographically by filename. The current source contains 42 migrations, applied in this order:
 
 1. `20261114_001_payment_expiry_reference.sql` — removes the one-order-per-entry restriction, adds unique payment references, expiry metadata, and outbox delivery metadata.
 2. `20261114_002_campaign_details.sql` — adds campaign poster, prize, draw, terms, and payment-method fields and expands the campaign wizard.
@@ -82,6 +82,7 @@ The migration runner sorts SQL files lexicographically by filename. The current 
 39. `20261209_001_configurable_discount_product_groups.sql` — replaces fixed discount product-group values with a dynamic catalog, migrates the initial phone/accessories rules and historical redemption labels, snapshots customer group selection, and records redemption group IDs for once-per-campaign reporting.
 40. `20261209_002_profile_change_request_value_retention.sql` — removes the duplicate previous-value column and scrubs resolved correction-request payloads to metadata-only while preserving pending requests for super-admin review.
 41. `20261210_001_discount_amounts_use_rials.sql` — renames discount-redemption amount columns from legacy `*_toman` names to `*_rial` without changing stored numeric values.
+42. `20261211_001_discount_code_admin_search.sql` — creates an isolated, replay-aware admin search session for looking up discount-code owners and tracking results without changing existing discount/redemption sessions.
 
 Important migration properties:
 
