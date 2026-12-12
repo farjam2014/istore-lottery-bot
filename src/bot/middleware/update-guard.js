@@ -139,7 +139,7 @@ export function createUpdateGuard({
         claimed=false;
       }catch(error){
         const failedStage=stage;
-        log.error({reason:'telegram_update_failed',stage:failedStage,errorCode:safeErrorCode(error),updateId},'Telegram update processing failed');
+        log.error({reason:'handler_failed',stage:failedStage,errorCode:safeErrorCode(error),updateId},'Telegram update processing failed');
         if(claimed){
           stage='read_failure_attempt';
           const [[currentAttempt]]=await database.execute('SELECT attempts FROM telegram_update_inbox WHERE update_id=? AND lease_token=?',[updateId,leaseToken]).catch(()=>[[]]);
