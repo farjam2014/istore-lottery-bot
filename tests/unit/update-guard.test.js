@@ -234,7 +234,7 @@ test('lease heartbeat and release failures log fixed labels without exception co
   assert.equal(serialized.includes(secretHeartbeat),false);
   assert.equal(serialized.includes(secretRelease),false);
   assert.ok(emitted.some(entry=>entry.data.reason==='lease_heartbeat_failed'));
-  assert.ok(emitted.some(entry=>entry.data.reason==='handler_failed'));
+  assert.ok(emitted.some(entry=>entry.data.reason==='telegram_update_failed'));
   assert.ok(emitted.some(entry=>entry.data.reason==='lease_release_failed'));
 });
 
