@@ -66,7 +66,7 @@ export function createUpdateGuard({
               [updateId,leaseToken]
             );
             if(renewed?.affectedRows===0)log.warn({updateId},'Telegram update lease was lost during processing');
-          }catch{log.warn({reason:'lease_heartbeat_failed',updateId},'Telegram update lease heartbeat failed');}
+          }catch(error){log.warn({reason:'lease_heartbeat_failed',updateId,errorCode:safeErrorCode(error)},'Telegram update lease heartbeat failed');}
           finally{heartbeatRunning=false;}
         },heartbeatIntervalMs);
         heartbeatTimer.unref?.();
