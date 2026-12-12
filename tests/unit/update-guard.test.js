@@ -134,7 +134,7 @@ test('handler failure preserves payload, enters bounded retry state and never lo
   assert.equal(row.lease,null);
   assert.ok(row.availableDelay>0);
   assert.equal(JSON.stringify(emitted).includes(secretError),false,'raw handler exception must not be logged');
-  assert.deepEqual(emitted[0].data,{reason:'handler_failed',updateId:300});
+  assert.deepEqual(emitted[0].data,{reason:'telegram_update_failed',stage:'middleware_or_handler',errorCode:'UNCLASSIFIED',updateId:300});
 });
 
 test('callback and non-text buckets enforce independent limits',async()=>{
@@ -268,4 +268,37 @@ test('default update guard factory has no dependency on the removed privacy-cons
   const source=readFileSync(new URL('../../src/bot/middleware/update-guard.js',import.meta.url),'utf8');
   assert.ok(source.includes('return createUpdateGuard();'));
   assert.doesNotMatch(source,/requiresPrivacyConsent|requiresConsent/);
+});
+
+
+test('inbox completion failures are distinguished from middleware or handler failures',async()=>{
+  const database=fakeDatabase();
+  const execute=database.execute.bind(database);
+  database.execute=async(sql,params=[])=>{
+    if(sql.startsWith("UPDATE telegram_update_inbox SET status='completed'")){
+      throw Object.assign(new Error('private database detail must not be logged'),{code:'ER_LOCK_DEADLOCK'});
+    }
+    return execute(sql,params);
+  };
+  const emitted=[];
+  const log={warn(){},error(data,message){emitted.push({data,message});}};
+  const guard=createUpdateGuard({database,log,correlate:identity});
+  await assert.rejects(guard(context({id:301,userId:'33331'}),async()=>{}),/private database detail/);
+  const failure=emitted.find(entry=>entry.data.reason==='telegram_update_failed');
+  assert.deepEqual(failure.data,{
+    reason:'telegram_update_failed',
+    stage:'complete_inbox',
+    errorCode:'ER_LOCK_DEADLOCK',
+    updateId:301
+  });
+  assert.equal(JSON.stringify(emitted).includes('private database detail'),false);
+  assert.equal(database.inbox.get(301).status,'failed');
+});
+
+test('safe error classifier exposes only bounded technical codes',async()=>{
+  const {safeErrorCode}=await import('../../src/shared/safe-error-code.js');
+  assert.equal(safeErrorCode(Object.assign(new Error('private'),{code:'ECONNRESET'})),'ECONNRESET');
+  assert.equal(safeErrorCode({response:{error_code:429}}),'TELEGRAM_HTTP_429');
+  assert.equal(safeErrorCode(Object.assign(new Error('private'),{code:'phone_09123456789'})),'UNCLASSIFIED');
+  assert.equal(safeErrorCode(new Error('private message')),'UNCLASSIFIED');
 });
