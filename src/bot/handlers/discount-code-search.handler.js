@@ -19,7 +19,8 @@ const eventLabels={
   'discount.redemption_confirm':'تأیید خرید توسط مشتری',
   'discount.redemption_reject':'رد اطلاعات خرید توسط مشتری',
   'discount.redemption_expired':'انقضای درخواست تأیید خرید',
-  'discount.code_expired':'انقضای کد تخفیف'
+  'discount.code_expired':'انقضای کد تخفیف',
+  'discount.offer_message_skipped':'پیام تبلیغاتی دوم ارسال نشد؛ قالب یا متن نهایی نامعتبر بود'
 };
 
 async function getSession(id){
@@ -32,7 +33,7 @@ async function getSession(id){
 }
 
 async function startSession(ctx){
-  const [[wizard]]=await pool.execute("SELECT step FROM discount_admin_sessions WHERE telegram_user_id=? AND updated_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)",[String(ctx.from.id)]);
+  const [[wizard]]=await pool.execute("SELECT step FROM discount_admin_sessions WHERE telegram_user_id=? AND updated_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR) UNION ALL SELECT step FROM discount_offer_message_admin_sessions WHERE telegram_user_id=? AND updated_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR) LIMIT 1",[String(ctx.from.id),String(ctx.from.id)]);
   if(wizard)return ctx.reply('یک فرایند مدیریت تخفیف یا تنظیم پیام برای شما باز است ('+wizard.step+'). ابتدا آن را کامل یا لغو کنید؛ سپس جست‌وجو را آغاز کنید. هیچ‌یک از نشست‌ها تغییر یا حذف نمی‌شود.');
   const updateId=Number(ctx.update?.update_id);
   if(!Number.isSafeInteger(updateId))throw new TypeError('شناسه به‌روزرسانی تلگرام معتبر نیست.');
@@ -213,9 +214,9 @@ export function registerDiscountCodeSearchHandlers(bot){
     if(!allowed(ctx))return next();
     const session=await getSession(ctx.from.id);
     if(!session||session.step!=='query')return next();
-    const [[wizard]]=await pool.execute("SELECT step FROM discount_admin_sessions WHERE telegram_user_id=? AND updated_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)",[String(ctx.from.id)]);
-    // This handler is registered before the discount wizard. Let an active wizard
-    // receive its own text instead of consuming it as a search query.
+    const [[wizard]]=await pool.execute("SELECT step FROM discount_admin_sessions WHERE telegram_user_id=? AND updated_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR) UNION ALL SELECT step FROM discount_offer_message_admin_sessions WHERE telegram_user_id=? AND updated_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR) LIMIT 1",[String(ctx.from.id),String(ctx.from.id)]);
+    // This handler is registered before both admin flows. Pass text to whichever
+    // wizard owns the active session; never consume it as a search query.
     if(wizard)return next();
     const updateId=Number(ctx.update?.update_id);
     if(!Number.isSafeInteger(updateId)||updateId<=Number(session.last_update_id))return ctx.reply('این پیام قدیمی یا تکراری است؛ عبارت جست‌وجو را دوباره بفرستید.');
