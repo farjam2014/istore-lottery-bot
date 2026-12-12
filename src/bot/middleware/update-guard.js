@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {pool} from '../../database/pool.js';
 import {logger} from '../../shared/logger.js';
 import {withCorrelation} from '../../shared/request-context.js';
+import {safeErrorCode} from '../../shared/safe-error-code.js';
 
 const counters=new Map();
 const LEASE_MINUTES=5;
@@ -36,6 +37,7 @@ export function createUpdateGuard({
       let claimed=false;
       let heartbeatTimer=null;
       let heartbeatRunning=false;
+      let stage='persist_inbox';
       try{
         const persistedPayload=ctx.update;
         const [insertResult]=await database.execute(
@@ -43,11 +45,13 @@ export function createUpdateGuard({
           [updateId,JSON.stringify(persistedPayload)]
         );
         const alreadyPersisted=Number(insertResult?.affectedRows)===0;
+        stage='claim_inbox';
         const [claim]=await database.execute(
           "UPDATE telegram_update_inbox SET status='processing',locked_at=UTC_TIMESTAMP(),lease_token=?,attempts=attempts+1,last_error=NULL WHERE update_id=? AND ((status IN ('pending','failed') AND available_at<=UTC_TIMESTAMP()) OR (status='processing' AND locked_at<UTC_TIMESTAMP()-INTERVAL ? MINUTE))",
           [leaseToken,updateId,leaseMinutes]
         );
         if(!claim.affectedRows){
+          stage='read_existing_inbox_status';
           const [[row]]=await database.execute('SELECT status FROM telegram_update_inbox WHERE update_id=?',[updateId]);
           if(row?.status==='completed'&&ctx.callbackQuery)await ctx.answerCbQuery().catch(()=>{});
           return;
@@ -67,6 +71,7 @@ export function createUpdateGuard({
         },heartbeatIntervalMs);
         heartbeatTimer.unref?.();
 
+        stage='read_attempt_count';
         const [[attempt]]=await database.execute('SELECT attempts FROM telegram_update_inbox WHERE update_id=?',[updateId]);
         const replay=alreadyPersisted||Number(attempt?.attempts)>1;
         ctx.state.durableReplay=replay;
@@ -88,6 +93,7 @@ export function createUpdateGuard({
         // The first attempt already reports the failure; let the user retry
         // with a fresh button press instead of replaying an expired callback.
         if(replay&&ctx.callbackQuery){
+          stage='complete_expired_callback_replay';
           await database.execute("UPDATE telegram_update_inbox SET status='completed',completed_at=UTC_TIMESTAMP(),locked_at=NULL,lease_token=NULL WHERE update_id=? AND lease_token=? AND status='processing'",[updateId,leaseToken]);
           claimed=false;
           return;
@@ -95,6 +101,7 @@ export function createUpdateGuard({
 
         if(userId&&!replay){
           const policy=ratePolicy(ctx);
+          stage='apply_rate_limit';
           await database.execute(
             "INSERT INTO telegram_rate_limits(telegram_user_id,bucket,window_started_at,request_count) VALUES(?,?,UTC_TIMESTAMP(),1) ON DUPLICATE KEY UPDATE request_count=IF(window_started_at<=UTC_TIMESTAMP()-INTERVAL 10 SECOND,1,request_count+1),window_started_at=IF(window_started_at<=UTC_TIMESTAMP()-INTERVAL 10 SECOND,UTC_TIMESTAMP(),window_started_at)",
             [String(userId),policy.bucket]
@@ -106,6 +113,7 @@ export function createUpdateGuard({
           if(Number(counter?.request_count)>policy.max){
             if(ctx.callbackQuery)await ctx.answerCbQuery('درخواست‌های شما بیش از حد مجاز است. کمی بعد دوباره تلاش کنید.',{show_alert:true}).catch(()=>{});
             else if(ctx.chat?.id)await ctx.reply('تعداد درخواست‌ها زیاد است. لطفاً چند ثانیه صبر کنید.').catch(()=>{});
+            stage='complete_rate_limited_update';
             await database.execute("UPDATE telegram_update_inbox SET status='completed',completed_at=UTC_TIMESTAMP(),locked_at=NULL,lease_token=NULL WHERE update_id=? AND lease_token=?",[updateId,leaseToken]);
             claimed=false;
             return;
@@ -121,23 +129,28 @@ export function createUpdateGuard({
               database.execute('DELETE FROM processed_updates WHERE processed_at<UTC_TIMESTAMP()-INTERVAL 3 DAY'),
               database.execute('DELETE FROM telegram_rate_limits WHERE window_started_at<UTC_TIMESTAMP()-INTERVAL 1 DAY')
             ]);
-          }catch{log.warn({reason:'retention_cleanup_failed',updateId},'Telegram update cleanup failed; request processing continues');}
+          }catch(error){log.warn({reason:'retention_cleanup_failed',updateId,errorCode:safeErrorCode(error)},'Telegram update cleanup failed; request processing continues');}
         }
 
+        stage='middleware_or_handler';
         await next();
+        stage='complete_inbox';
         await database.execute("UPDATE telegram_update_inbox SET status='completed',completed_at=UTC_TIMESTAMP(),locked_at=NULL,lease_token=NULL,last_error=NULL WHERE update_id=? AND lease_token=? AND status='processing'",[updateId,leaseToken]);
         claimed=false;
       }catch(error){
-        log.error({reason:'handler_failed',updateId},'Telegram update processing failed');
+        const failedStage=stage;
+        log.error({reason:'telegram_update_failed',stage:failedStage,errorCode:safeErrorCode(error),updateId},'Telegram update processing failed');
         if(claimed){
+          stage='read_failure_attempt';
           const [[currentAttempt]]=await database.execute('SELECT attempts FROM telegram_update_inbox WHERE update_id=? AND lease_token=?',[updateId,leaseToken]).catch(()=>[[]]);
           const attempts=Number(currentAttempt?.attempts||0);
           const terminal=attempts>=MAX_ATTEMPTS;
           const delay=terminal?30*24*60*60:Math.min(3600,Math.pow(2,Math.max(1,attempts))*15);
+          stage='release_failed_lease';
           await database.execute(
             "UPDATE telegram_update_inbox SET status='failed',available_at=DATE_ADD(UTC_TIMESTAMP(),INTERVAL ? SECOND),locked_at=NULL,lease_token=NULL,last_error=? WHERE update_id=? AND lease_token=? AND status='processing'",
             [delay,'handler_failed',updateId,leaseToken]
-          ).catch(()=>log.error({reason:'lease_release_failed',updateId},'Failed to release Telegram update lease'));
+          ).catch(releaseError=>log.error({reason:'lease_release_failed',updateId,errorCode:safeErrorCode(releaseError)},'Failed to release Telegram update lease'));
         }
         throw error;
       }finally{
