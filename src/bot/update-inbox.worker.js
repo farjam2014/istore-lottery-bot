@@ -1,5 +1,6 @@
 import {pool} from '../database/pool.js';
 import {logger} from '../shared/logger.js';
+import {safeErrorCode} from '../shared/safe-error-code.js';
 
 const MAX_ATTEMPTS=8;
 const MAX_BATCH=50;
@@ -58,7 +59,7 @@ export function createUpdateInboxWorker({database=pool,log=logger}={}){
         else if(state?.status==='failed')failed++;
         else skipped++;
       }catch(error){
-        log.error({reason:'handler_failed',updateId:row.update_id},'Durable Telegram update replay failed');
+        log.error({reason:'handler_failed',stage:'replay_handle_update',errorCode:safeErrorCode(error),updateId:row.update_id},'Durable Telegram update replay failed');
         failed++;
       }
     }
