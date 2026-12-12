@@ -234,7 +234,7 @@ test('lease heartbeat and release failures log fixed labels without exception co
   assert.equal(serialized.includes(secretHeartbeat),false);
   assert.equal(serialized.includes(secretRelease),false);
   assert.ok(emitted.some(entry=>entry.data.reason==='lease_heartbeat_failed'));
-  assert.ok(emitted.some(entry=>entry.data.reason==='telegram_update_failed'));
+  assert.ok(emitted.some(entry=>entry.data.reason==='handler_failed'));
   assert.ok(emitted.some(entry=>entry.data.reason==='lease_release_failed'));
 });
 
@@ -284,7 +284,7 @@ test('inbox completion failures are distinguished from middleware or handler fai
   const log={warn(){},error(data,message){emitted.push({data,message});}};
   const guard=createUpdateGuard({database,log,correlate:identity});
   await assert.rejects(guard(context({id:301,userId:'33331'}),async()=>{}),/private database detail/);
-  const failure=emitted.find(entry=>entry.data.reason==='telegram_update_failed');
+  const failure=emitted.find(entry=>entry.data.reason==='handler_failed');
   assert.deepEqual(failure.data,{
     reason:'handler_failed',
     stage:'complete_inbox',
