@@ -98,5 +98,5 @@ test('handler replay exceptions are not copied into worker logs',async()=>{
   const result=await worker({async handleUpdate(){throw new Error(secretError);}});
   assert.deepEqual(result,{scanned:1,replayed:0,failed:1,skipped:0});
   assert.equal(JSON.stringify(emitted).includes(secretError),false);
-  assert.deepEqual(emitted[0].data,{reason:'handler_failed',updateId:77});
+  assert.deepEqual(emitted[0].data,{reason:'telegram_update_replay_failed',stage:'replay_handle_update',errorCode:'UNCLASSIFIED',updateId:77});
 });
