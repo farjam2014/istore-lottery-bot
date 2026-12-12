@@ -113,3 +113,15 @@ test('discount search session guards bind exactly one parameter per SQL placehol
     assert.equal((sql.match(/\?/g)||[]).length,(params.match(/String\(ctx\.from\.id\)/g)||[]).length,'Prepared statement placeholder count must match bound Telegram ID values.');
   }
 });
+
+
+test('combined PR97 search guards check both admin session tables with matching SQL bindings',async()=>{
+  const source=await readFile(new URL('../../src/bot/handlers/discount-code-search.handler.js',import.meta.url),'utf8');
+  const calls=[...source.matchAll(/pool\.execute\("([^"]*SELECT step FROM discount_admin_sessions[^"]*)",\s*\[([^\]]*)\]\)/g)];
+  assert.equal(calls.length,2,'Search start and text routing must both guard active admin sessions.');
+  for(const [,sql,params] of calls){
+    assert.equal((sql.match(/UNION ALL/g)||[]).length,1,'The template-editor session table must be checked exactly once.');
+    assert.equal((sql.match(/\?/g)||[]).length,2,'The combined session query must bind both Telegram ID placeholders.');
+    assert.equal((params.match(/String\(ctx\.from\.id\)/g)||[]).length,2,'Both session-table predicates must bind the current Telegram ID.');
+  }
+});
