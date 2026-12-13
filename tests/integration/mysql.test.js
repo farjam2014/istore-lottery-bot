@@ -848,6 +848,51 @@ test('MySQL integration: concurrent free entries receive unique sequential campa
     for(const id of participantIds)await pool.execute('DELETE FROM participants WHERE id=?',[id]);
   }
 });
+test('MySQL integration: sequential-only campaigns issue P{id}-10001 codes with no random fragments',{skip:!enabled},async()=>{
+  const db=process.env.MYSQL_DATABASE||'';assert.match(db,/_ci$|_test$/);
+  const {pool}=await import('../../src/database/pool.js');
+  const {migrate}=await import('../../src/database/migrate.js');
+  const {joinFreeCampaign}=await import('../../src/modules/entries/entry.service.js');
+  const suffix=String(Date.now());
+  const telegramIds=[0,1].map(i=>String(980000000000n+BigInt(suffix.slice(-8))*10n+BigInt(i)));
+  const participantIds=[];let campaignId;
+  try{
+    await migrate();
+    for(let i=0;i<telegramIds.length;i++){
+      const [participant]=await pool.execute(
+        'INSERT INTO participants(telegram_user_id,full_name,phone,instagram_handle) VALUES(?,?,?,?)',
+        [telegramIds[i],'Sequential Only '+i,'+98912166666'+i,'sequential_only_'+suffix+'_'+i]
+      );
+      participantIds.push(participant.insertId);
+    }
+    const [campaign]=await pool.execute(
+      "INSERT INTO campaigns(slug,title,status,participation_type,capacity,codes_per_entry,code_generation_mode) VALUES(?,?,'open','free',10,2,'sequential')",
+      ['sequential-only-'+suffix,'Sequential Only '+suffix]
+    );
+    campaignId=campaign.insertId;
+    const outcomes=await Promise.all(telegramIds.map(telegramUserId=>joinFreeCampaign({telegramUserId,campaignId})));
+    assert.ok(outcomes.every(outcome=>outcome.codes.length===2));
+    const [rows]=await pool.execute(
+      'SELECT code,sequence_number,random_prefix,random_suffix,format_version FROM campaign_codes WHERE campaign_id=? ORDER BY sequence_number',
+      [campaignId]
+    );
+    assert.deepEqual(rows.map(row=>Number(row.sequence_number)),[10001,10002,10003,10004]);
+    assert.deepEqual(rows.map(row=>row.code),[10001,10002,10003,10004].map(number=>'P'+campaignId+'-'+number));
+    assert.ok(rows.every(row=>row.random_prefix===null&&row.random_suffix===null&&Number(row.format_version)===3));
+    const [[counter]]=await pool.execute('SELECT last_sequence FROM campaign_code_counters WHERE campaign_id=?',[campaignId]);
+    assert.equal(Number(counter.last_sequence),10004);
+  }finally{
+    if(campaignId){
+      const [entries]=await pool.execute('SELECT id FROM campaign_entries WHERE campaign_id=?',[campaignId]);
+      for(const entry of entries)await pool.execute('DELETE FROM campaign_codes WHERE campaign_entry_id=?',[entry.id]);
+      await pool.execute('DELETE FROM campaign_entries WHERE campaign_id=?',[campaignId]);
+      await pool.execute('DELETE FROM campaign_code_counters WHERE campaign_id=?',[campaignId]);
+      await pool.execute('DELETE FROM campaigns WHERE id=?',[campaignId]);
+    }
+    for(const id of participantIds)await pool.execute('DELETE FROM participants WHERE id=?',[id]);
+  }
+});
+
 test('MySQL integration: failure after the first code insert rolls back all codes and the counter',{skip:!enabled},async()=>{
   const db=process.env.MYSQL_DATABASE||'';assert.match(db,/_ci$|_test$/);
   const {pool}=await import('../../src/database/pool.js');
