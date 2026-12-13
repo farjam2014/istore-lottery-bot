@@ -4,7 +4,7 @@ import {enqueueTelegramNotification} from '../notifications/outbox.service.js';
 import {getCorrelationId} from '../../shared/request-context.js';
 import {getDefaultPaymentCard,createPaymentCard,updatePaymentCard} from './bank-card.service.js';
 import {normalizeAdminIds} from './admin-recipients.js';
-import {issueCampaignCodes,normalizeRequestedCodeCount} from '../codes/code-issuance.service.js';
+import {issueCampaignCodes,normalizeRequestedCodeCount,assertCampaignCodeCapacity} from '../codes/code-issuance.service.js';
 import {assertCampaignChannelMembership} from '../campaigns/campaign-membership.service.js';
 import {missingRequiredProfileFields,profileFieldLabel} from '../participants/profile-requirements.service.js';
 export async function getPaymentSettings(){return getDefaultPaymentCard();}
@@ -32,7 +32,7 @@ export async function createOrGetOrder({telegramUserId,campaignId,requestedCodeC
   const c=await pool.getConnection();
   try{
     await c.beginTransaction();
-    const [[ca]]=await c.execute("SELECT id,title,status,participation_type,entry_price,capacity,codes_per_entry,require_date_of_birth,require_national_id,starts_at,ends_at,(starts_at IS NOT NULL AND starts_at>UTC_TIMESTAMP()) AS not_started,(ends_at IS NOT NULL AND ends_at<=UTC_TIMESTAMP()) AS already_ended FROM campaigns WHERE id=? FOR UPDATE",[campaignId]);
+    const [[ca]]=await c.execute("SELECT id,title,status,participation_type,entry_price,capacity,codes_per_entry,code_generation_mode,require_date_of_birth,require_national_id,starts_at,ends_at,(starts_at IS NOT NULL AND starts_at>UTC_TIMESTAMP()) AS not_started,(ends_at IS NOT NULL AND ends_at<=UTC_TIMESTAMP()) AS already_ended FROM campaigns WHERE id=? FOR UPDATE",[campaignId]);
     if(!ca||ca.status!=='open'||ca.participation_type!=='paid'||Number(ca.entry_price)<1)throw Error('کمپین پولی در حال حاضر قابل سفارش نیست.');
     const maxCount=normalizeRequestedCodeCount(ca.codes_per_entry);
     if(requested>maxCount)throw Error('تعداد کد درخواستی از سقف مجاز این کمپین بیشتر است.');
@@ -74,10 +74,9 @@ export async function createOrGetOrder({telegramUserId,campaignId,requestedCodeC
     const [[personReserved]]=await c.execute("SELECT COALESCE(SUM(requested_code_count),0) total FROM payment_orders WHERE campaign_entry_id=? AND (status='under_review' OR (status IN ('awaiting_receipt','rejected') AND expires_at>UTC_TIMESTAMP()) OR (status='approved' AND code_issuance_status='pending_profile'))",[eid]);
     const remaining=maxCount-Number(personIssued.total)-Number(personReserved.total);
     if(requested>remaining)throw Error('تعداد کد درخواستی از سقف باقی‌مانده شما بیشتر است. کدهای صادرشده و سفارش‌های فعال در سقف مجاز محاسبه می‌شوند.');
-    if(ca.capacity!==null){
-      const used=await getCampaignCodeCapacityUsage(c,campaignId);
-      if(used+requested>Number(ca.capacity))throw Error('ظرفیت باقی‌مانده کمپین برای این تعداد کد کافی نیست. ظرفیت بر اساس تعداد کد محاسبه می‌شود.');
-    }
+    const used=await getCampaignCodeCapacityUsage(c,campaignId);
+    assertCampaignCodeCapacity(ca.code_generation_mode,used+requested);
+    if(ca.capacity!==null&&used+requested>Number(ca.capacity))throw Error('ظرفیت باقی‌مانده کمپین برای این تعداد کد کافی نیست. ظرفیت بر اساس تعداد کد محاسبه می‌شود.');
     const reference=makePaymentReference();
     const totalAmount=Number(ca.entry_price)*requested;
     if(!Number.isSafeInteger(totalAmount))throw Error('مبلغ سفارش از محدوده مجاز خارج است.');
