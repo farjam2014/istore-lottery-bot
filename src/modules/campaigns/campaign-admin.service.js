@@ -186,7 +186,7 @@ export async function copyCampaign({campaignId,actorId,idempotencyKey,database=p
     const copySuffix=' (نسخه کپی)';
     const title=String(source.title||'').slice(0,180-copySuffix.length)+copySuffix;
     const [created]=await connection.execute(
-      "INSERT INTO campaigns(slug,title,description,poster_file_id,prize_title,prize_description,prize_value,status,participation_type,entry_price,payment_methods,starts_at,ends_at,draw_at,terms,capacity,codes_per_entry,code_generation_mode,require_date_of_birth,require_national_id) VALUES(?,?,?,?,?,?,?,'draft',?,?,?,?,?,?,?,?,?,?,?)",
+      "INSERT INTO campaigns(slug,title,description,poster_file_id,prize_title,prize_description,prize_value,status,participation_type,entry_price,payment_methods,starts_at,ends_at,draw_at,terms,capacity,codes_per_entry,code_generation_mode,require_date_of_birth,require_national_id) VALUES(?,?,?,?,?,?,?,'draft',?,?,?,?,?,?,?,?,?,?,?,?)",
       [makeCampaignSlug(String(source.title||'')+'-copy'),title,source.description,source.poster_file_id,source.prize_title,source.prize_description,source.prize_value,source.participation_type,source.entry_price,typeof source.payment_methods==='string'?source.payment_methods:JSON.stringify(source.payment_methods||[]),source.starts_at,source.ends_at,source.draw_at,source.terms,source.capacity,source.codes_per_entry,source.code_generation_mode||'random_sequential',Number(source.require_date_of_birth)||0,Number(source.require_national_id)||0]
     );
     await connection.execute(
