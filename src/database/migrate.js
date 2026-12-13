@@ -121,6 +121,15 @@ export async function assertPaidCodeQuantityBackfillSafe(connection){
   if(missingCodes)throw new Error('Approved legacy payment order '+missingCodes.id+' has no issued codes; reconcile it before paid code quantity migration.');
 }
 async function migrationStatementAlreadyApplied(connection,file,index){
+  if(file==='20261213_001_campaign_code_generation_mode.sql'){
+    if(index!==0)throw new Error('Unexpected statement index in 20261213_001_campaign_code_generation_mode.sql.');
+    const [[column]]=await connection.execute(
+      "SELECT COLUMN_TYPE,IS_NULLABLE,COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='campaigns' AND COLUMN_NAME='code_generation_mode'"
+    );
+    if(!column)return false;
+    if(String(column.COLUMN_TYPE).toLowerCase()==="enum('random_sequential','sequential')"&&column.IS_NULLABLE==='NO'&&String(column.COLUMN_DEFAULT)==='random_sequential')return true;
+    throw new Error('Unexpected campaigns.code_generation_mode schema; inspect campaigns before migration recovery.');
+  }
   if(file==='20261210_001_discount_amounts_use_rials.sql'){
     if(index!==0)throw new Error('Unexpected statement index in 20261210_001_discount_amounts_use_rials.sql.');
     const legacyColumns=['purchase_amount_toman','fixed_discount_toman','discount_amount_toman','final_amount_toman'];

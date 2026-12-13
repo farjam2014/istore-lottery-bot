@@ -39,7 +39,7 @@ Unless that separate approval explicitly authorizes otherwise, take and verify a
 
 ## 3. Migration order and behavior
 
-The migration runner sorts SQL files lexicographically by filename. The current source contains 43 migrations, applied in this order:
+The migration runner sorts SQL files lexicographically by filename. The current source contains 44 migrations, applied in this order:
 
 1. `20261114_001_payment_expiry_reference.sql` — removes the one-order-per-entry restriction, adds unique payment references, expiry metadata, and outbox delivery metadata.
 2. `20261114_002_campaign_details.sql` — adds campaign poster, prize, draw, terms, and payment-method fields and expands the campaign wizard.
@@ -84,6 +84,7 @@ The migration runner sorts SQL files lexicographically by filename. The current 
 41. `20261210_001_discount_amounts_use_rials.sql` — renames discount-redemption amount columns from legacy `*_toman` names to `*_rial` without changing stored numeric values.
 42. `20261211_001_discount_code_admin_search.sql` — creates an isolated, replay-aware admin search session for looking up discount-code owners and tracking results without changing existing discount/redemption sessions.
 43. `20261211_002_discount_offer_message_templates.sql` — adds editable global and per-campaign templates for both the primary discount-code notification and the separate iStore promotional message, optional Telegram posters, immutable offer-time snapshots for both messages, and a dedicated admin editor session table isolated from existing discount wizards.
+44. `20261213_001_campaign_code_generation_mode.sql` — adds an immutable per-campaign code-generation strategy; existing campaigns default to the current random-sequential format.
 
 Important migration properties:
 

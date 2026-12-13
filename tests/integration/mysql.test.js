@@ -302,7 +302,8 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
       '20261209_002_profile_change_request_value_retention.sql',
       '20261210_001_discount_amounts_use_rials.sql',
       '20261211_001_discount_code_admin_search.sql',
-      '20261211_002_discount_offer_message_templates.sql'
+      '20261211_002_discount_offer_message_templates.sql',
+      '20261213_001_campaign_code_generation_mode.sql'
     ]){
       const [[record]]=await pool.execute('SELECT checksum FROM schema_migrations WHERE version=?',[version]);
       assert.match(record?.checksum||'',/^[a-f0-9]{64}$/,'Missing migration history record: '+version);
@@ -335,7 +336,8 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
       '20261209_001_configurable_discount_product_groups.sql',
       '20261209_002_profile_change_request_value_retention.sql',
       '20261211_001_discount_code_admin_search.sql',
-      '20261211_002_discount_offer_message_templates.sql'
+      '20261211_002_discount_offer_message_templates.sql',
+      '20261213_001_campaign_code_generation_mode.sql'
     ]){
       let preCursorSessionUserId=null;
       let preCursorRegistrationUserId=null;
@@ -459,7 +461,7 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
       campaignIds.push(c.insertId);
     }
     campaignWizardId=String(720000000000n+(BigInt(Date.now())%100000000000n));
-    const wizardPayload={type:'free',title:'Atomic Wizard '+telegramId,description:'Integration wizard',codes:2,capacity:null,starts_at:null,ends_at:null,draw_at:null,posterFileId:null,prizeTitle:null,prizeDescription:null,prizeValue:null,terms:null};
+    const wizardPayload={type:'free',title:'Atomic Wizard '+telegramId,description:'Integration wizard',codes:2,capacity:null,codeGenerationMode:'random_sequential',starts_at:null,ends_at:null,draw_at:null,posterFileId:null,prizeTitle:null,prizeDescription:null,prizeValue:null,terms:null};
     await pool.execute("INSERT INTO admin_wizards(telegram_user_id,step,payload) VALUES(?,'confirm',?)",[campaignWizardId,JSON.stringify(wizardPayload)]);
     const createdFromWizard=await createCampaignFromWizard({telegramUserId:campaignWizardId,actorId:telegramId});
     extraCampaignIds.push(createdFromWizard.campaignId);
