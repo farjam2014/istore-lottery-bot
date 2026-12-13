@@ -4,6 +4,35 @@ export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789';
 export const CODE_FINAL_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const MIN_SEQUENCE_NUMBER = 1;
 export const MAX_SEQUENCE_NUMBER = 999999;
+export const SEQUENTIAL_ONLY_FIRST_NUMBER = 10001;
+export const SEQUENTIAL_ONLY_MAX_NUMBER = 99999;
+export const SEQUENTIAL_ONLY_CAPACITY = SEQUENTIAL_ONLY_MAX_NUMBER - SEQUENTIAL_ONLY_FIRST_NUMBER + 1;
+export const CODE_GENERATION_MODES = Object.freeze({RANDOM_SEQUENTIAL:'random_sequential',SEQUENTIAL:'sequential'});
+
+export function normalizeCodeGenerationMode(value){
+  const mode=value??CODE_GENERATION_MODES.RANDOM_SEQUENTIAL;
+  if(!Object.values(CODE_GENERATION_MODES).includes(mode))throw new Error('روش شماره‌گذاری کد کمپین معتبر نیست.');
+  return mode;
+}
+
+export function assertCampaignCodeCapacity(mode,requestedTotal){
+  const normalized=normalizeCodeGenerationMode(mode);
+  const total=Number(requestedTotal);
+  if(!Number.isSafeInteger(total)||total<0)throw new RangeError('Campaign code usage must be a non-negative integer.');
+  const limit=normalized===CODE_GENERATION_MODES.SEQUENTIAL?SEQUENTIAL_ONLY_CAPACITY:MAX_SEQUENCE_NUMBER;
+  if(total>limit){
+    if(normalized===CODE_GENERATION_MODES.SEQUENTIAL)throw new Error('ظرفیت روش کدگذاری ترتیبی این کمپین تکمیل شده است؛ حداکثر ۸۹٬۹۹۹ کد از ۱۰۰۰۱ تا ۹۹۹۹۹ قابل صدور است.');
+    throw new Error('ظرفیت شماره‌گذاری کدهای این کمپین به پایان رسیده است.');
+  }
+  return limit-total;
+}
+
+export function formatSequentialCampaignCode({campaignId,sequenceNumber}){
+  const id=Number(campaignId),sequence=Number(sequenceNumber);
+  if(!Number.isSafeInteger(id)||id<1)throw new RangeError('Campaign ID must be a positive integer.');
+  if(!Number.isSafeInteger(sequence)||sequence<SEQUENTIAL_ONLY_FIRST_NUMBER||sequence>SEQUENTIAL_ONLY_MAX_NUMBER)throw new RangeError('Sequential campaign code is outside the allowed issuance range.');
+  return `P${id}-${sequence}`;
+}
 
 export function normalizeRequestedCodeCount(value) {
   if (typeof value === 'boolean' || value === null || value === undefined || (typeof value !== 'number' && typeof value !== 'string')) {
@@ -79,9 +108,14 @@ export function generateCampaignCode({campaignId, sequenceNumber}) {
 // The caller must execute this function inside its existing MySQL transaction.
 export async function issueCampaignCodes(connection, entryId, campaignId, requestedCount, paymentOrderId = null) {
   const count = normalizeRequestedCodeCount(requestedCount);
+  const [[campaign]] = await connection.execute('SELECT code_generation_mode FROM campaigns WHERE id=?',[campaignId]);
+  if(!campaign)throw new Error('کمپین برای صدور کد پیدا نشد.');
+  const mode=normalizeCodeGenerationMode(campaign.code_generation_mode);
+  const sequential=mode===CODE_GENERATION_MODES.SEQUENTIAL;
+  const initialSequence=sequential?SEQUENTIAL_ONLY_FIRST_NUMBER-1:0;
   await connection.execute(
-    'INSERT IGNORE INTO campaign_code_counters(campaign_id,last_sequence) VALUES(?,0)',
-    [campaignId]
+    'INSERT IGNORE INTO campaign_code_counters(campaign_id,last_sequence) VALUES(?,?)',
+    [campaignId,initialSequence]
   );
   const [[counter]] = await connection.execute(
     'SELECT last_sequence FROM campaign_code_counters WHERE campaign_id=? FOR UPDATE',
@@ -89,22 +123,33 @@ export async function issueCampaignCodes(connection, entryId, campaignId, reques
   );
   if (!counter) throw new Error('شمارنده کد کمپین پیدا نشد.');
   let lastSequence = Number(counter.last_sequence);
-  if (!Number.isSafeInteger(lastSequence) || lastSequence < 0 || lastSequence > MAX_SEQUENCE_NUMBER) {
-    throw new Error('وضعیت شمارنده کد کمپین نامعتبر است.');
+  const minimumCounter=sequential?SEQUENTIAL_ONLY_FIRST_NUMBER-1:0;
+  const maximumCounter=sequential?SEQUENTIAL_ONLY_MAX_NUMBER:MAX_SEQUENCE_NUMBER;
+  if (!Number.isSafeInteger(lastSequence) || lastSequence < minimumCounter || lastSequence > maximumCounter) {
+    throw new Error('وضعیت شمارنده کد کمپین با روش شماره‌گذاری انتخاب‌شده سازگار نیست.');
   }
-  if (lastSequence + count > MAX_SEQUENCE_NUMBER) {
-    throw new Error('ظرفیت شماره‌گذاری کدهای این کمپین به پایان رسیده است.');
+  if (lastSequence + count > maximumCounter) {
+    assertCampaignCodeCapacity(mode,sequential?lastSequence-minimumCounter+count:lastSequence+count);
   }
 
   const codes = [];
   for (let index = 0; index < count; index++) {
     const sequenceNumber = ++lastSequence;
-    const generated = generateCampaignCode({campaignId, sequenceNumber});
-    await connection.execute(
-      'INSERT INTO campaign_codes(campaign_entry_id,payment_order_id,campaign_id,code,sequence_number,random_prefix,random_suffix,format_version,status) VALUES(?,?,?,?,?,?,?,2,\'active\')',
-      [entryId, paymentOrderId, campaignId, generated.code, sequenceNumber, generated.randomPrefix, generated.randomSuffix]
-    );
-    codes.push(generated.code);
+    if(sequential){
+      const code=formatSequentialCampaignCode({campaignId,sequenceNumber});
+      await connection.execute(
+        'INSERT INTO campaign_codes(campaign_entry_id,payment_order_id,campaign_id,code,sequence_number,random_prefix,random_suffix,format_version,status) VALUES(?,?,?,?,?,NULL,NULL,3,\'active\')',
+        [entryId,paymentOrderId,campaignId,code,sequenceNumber]
+      );
+      codes.push(code);
+    }else{
+      const generated = generateCampaignCode({campaignId, sequenceNumber});
+      await connection.execute(
+        'INSERT INTO campaign_codes(campaign_entry_id,payment_order_id,campaign_id,code,sequence_number,random_prefix,random_suffix,format_version,status) VALUES(?,?,?,?,?,?,?,2,\'active\')',
+        [entryId, paymentOrderId, campaignId, generated.code, sequenceNumber, generated.randomPrefix, generated.randomSuffix]
+      );
+      codes.push(generated.code);
+    }
   }
   await connection.execute(
     'UPDATE campaign_code_counters SET last_sequence=?,updated_at=UTC_TIMESTAMP() WHERE campaign_id=?',

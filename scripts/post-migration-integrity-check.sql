@@ -40,6 +40,34 @@ HAVING COALESCE(counter.last_sequence,0)<COALESCE(MAX(cc.sequence_number),0)
     OR SUM(CASE WHEN cc.id IS NOT NULL AND cc.sequence_number IS NULL THEN 1 ELSE 0 END)>0
 ORDER BY c.id;
 
+-- Sequential-only campaigns must use the exact five-digit format and never store random fragments.
+SELECT c.id AS campaign_id,cc.id AS code_id,cc.code,cc.sequence_number,cc.format_version,
+       cc.random_prefix,cc.random_suffix
+FROM campaigns c
+JOIN campaign_codes cc ON cc.campaign_id=c.id
+WHERE c.code_generation_mode='sequential'
+  AND (cc.format_version<>3
+       OR cc.sequence_number IS NULL
+       OR cc.sequence_number NOT BETWEEN 10001 AND 99999
+       OR cc.random_prefix IS NOT NULL
+       OR cc.random_suffix IS NOT NULL
+       OR cc.code IS NULL
+       OR cc.code<>CONCAT('P',c.id,'-',cc.sequence_number))
+ORDER BY c.id,cc.sequence_number;
+
+-- A sequential-only counter must never fall below its reserved pre-first-code value.
+SELECT c.id AS campaign_id,c.code_generation_mode,counter.last_sequence
+FROM campaigns c
+JOIN campaign_code_counters counter ON counter.campaign_id=c.id
+WHERE c.code_generation_mode='sequential' AND counter.last_sequence<10000
+ORDER BY c.id;
+
+-- The admin campaign wizard must persist the new strategy-selection step.
+SELECT COLUMN_TYPE
+FROM information_schema.COLUMNS
+WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admin_wizards' AND COLUMN_NAME='step'
+  AND COLUMN_TYPE LIKE '%code_generation_mode%';
+
 -- Duplicate sequence values should be impossible after migration 001.
 SELECT campaign_id, sequence_number, COUNT(*) AS duplicate_count
 FROM campaign_codes

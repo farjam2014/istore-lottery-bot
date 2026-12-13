@@ -158,6 +158,7 @@ FROM (
   UNION ALL SELECT '20261210_001_discount_amounts_use_rials.sql'
   UNION ALL SELECT '20261211_001_discount_code_admin_search.sql'
   UNION ALL SELECT '20261211_002_discount_offer_message_templates.sql'
+  UNION ALL SELECT '20261213_001_campaign_code_generation_mode.sql'
 ) expected
 LEFT JOIN schema_migrations actual ON actual.version=expected.version
 ORDER BY expected.version;
@@ -464,7 +465,7 @@ WHERE table_schema=DATABASE()
     OR (table_name='discount_admin_sessions' AND column_name IN ('telegram_user_id','step','campaign_id','discount_code_id','payload','last_update_id'))
     OR (table_name='discount_product_groups' AND column_name IN ('id','group_key','name','status','created_by'))
     OR (table_name='participants' AND column_name IN ('date_of_birth','national_id'))
-    OR (table_name='campaigns' AND column_name IN ('require_date_of_birth','require_national_id'))
+    OR (table_name='campaigns' AND column_name IN ('require_date_of_birth','require_national_id','code_generation_mode'))
     OR (table_name='campaign_entries' AND column_name='required_profile_fields')
     OR (table_name='profile_change_requests' AND column_name IN ('requested_profile','status','reviewed_by','reviewed_at'))
     OR (table_name='participant_profile_requirement_sessions' AND column_name IN ('step','last_update_id','updated_at'))

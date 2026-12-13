@@ -16,7 +16,7 @@ test('MySQL integration: concurrent campaign confirmations create and audit exac
   const title='Concurrent Campaign '+telegramId;
   let campaignId=null;
   try{
-    const payload={type:'free',title,description:'Concurrency integration test',codes:2,capacity:null,starts_at:null,ends_at:null,draw_at:null,prizeValue:null};
+    const payload={type:'free',title,description:'Concurrency integration test',codes:2,capacity:null,codeGenerationMode:'random_sequential',starts_at:null,ends_at:null,draw_at:null,prizeValue:null};
     await pool.execute('INSERT INTO admin_wizards(telegram_user_id,step,payload) VALUES(?,?,?)',[telegramId,'confirm',JSON.stringify(payload)]);
     const results=await Promise.allSettled([
       createCampaignFromWizard({telegramUserId:telegramId,actorId:telegramId}),

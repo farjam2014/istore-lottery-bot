@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createCampaignFromWizard,copyCampaign} from '../../src/modules/campaigns/campaign-admin.service.js';
 
 function fakeDatabase({auditFails=false,wizardUpdatedAt=new Date()}={}){
-  const state={wizard:{step:'confirm',last_update_id:100,updated_at:wizardUpdatedAt,payload:{type:'free',title:'Test Campaign',description:'Description',codes:2,capacity:null,starts_at:null,ends_at:null,draw_at:null}},source:{id:9,title:'Source',description:'Source description',poster_file_id:null,prize_title:null,prize_description:null,prize_value:null,participation_type:'free',entry_price:0,payment_methods:'[]',starts_at:null,ends_at:null,draw_at:null,terms:null,capacity:null,codes_per_entry:1},campaigns:[],audits:[],idempotency:null,commits:0,rollbacks:0,releases:0};
+  const state={wizard:{step:'confirm',last_update_id:100,updated_at:wizardUpdatedAt,payload:{type:'free',title:'Test Campaign',description:'Description',codes:2,capacity:null,codeGenerationMode:'random_sequential',starts_at:null,ends_at:null,draw_at:null}},source:{id:9,title:'Source',description:'Source description',poster_file_id:null,prize_title:null,prize_description:null,prize_value:null,participation_type:'free',entry_price:0,payment_methods:'[]',starts_at:null,ends_at:null,draw_at:null,terms:null,capacity:null,codes_per_entry:1,code_generation_mode:'sequential'},campaigns:[],audits:[],idempotency:null,commits:0,rollbacks:0,releases:0};
   let snapshot=null;
   const connection={
     async beginTransaction(){snapshot=JSON.parse(JSON.stringify(state));},
@@ -30,6 +30,7 @@ test('campaign wizard creation atomically inserts, audits, and consumes the wiza
   const result=await createCampaignFromWizard({telegramUserId:'123',actorId:'123',database});
   assert.equal(result.campaignId,101);
   assert.equal(database.state.campaigns.length,1);
+  assert.equal(database.state.campaigns[0].params[16],'random_sequential');
   assert.equal(database.state.audits.length,1);
   assert.equal(database.state.wizard,null);
   assert.equal(database.state.commits,1);
@@ -59,6 +60,7 @@ test('campaign copy callback is idempotent for the same Telegram callback key',a
   assert.equal(replay.campaignId,101);
   assert.equal(replay.alreadyProcessed,true);
   assert.equal(database.state.campaigns.length,1);
+  assert.equal(database.state.campaigns[0].params[16],'sequential');
   assert.equal(database.state.audits.length,1);
 });
 

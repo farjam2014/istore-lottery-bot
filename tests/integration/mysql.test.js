@@ -302,7 +302,8 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
       '20261209_002_profile_change_request_value_retention.sql',
       '20261210_001_discount_amounts_use_rials.sql',
       '20261211_001_discount_code_admin_search.sql',
-      '20261211_002_discount_offer_message_templates.sql'
+      '20261211_002_discount_offer_message_templates.sql',
+      '20261213_001_campaign_code_generation_mode.sql'
     ]){
       const [[record]]=await pool.execute('SELECT checksum FROM schema_migrations WHERE version=?',[version]);
       assert.match(record?.checksum||'',/^[a-f0-9]{64}$/,'Missing migration history record: '+version);
@@ -335,7 +336,8 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
       '20261209_001_configurable_discount_product_groups.sql',
       '20261209_002_profile_change_request_value_retention.sql',
       '20261211_001_discount_code_admin_search.sql',
-      '20261211_002_discount_offer_message_templates.sql'
+      '20261211_002_discount_offer_message_templates.sql',
+      '20261213_001_campaign_code_generation_mode.sql'
     ]){
       let preCursorSessionUserId=null;
       let preCursorRegistrationUserId=null;
@@ -459,7 +461,7 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
       campaignIds.push(c.insertId);
     }
     campaignWizardId=String(720000000000n+(BigInt(Date.now())%100000000000n));
-    const wizardPayload={type:'free',title:'Atomic Wizard '+telegramId,description:'Integration wizard',codes:2,capacity:null,starts_at:null,ends_at:null,draw_at:null,posterFileId:null,prizeTitle:null,prizeDescription:null,prizeValue:null,terms:null};
+    const wizardPayload={type:'free',title:'Atomic Wizard '+telegramId,description:'Integration wizard',codes:2,capacity:null,codeGenerationMode:'random_sequential',starts_at:null,ends_at:null,draw_at:null,posterFileId:null,prizeTitle:null,prizeDescription:null,prizeValue:null,terms:null};
     await pool.execute("INSERT INTO admin_wizards(telegram_user_id,step,payload) VALUES(?,'confirm',?)",[campaignWizardId,JSON.stringify(wizardPayload)]);
     const createdFromWizard=await createCampaignFromWizard({telegramUserId:campaignWizardId,actorId:telegramId});
     extraCampaignIds.push(createdFromWizard.campaignId);
@@ -846,6 +848,51 @@ test('MySQL integration: concurrent free entries receive unique sequential campa
     for(const id of participantIds)await pool.execute('DELETE FROM participants WHERE id=?',[id]);
   }
 });
+test('MySQL integration: sequential-only campaigns issue P{id}-10001 codes with no random fragments',{skip:!enabled},async()=>{
+  const db=process.env.MYSQL_DATABASE||'';assert.match(db,/_ci$|_test$/);
+  const {pool}=await import('../../src/database/pool.js');
+  const {migrate}=await import('../../src/database/migrate.js');
+  const {joinFreeCampaign}=await import('../../src/modules/entries/entry.service.js');
+  const suffix=String(Date.now());
+  const telegramIds=[0,1].map(i=>String(980000000000n+BigInt(suffix.slice(-8))*10n+BigInt(i)));
+  const participantIds=[];let campaignId;
+  try{
+    await migrate();
+    for(let i=0;i<telegramIds.length;i++){
+      const [participant]=await pool.execute(
+        'INSERT INTO participants(telegram_user_id,full_name,phone,instagram_handle) VALUES(?,?,?,?)',
+        [telegramIds[i],'Sequential Only '+i,'+98912166666'+i,'sequential_only_'+suffix+'_'+i]
+      );
+      participantIds.push(participant.insertId);
+    }
+    const [campaign]=await pool.execute(
+      "INSERT INTO campaigns(slug,title,status,participation_type,capacity,codes_per_entry,code_generation_mode) VALUES(?,?,'open','free',10,2,'sequential')",
+      ['sequential-only-'+suffix,'Sequential Only '+suffix]
+    );
+    campaignId=campaign.insertId;
+    const outcomes=await Promise.all(telegramIds.map(telegramUserId=>joinFreeCampaign({telegramUserId,campaignId})));
+    assert.ok(outcomes.every(outcome=>outcome.codes.length===2));
+    const [rows]=await pool.execute(
+      'SELECT code,sequence_number,random_prefix,random_suffix,format_version FROM campaign_codes WHERE campaign_id=? ORDER BY sequence_number',
+      [campaignId]
+    );
+    assert.deepEqual(rows.map(row=>Number(row.sequence_number)),[10001,10002,10003,10004]);
+    assert.deepEqual(rows.map(row=>row.code),[10001,10002,10003,10004].map(number=>'P'+campaignId+'-'+number));
+    assert.ok(rows.every(row=>row.random_prefix===null&&row.random_suffix===null&&Number(row.format_version)===3));
+    const [[counter]]=await pool.execute('SELECT last_sequence FROM campaign_code_counters WHERE campaign_id=?',[campaignId]);
+    assert.equal(Number(counter.last_sequence),10004);
+  }finally{
+    if(campaignId){
+      const [entries]=await pool.execute('SELECT id FROM campaign_entries WHERE campaign_id=?',[campaignId]);
+      for(const entry of entries)await pool.execute('DELETE FROM campaign_codes WHERE campaign_entry_id=?',[entry.id]);
+      await pool.execute('DELETE FROM campaign_entries WHERE campaign_id=?',[campaignId]);
+      await pool.execute('DELETE FROM campaign_code_counters WHERE campaign_id=?',[campaignId]);
+      await pool.execute('DELETE FROM campaigns WHERE id=?',[campaignId]);
+    }
+    for(const id of participantIds)await pool.execute('DELETE FROM participants WHERE id=?',[id]);
+  }
+});
+
 test('MySQL integration: failure after the first code insert rolls back all codes and the counter',{skip:!enabled},async()=>{
   const db=process.env.MYSQL_DATABASE||'';assert.match(db,/_ci$|_test$/);
   const {pool}=await import('../../src/database/pool.js');
@@ -2023,5 +2070,76 @@ test('administrator code exception is limited to one approved order and does not
     for(const campaignId of campaignIds)await pool.execute('DELETE FROM campaign_entries WHERE campaign_id=?',[campaignId]);
     for(const campaignId of campaignIds)await pool.execute('DELETE FROM campaigns WHERE id=?',[campaignId]);
     await pool.execute('DELETE FROM participants WHERE telegram_user_id=?',[telegramId]);
+  }
+});
+
+test('MySQL integration: paid sequential-only order reserves capacity and issues five-digit codes after approval',{skip:!enabled},async(t)=>{
+  const db=process.env.MYSQL_DATABASE||'';assert.match(db,/_ci$|_test$/);
+  const {pool}=await import('../../src/database/pool.js');
+  const {migrate}=await import('../../src/database/migrate.js');
+  const {createOrGetOrder,submitReceipt,reviewReceipt,updatePaymentSettings}=await import('../../src/modules/payments/payment.service.js');
+  const suffix=String(Date.now());
+  const telegramId=String(970000000000n+BigInt(suffix.slice(-8)));
+  const otherTelegramId=String(BigInt(telegramId)+1n);
+  const participantIds=[];let campaignId,paymentCardId,orderId,receiptId;
+  try{
+    await migrate();
+    const [[existingCards]]=await pool.execute('SELECT COUNT(*) AS total FROM payment_bank_cards');
+    if(Number(existingCards.total)>0){t.skip('Requires an empty disposable CI card table; refusing to modify pre-existing card records.');return;}
+    for(const [uid,index] of [[telegramId,1],[otherTelegramId,2]]){
+      const [participant]=await pool.execute(
+        'INSERT INTO participants(telegram_user_id,full_name,phone,instagram_handle) VALUES(?,?,?,?)',
+        [uid,'Paid Sequential '+index,'+98912177777'+index,'paid_sequential_'+suffix+'_'+index]
+      );
+      participantIds.push(participant.insertId);
+    }
+    const [campaign]=await pool.execute(
+      "INSERT INTO campaigns(slug,title,status,participation_type,entry_price,capacity,codes_per_entry,code_generation_mode) VALUES(?,?,'open','paid',125000,4,4,'sequential')",
+      ['paid-sequential-'+suffix,'Paid Sequential '+suffix]
+    );
+    campaignId=campaign.insertId;
+    await updatePaymentSettings({bankName:'CI Sequential Bank',cardNumber:'1234567812345678',cardHolder:'CI Sequential Holder',instructions:'',adminId:'1'});
+    const [[createdCard]]=await pool.execute('SELECT id FROM payment_bank_cards WHERE is_default=1 LIMIT 1');
+    paymentCardId=createdCard?.id;
+    const created=await createOrGetOrder({telegramUserId:telegramId,campaignId,requestedCodeCount:2});
+    orderId=created.order.id;
+    assert.equal(Number(created.order.requested_code_count),2);
+    assert.equal(Number(created.order.amount),250000);
+    await assert.rejects(createOrGetOrder({telegramUserId:otherTelegramId,campaignId,requestedCodeCount:3}),/ظرفیت باقی/);
+    const [[reservedCount]]=await pool.execute(
+      "SELECT COALESCE(SUM(requested_code_count),0) AS total FROM payment_orders WHERE campaign_entry_id IN (SELECT id FROM campaign_entries WHERE campaign_id=?) AND status IN ('awaiting_receipt','under_review')",
+      [campaignId]
+    );
+    assert.equal(Number(reservedCount.total),2,'A paid pending order must reserve its requested sequential codes.');
+    receiptId=(await submitReceipt({telegramUserId:telegramId,orderId,fileId:'paid-sequential-file-'+suffix,fileUniqueId:'paid-sequential-unique-'+suffix})).receiptId;
+    await reviewReceipt({adminId:'1',receiptId,decision:'approve'});
+    const [rows]=await pool.execute(
+      'SELECT code,sequence_number,random_prefix,random_suffix,format_version FROM campaign_codes WHERE campaign_id=? ORDER BY sequence_number',
+      [campaignId]
+    );
+    assert.deepEqual(rows.map(row=>Number(row.sequence_number)),[10001,10002]);
+    assert.deepEqual(rows.map(row=>row.code),[10001,10002].map(number=>'P'+campaignId+'-'+number));
+    assert.ok(rows.every(row=>row.random_prefix===null&&row.random_suffix===null&&Number(row.format_version)===3));
+    const [[counter]]=await pool.execute('SELECT last_sequence FROM campaign_code_counters WHERE campaign_id=?',[campaignId]);
+    assert.equal(Number(counter.last_sequence),10002);
+    const [[order]]=await pool.execute('SELECT status,code_issuance_status FROM payment_orders WHERE id=?',[orderId]);
+    assert.equal(order.status,'approved');
+    assert.equal(order.code_issuance_status,'issued');
+  }finally{
+    if(telegramId)await pool.execute('DELETE FROM telegram_notification_outbox WHERE chat_id IN (?,?)',[telegramId,otherTelegramId]);
+    if(orderId){
+      await pool.execute('DELETE FROM payment_events WHERE order_id=?',[orderId]);
+      await pool.execute('DELETE FROM payment_receipts WHERE order_id=?',[orderId]);
+      await pool.execute('DELETE FROM campaign_codes WHERE payment_order_id=?',[orderId]);
+      await pool.execute('DELETE FROM payment_orders WHERE id=?',[orderId]);
+    }
+    if(campaignId){
+      await pool.execute('DELETE FROM campaign_codes WHERE campaign_id=?',[campaignId]);
+      await pool.execute('DELETE FROM campaign_code_counters WHERE campaign_id=?',[campaignId]);
+      await pool.execute('DELETE FROM campaign_entries WHERE campaign_id=?',[campaignId]);
+      await pool.execute('DELETE FROM campaigns WHERE id=?',[campaignId]);
+    }
+    for(const id of participantIds)await pool.execute('DELETE FROM participants WHERE id=?',[id]);
+    if(paymentCardId)await pool.execute('DELETE FROM payment_bank_cards WHERE id=?',[paymentCardId]);
   }
 });
