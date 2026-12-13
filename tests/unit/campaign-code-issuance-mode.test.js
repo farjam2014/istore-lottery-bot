@@ -29,7 +29,7 @@ test('random sequential mode retains the existing format and starts at sequence 
   const [code]=await issueCampaignCodes(connection,7,4,1);
   assert.match(code,/^P4-[A-Z0-9]{6}-[A-Z0-9][A-Z0]$/);
   assert.equal(connection.state.counterInserted,0);
-  assert.equal(connection.state.inserted[0].sql.includes(',2,\\'active\\')||connection.state.inserted[0].sql.includes(',2,\\'active\\') ,true);
+  assert.equal(connection.state.inserted[0].sql.includes(",2,'active')"),true);
   assert.equal(connection.state.inserted[0].params[4],1);
 });
 
