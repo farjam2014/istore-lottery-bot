@@ -60,6 +60,12 @@ JOIN campaign_code_counters counter ON counter.campaign_id=c.id
 WHERE c.code_generation_mode='sequential' AND counter.last_sequence<10000
 ORDER BY c.id;
 
+-- The admin campaign wizard must persist the new strategy-selection step.
+SELECT COLUMN_TYPE
+FROM information_schema.COLUMNS
+WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admin_wizards' AND COLUMN_NAME='step'
+  AND COLUMN_TYPE LIKE '%code_generation_mode%';
+
 -- Duplicate sequence values should be impossible after migration 001.
 SELECT campaign_id, sequence_number, COUNT(*) AS duplicate_count
 FROM campaign_codes

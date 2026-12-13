@@ -122,13 +122,26 @@ export async function assertPaidCodeQuantityBackfillSafe(connection){
 }
 async function migrationStatementAlreadyApplied(connection,file,index){
   if(file==='20261213_001_campaign_code_generation_mode.sql'){
-    if(index!==0)throw new Error('Unexpected statement index in 20261213_001_campaign_code_generation_mode.sql.');
-    const [[column]]=await connection.execute(
-      "SELECT COLUMN_TYPE,IS_NULLABLE,COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='campaigns' AND COLUMN_NAME='code_generation_mode'"
-    );
-    if(!column)return false;
-    if(String(column.COLUMN_TYPE).toLowerCase()==="enum('random_sequential','sequential')"&&column.IS_NULLABLE==='NO'&&String(column.COLUMN_DEFAULT)==='random_sequential')return true;
-    throw new Error('Unexpected campaigns.code_generation_mode schema; inspect campaigns before migration recovery.');
+    if(index===0){
+      const [[column]]=await connection.execute(
+        "SELECT COLUMN_TYPE,IS_NULLABLE,COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='campaigns' AND COLUMN_NAME='code_generation_mode'"
+      );
+      if(!column)return false;
+      if(String(column.COLUMN_TYPE).toLowerCase()==="enum('random_sequential','sequential')"&&column.IS_NULLABLE==='NO'&&String(column.COLUMN_DEFAULT)==='random_sequential')return true;
+      throw new Error('Unexpected campaigns.code_generation_mode schema; inspect campaigns before migration recovery.');
+    }
+    if(index===1){
+      const [[step]]=await connection.execute(
+        "SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admin_wizards' AND COLUMN_NAME='step'"
+      );
+      const type=String(step?.COLUMN_TYPE||'');
+      const required=['select_type','title','description','poster','prize_title','prize_description','prize_value','starts_at','ends_at','draw_at','terms','capacity','codes','price','payment_methods','confirm','payment_settings','payment_reject','draw_publication_reference','draw_publication_confirm','campaign_edit_value'];
+      const allLegacyStepsPresent=required.every(value=>type.includes("'"+value+"'"));
+      if(!allLegacyStepsPresent)throw new Error('Incompatible admin_wizards.step enum before campaign code-generation migration. Inspect the enum before migration recovery.');
+      if(type.includes("'code_generation_mode'"))return true;
+      return false;
+    }
+    throw new Error('Unexpected statement index in 20261213_001_campaign_code_generation_mode.sql.');
   }
   if(file==='20261210_001_discount_amounts_use_rials.sql'){
     if(index!==0)throw new Error('Unexpected statement index in 20261210_001_discount_amounts_use_rials.sql.');
