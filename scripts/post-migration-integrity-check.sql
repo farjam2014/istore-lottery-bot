@@ -47,9 +47,11 @@ FROM campaigns c
 JOIN campaign_codes cc ON cc.campaign_id=c.id
 WHERE c.code_generation_mode='sequential'
   AND (cc.format_version<>3
+       OR cc.sequence_number IS NULL
        OR cc.sequence_number NOT BETWEEN 10001 AND 99999
        OR cc.random_prefix IS NOT NULL
        OR cc.random_suffix IS NOT NULL
+       OR cc.code IS NULL
        OR cc.code<>CONCAT('P',c.id,'-',cc.sequence_number))
 ORDER BY c.id,cc.sequence_number;
 
