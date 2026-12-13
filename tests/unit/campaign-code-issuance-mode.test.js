@@ -20,7 +20,7 @@ test('sequential mode starts at 10001, omits random fragments and stores format 
   assert.deepEqual(codes,['P4-10001','P4-10002','P4-10003']);
   assert.equal(connection.state.counterInserted,10000);
   assert.equal(connection.state.updated,10003);
-  assert.equal(connection.state.inserted[0].sql.includes(",2,'active')"),true);
+  assert.equal(connection.state.inserted[0].sql.includes('NULL,NULL,3'),true);
   assert.equal(connection.state.inserted[0].params[4],10001);
 });
 
