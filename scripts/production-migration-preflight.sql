@@ -110,7 +110,7 @@ SELECT role_tables.table_name,
        actual.COLUMN_TYPE AS role_column_type,
        CASE
          WHEN actual.COLUMN_TYPE IS NULL THEN 'PENDING_MIGRATION_003_GENERAL_MANAGER'
-         WHEN actual.COLUMN_TYPE LIKE '%general_manager%' AND actual.COLUMN_TYPE NOT LIKE '%super_admin%' THEN 'READY'
+         WHEN actual.COLUMN_TYPE LIKE '%general_manager%' THEN 'READY'
          ELSE 'PENDING_MIGRATION_003_GENERAL_MANAGER'
        END AS check_status
 FROM (

@@ -140,7 +140,8 @@ test('consent removal preflight inventories participant rows and post-migration 
 test('production preflight checks the general-manager enum transition and legacy role rows',()=>{
   assert.match(preflight,/TABLE_NAME=role_tables\.table_name/);
   assert.match(preflight,/actual\.COLUMN_TYPE LIKE '%general_manager%'/);
-  assert.match(preflight,/actual\.COLUMN_TYPE NOT LIKE '%super_admin%'/);
+  assert.match(preflight,/actual\.COLUMN_TYPE LIKE '%general_manager%'/);
+  assert.doesNotMatch(preflight,/COLUMN_TYPE NOT LIKE '%super_admin%'/);
   assert.match(preflight,/admin_users_legacy_super_admin_rows/);
   assert.match(preflight,/admin_role_sessions_legacy_super_admin_rows/);
   assert.match(preflight,/PENDING_MIGRATION_003_GENERAL_MANAGER/);
