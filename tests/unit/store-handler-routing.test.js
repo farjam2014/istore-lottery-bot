@@ -1,17 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Telegraf} from 'telegraf';
+import {Telegraf,Telegram} from 'telegraf';
 import {pool} from '../../src/database/pool.js';
 import {privateChatOnly} from '../../src/bot/middleware/private-chat.js';
 import {registerStoreHandlers} from '../../src/bot/handlers/store.handler.js';
 
 const BOT_INFO={id:999999,is_bot:true,first_name:'Store test bot',username:'store_test_bot'};
+const originalCallApi=Telegram.prototype.callApi;
+
+test.afterEach(()=>{Telegram.prototype.callApi=originalCallApi;});
 
 function testBot(){
   const bot=new Telegraf('123456:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghi');
   const apiCalls=[];
   bot.botInfo=BOT_INFO;
-  bot.telegram.callApi=async(method,payload)=>{apiCalls.push({method,payload});return {message_id:900,chat:{id:payload.chat_id,type:'private'}};};
+  Telegram.prototype.callApi=async function(method,payload){apiCalls.push({method,payload});return {message_id:900,chat:{id:payload.chat_id,type:'private'}};};
+  bot.catch(error=>{throw error;});
   bot.use(privateChatOnly);
   registerStoreHandlers(bot);
   return {bot,apiCalls};
