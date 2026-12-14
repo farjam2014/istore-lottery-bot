@@ -116,3 +116,11 @@ test('store menu labels, visibility, layout, posters, and captions use shared va
   assert.throws(()=>validateBotSetting(BOT_SETTING_KEYS.storeMenuLayout,'wide'),/چیدمان دکمه/);
   assert.throws(()=>validateBotSetting(BOT_SETTING_KEYS.storeAccessoriesPosterCaption,'x'.repeat(1025)),/۱۰۲۴/);
 });
+
+test('installment visibility is enabled by default and can be switched independently',async()=>{
+ const s=await getBotSettings({async execute(){return [[],[]];}});
+ assert.equal(s.storeInstallmentsEnabled,true);
+ assert.equal(validateBotSetting(BOT_SETTING_KEYS.storeInstallmentsEnabled,'0'),'0');
+ assert.equal(validateBotSetting(BOT_SETTING_KEYS.storeInstallmentsEnabled,'1'),'1');
+ assert.throws(()=>validateBotSetting(BOT_SETTING_KEYS.storeInstallmentsEnabled,'yes'),/وضعیت نمایش/);
+});

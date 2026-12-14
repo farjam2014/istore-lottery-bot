@@ -1,87 +1,16 @@
-const CATEGORIES=new Set(['new_phone','used_phone','accessory']);
-
-function categoryValue(value){
-  if(!CATEGORIES.has(value))throw new TypeError('دسته‌بندی فروشگاه معتبر نیست.');
-  return value;
-}
-function cleanText(value,label,max){
-  const text=String(value??'').trim();
-  if(!text||text.length>max)throw new RangeError(label+' باید بین ۱ تا '+max+' نویسه باشد.');
-  return text;
-}
-function actorValue(value){
-  const actor=String(value??'');
-  if(!/^\d{5,20}$/.test(actor))throw new TypeError('شناسه مدیر معتبر نیست.');
-  return actor;
-}
-async function withTransaction(executor,work){
-  if(typeof executor?.getConnection!=='function')return work(executor);
-  const connection=await executor.getConnection();
-  try{
-    await connection.beginTransaction();
-    const result=await work(connection);
-    await connection.commit();
-    return result;
-  }catch(error){
-    try{await connection.rollback();}catch{}
-    throw error;
-  }finally{
-    connection.release();
-  }
-}
-export async function listStoreProducts(category,{activeOnly=true,executor}={}){
-  categoryValue(category);
-  const [rows]=await executor.execute('SELECT id,category,title,description,telegram_file_id,is_active,display_order FROM store_products WHERE category=?'+(activeOnly?' AND is_active=1':'')+' ORDER BY display_order,id',[category]);
-  return rows;
-}
-export async function getStoreProduct(id,{activeOnly=false,executor}={}){
-  const productId=Number(id);
-  if(!Number.isSafeInteger(productId)||productId<1)throw new TypeError('شناسه محصول معتبر نیست.');
-  const [rows]=await executor.execute('SELECT id,category,title,description,telegram_file_id,is_active,display_order FROM store_products WHERE id=?'+(activeOnly?' AND is_active=1':''),[productId]);
-  return rows[0]||null;
-}
-export async function createStoreProduct({category,title,description,telegramFileId,adminTelegramId,executor}={}){
-  const cat=categoryValue(category),name=cleanText(title,'عنوان محصول',150),details=cleanText(description,'توضیحات محصول',800),file=String(telegramFileId??'').trim(),actor=actorValue(adminTelegramId);
-  if(!file||file.length>255)throw new TypeError('تصویر محصول معتبر نیست.');
-  return withTransaction(executor,async db=>{
-    const [[order]]=await db.execute('SELECT COALESCE(MAX(display_order),0)+1 AS next_order FROM store_products WHERE category=?',[cat]);
-    const [result]=await db.execute('INSERT INTO store_products(category,title,description,telegram_file_id,is_active,display_order,created_by,updated_by) VALUES(?,?,?,?,1,?,?,?)',[cat,name,details,file,Number(order.next_order),actor,actor]);
-    await db.execute('INSERT INTO admin_audit_log(admin_telegram_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?)',[actor,'store.product_created','store_product',result.insertId,JSON.stringify({category:cat})]);
-    return getStoreProduct(result.insertId,{executor:db});
-  });
-}
-export async function updateStoreProduct({id,field,value,adminTelegramId,executor}={}){
-  const actor=actorValue(adminTelegramId),columns={title:'title',description:'description',telegram_file_id:'telegram_file_id'},column=columns[field];
-  if(!column)throw new TypeError('فیلد ویرایش محصول معتبر نیست.');
-  let normalized;
-  if(field==='title')normalized=cleanText(value,'عنوان محصول',150);
-  else if(field==='description')normalized=cleanText(value,'توضیحات محصول',800);
-  else{normalized=String(value??'').trim();if(!normalized||normalized.length>255)throw new TypeError('شناسه تصویر محصول معتبر نیست.');}
-  return withTransaction(executor,async db=>{
-    const product=await getStoreProduct(id,{executor:db});
-    if(!product)throw new Error('محصول پیدا نشد.');
-    await db.execute('UPDATE store_products SET '+column+'=?,updated_by=? WHERE id=?',[normalized,actor,Number(id)]);
-    await db.execute('INSERT INTO admin_audit_log(admin_telegram_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?)',[actor,'store.product_updated','store_product',Number(id),JSON.stringify({field})]);
-    return getStoreProduct(id,{executor:db});
-  });
-}
-export async function setStoreProductActive({id,active,adminTelegramId,executor}={}){
-  const actor=actorValue(adminTelegramId);
-  return withTransaction(executor,async db=>{
-    const product=await getStoreProduct(id,{executor:db});
-    if(!product)throw new Error('محصول پیدا نشد.');
-    await db.execute('UPDATE store_products SET is_active=?,updated_by=? WHERE id=?',[active?1:0,actor,Number(id)]);
-    await db.execute('INSERT INTO admin_audit_log(admin_telegram_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?)',[actor,active?'store.product_activated':'store.product_deactivated','store_product',Number(id),JSON.stringify({category:product.category})]);
-    return getStoreProduct(id,{executor:db});
-  });
-}
-export async function deleteStoreProduct({id,adminTelegramId,executor}={}){
-  const actor=actorValue(adminTelegramId);
-  return withTransaction(executor,async db=>{
-    const product=await getStoreProduct(id,{executor:db});
-    if(!product)return false;
-    await db.execute('DELETE FROM store_products WHERE id=?',[Number(id)]);
-    await db.execute('INSERT INTO admin_audit_log(admin_telegram_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?)',[actor,'store.product_deleted','store_product',Number(id),JSON.stringify({category:product.category})]);
-    return true;
-  });
-}
+function cleanText(value,label,max){const text=String(value??'').trim();if(!text||text.length>max)throw new RangeError(label+' باید بین ۱ تا '+max+' نویسه باشد.');return text;}
+function actorValue(value){const actor=String(value??'');if(!/^\d{5,20}$/.test(actor))throw new TypeError('شناسه مدیر معتبر نیست.');return actor;}
+async function withTransaction(executor,work){if(typeof executor?.getConnection!=='function')return work(executor);const c=await executor.getConnection();try{await c.beginTransaction();const r=await work(c);await c.commit();return r;}catch(e){try{await c.rollback();}catch{}throw e;}finally{c.release();}}
+export async function listStoreCategories({parentId=null,activeOnly=true,executor}={}){const where=parentId===null?'parent_id IS NULL':'parent_id=?';const [r]=await executor.execute('SELECT id,parent_id,title,description,poster_file_id,poster_caption,is_active,display_order FROM store_categories WHERE '+where+(activeOnly?' AND is_active=1':'')+' ORDER BY display_order,id',parentId===null?[]:[Number(parentId)]);return r;}
+export async function getStoreCategory(id,{executor}={}){const n=Number(id);if(!Number.isSafeInteger(n)||n<1)throw new TypeError('شناسه دسته معتبر نیست.');const [r]=await executor.execute('SELECT id,parent_id,title,description,poster_file_id,poster_caption,is_active,display_order FROM store_categories WHERE id=?',[n]);return r[0]||null;}
+export async function createStoreCategory({parentId=null,title,adminTelegramId,executor}={}){const name=cleanText(title,'عنوان دسته',80),actor=actorValue(adminTelegramId),parent=parentId===null?null:Number(parentId);if(parent!==null&&!await getStoreCategory(parent,{executor}))throw new Error('دسته والد پیدا نشد.');return withTransaction(executor,async db=>{const [r]=await db.execute('INSERT INTO store_categories(parent_id,title,created_by,updated_by) VALUES(?,?,?,?)',[parent,name,actor,actor]);await db.execute('INSERT INTO admin_audit_log(admin_telegram_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?)',[actor,'store.category_created','store_category',r.insertId,JSON.stringify({parentId:parent})]);return getStoreCategory(r.insertId,{executor:db});});}
+export async function updateStoreCategory({id,field,value,adminTelegramId,executor}={}){const actor=actorValue(adminTelegramId),cols={title:'title',description:'description',poster_file_id:'poster_file_id',poster_caption:'poster_caption',display_order:'display_order'},col=cols[field];if(!col)throw new TypeError('فیلد ویرایش دسته معتبر نیست.');let v=value;if(field==='title')v=cleanText(value,'عنوان دسته',80);if(field==='description'){v=String(value??'').trim();if(v.length>1000)throw new RangeError('توضیحات دسته بیش از حد طولانی است.');}if(field==='poster_file_id'&&value!==null){v=String(value??'').trim();if(!v||v.length>255)throw new TypeError('شناسه تصویر معتبر نیست.');}if(field==='poster_caption'&&value!==null){v=String(value);if(v.length>1024)throw new RangeError('کپشن نمی‌تواند بیشتر از ۱۰۲۴ نویسه باشد.');}if(field==='display_order'){v=Number(value);if(!Number.isSafeInteger(v)||v<0||v>1000000)throw new TypeError('ترتیب نمایش معتبر نیست.');}return withTransaction(executor,async db=>{if(!await getStoreCategory(id,{executor:db}))throw new Error('دسته پیدا نشد.');await db.execute('UPDATE store_categories SET '+col+'=?,updated_by=? WHERE id=?',[v,actor,Number(id)]);await db.execute('INSERT INTO admin_audit_log(admin_telegram_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?)',[actor,'store.category_updated','store_category',Number(id),JSON.stringify({field})]);return getStoreCategory(id,{executor:db});});}
+export async function setStoreCategoryActive({id,active,adminTelegramId,executor}={}){const actor=actorValue(adminTelegramId);return withTransaction(executor,async db=>{const c=await getStoreCategory(id,{executor:db});if(!c)throw new Error('دسته پیدا نشد.');await db.execute('UPDATE store_categories SET is_active=?,updated_by=? WHERE id=?',[active?1:0,actor,Number(id)]);await db.execute('INSERT INTO admin_audit_log(admin_telegram_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?)',[actor,active?'store.category_activated':'store.category_deactivated','store_category',Number(id),JSON.stringify({parentId:c.parent_id})]);return getStoreCategory(id,{executor:db});});}
+export async function deleteStoreCategory({id,adminTelegramId,executor}={}){const actor=actorValue(adminTelegramId);return withTransaction(executor,async db=>{const c=await getStoreCategory(id,{executor:db});if(!c)return false;const [[ch]]=await db.execute('SELECT COUNT(*) total FROM store_categories WHERE parent_id=?',[Number(id)]);const [[p]]=await db.execute('SELECT COUNT(*) total FROM store_product_categories WHERE category_id=?',[Number(id)]);if(Number(ch.total)||Number(p.total))throw new Error('این دسته دارای زیردسته یا محصول است؛ ابتدا وابستگی‌ها را جابه‌جا یا حذف کنید.');await db.execute('DELETE FROM store_categories WHERE id=?',[Number(id)]);await db.execute('INSERT INTO admin_audit_log(admin_telegram_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?)',[actor,'store.category_deleted','store_category',Number(id),JSON.stringify({title:c.title})]);return true;});}
+export async function listStoreProducts(categoryId,{activeOnly=true,executor}={}){const id=Number(categoryId);if(!Number.isSafeInteger(id)||id<1)throw new TypeError('شناسه دسته معتبر نیست.');const [r]=await executor.execute('SELECT p.id,p.title,p.description,p.telegram_file_id,p.is_active,p.display_order FROM store_products p JOIN store_product_categories pc ON pc.product_id=p.id WHERE pc.category_id=?'+(activeOnly?' AND p.is_active=1':'')+' ORDER BY pc.display_order,p.display_order,p.id',[id]);return r;}
+export async function getStoreProduct(id,{activeOnly=false,executor}={}){const n=Number(id);if(!Number.isSafeInteger(n)||n<1)throw new TypeError('شناسه محصول معتبر نیست.');const [r]=await executor.execute('SELECT id,title,description,telegram_file_id,is_active,display_order FROM store_products WHERE id=?'+(activeOnly?' AND is_active=1':''),[n]);if(!r[0])return null;const [cats]=await executor.execute('SELECT c.id,c.title FROM store_product_categories pc JOIN store_categories c ON c.id=pc.category_id WHERE pc.product_id=? ORDER BY pc.display_order,c.display_order,c.id',[n]);return {...r[0],categories:cats};}
+export async function setStoreProductCategories({id,categoryIds,adminTelegramId,executor}={}){const actor=actorValue(adminTelegramId),n=Number(id),ids=[...new Set((categoryIds||[]).map(Number))];if(!Number.isSafeInteger(n)||n<1||!ids.length||ids.some(x=>!Number.isSafeInteger(x)||x<1))throw new TypeError('دسته‌های محصول معتبر نیستند.');return withTransaction(executor,async db=>{if(!await getStoreProduct(n,{executor:db}))throw new Error('محصول پیدا نشد.');for(const cid of ids)if(!await getStoreCategory(cid,{executor:db}))throw new Error('یکی از دسته‌های انتخاب‌شده وجود ندارد.');await db.execute('DELETE FROM store_product_categories WHERE product_id=?',[n]);for(const cid of ids)await db.execute('INSERT INTO store_product_categories(product_id,category_id,display_order) VALUES(?,?,0)',[n,cid]);await db.execute('INSERT INTO admin_audit_log(admin_telegram_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?)',[actor,'store.product_categories_updated','store_product',n,JSON.stringify({categoryIds:ids})]);return getStoreProduct(n,{executor:db});});}
+export async function createStoreProduct({categoryId,title,description,telegramFileId,adminTelegramId,executor}={}){const cid=Number(categoryId),name=cleanText(title,'عنوان محصول',150),details=cleanText(description,'توضیحات محصول',800),file=String(telegramFileId??'').trim(),actor=actorValue(adminTelegramId);if(!Number.isSafeInteger(cid)||cid<1||!file||file.length>255)throw new TypeError('دسته یا تصویر محصول معتبر نیست.');return withTransaction(executor,async db=>{if(!await getStoreCategory(cid,{executor:db}))throw new Error('دسته انتخاب‌شده پیدا نشد.');const [[o]]=await db.execute('SELECT COALESCE(MAX(display_order),0)+1 next_order FROM store_products');const [r]=await db.execute('INSERT INTO store_products(title,description,telegram_file_id,is_active,display_order,created_by,updated_by) VALUES(?,?,?,1,?,?,?)',[name,details,file,Number(o.next_order),actor,actor]);await db.execute('INSERT INTO store_product_categories(product_id,category_id,display_order) VALUES(?,?,0)',[r.insertId,cid]);await db.execute('INSERT INTO admin_audit_log(admin_telegram_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?)',[actor,'store.product_created','store_product',r.insertId,JSON.stringify({categoryIds:[cid]})]);return getStoreProduct(r.insertId,{executor:db});});}
+export async function updateStoreProduct({id,field,value,adminTelegramId,executor}={}){const actor=actorValue(adminTelegramId),cols={title:'title',description:'description',telegram_file_id:'telegram_file_id'},col=cols[field];if(!col)throw new TypeError('فیلد ویرایش محصول معتبر نیست.');let v;if(field==='title')v=cleanText(value,'عنوان محصول',150);else if(field==='description')v=cleanText(value,'توضیحات محصول',800);else{v=String(value??'').trim();if(!v||v.length>255)throw new TypeError('شناسه تصویر محصول معتبر نیست.');}return withTransaction(executor,async db=>{if(!await getStoreProduct(id,{executor:db}))throw new Error('محصول پیدا نشد.');await db.execute('UPDATE store_products SET '+col+'=?,updated_by=? WHERE id=?',[v,actor,Number(id)]);await db.execute('INSERT INTO admin_audit_log(admin_telegram_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?)',[actor,'store.product_updated','store_product',Number(id),JSON.stringify({field})]);return getStoreProduct(id,{executor:db});});}
+export async function setStoreProductActive({id,active,adminTelegramId,executor}={}){const actor=actorValue(adminTelegramId);return withTransaction(executor,async db=>{const p=await getStoreProduct(id,{executor:db});if(!p)throw new Error('محصول پیدا نشد.');await db.execute('UPDATE store_products SET is_active=?,updated_by=? WHERE id=?',[active?1:0,actor,Number(id)]);await db.execute('INSERT INTO admin_audit_log(admin_telegram_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?)',[actor,active?'store.product_activated':'store.product_deactivated','store_product',Number(id),JSON.stringify({})]);return getStoreProduct(id,{executor:db});});}
+export async function deleteStoreProduct({id,adminTelegramId,executor}={}){const actor=actorValue(adminTelegramId);return withTransaction(executor,async db=>{const p=await getStoreProduct(id,{executor:db});if(!p)return false;await db.execute('DELETE FROM store_products WHERE id=?',[Number(id)]);await db.execute('INSERT INTO admin_audit_log(admin_telegram_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?)',[actor,'store.product_deleted','store_product',Number(id),JSON.stringify({categoryIds:p.categories.map(c=>c.id)})]);return true;});}
