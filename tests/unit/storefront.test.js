@@ -124,11 +124,11 @@ test('store admin poster screens do not display escaped newline markers',()=>{
 
 
 test('category movement swaps sibling positions deterministically and preserves parent scope',async()=>{
- const calls=[];const siblings=[{id:11},{id:12},{id:13}];
- const db={async execute(sql,params){calls.push({sql,params});if(sql.startsWith('SELECT id,parent_id'))return [[{id:12,parent_id:7,title:'B',is_active:1,display_order:0}],[]];if(sql.startsWith('SELECT id FROM store_categories'))return [siblings,[]];if(sql.startsWith('SELECT id,parent_id,title'))return [[{id:12,parent_id:7,title:'B',display_order:2}],[]];return [{affectedRows:1},[]];}};
+ const calls=[];const siblings=[{id:11,display_order:1},{id:12,display_order:2},{id:13,display_order:3}];
+ const db={async execute(sql,params){calls.push({sql,params});if(sql.startsWith('SELECT id,parent_id'))return [[{id:12,parent_id:7,title:'B',is_active:1,display_order:0}],[]];if(sql.startsWith('SELECT id,display_order FROM store_categories'))return [siblings,[]];if(sql.startsWith('SELECT id,parent_id,title'))return [[{id:12,parent_id:7,title:'B',display_order:2}],[]];return [{affectedRows:1},[]];}};
  await moveStoreCategory({id:12,direction:1,adminTelegramId:'12345',executor:db});
  const updates=calls.filter(x=>x.sql.startsWith('UPDATE store_categories SET display_order'));
- assert.equal(updates.length,3);assert.deepEqual(updates.map(x=>x.params[2]),[11,13,12]);assert.ok(calls.some(x=>x.sql.includes('parent_id <=> ?')));
+ assert.equal(updates.length,3);assert.deepEqual(updates.map(x=>x.params[2]),[11,13,12]);assert.ok(calls.some(x=>x.sql.includes('parent_id <=> ?')&&x.sql.includes('ORDER BY id FOR UPDATE')));
 });
 
 test('session authorization fixes invalidate incompatible workflows and guard stale wizard collisions',()=>{
@@ -138,4 +138,17 @@ test('session authorization fixes invalidate incompatible workflows and guard st
  const store=readFileSync(new URL('../../src/bot/handlers/store.handler.js',import.meta.url),'utf8');
  assert.match(admin,/if\(staleWizard\)return false/);assert.match(access,/clearAdminTextSessions\(\{telegramUserId:targetId,executor:c\}\)/);
  assert.match(sessions,/\['store_admin_sessions'/);assert.match(store,/clearAdminTextSessions\(\{telegramUserId:ctx\.from\.id,keep:'store_admin_sessions'\}\)/);
+});
+
+
+test('store session upsert refreshes activity before advancing its replay cursor',()=>{
+ const service=readFileSync(new URL('../../src/modules/store/store-session.service.js',import.meta.url),'utf8');
+ assert.match(service,/updated_at=IF\(VALUES\(last_update_id\)>last_update_id,UTC_TIMESTAMP\(\),updated_at\),step=/);
+ assert.ok(service.indexOf('updated_at=IF')<service.indexOf('last_update_id=GREATEST'));
+});
+
+test('category reorder locks sibling rows in stable primary-key order',()=>{
+ const service=readFileSync(new URL('../../src/modules/store/store.service.js',import.meta.url),'utf8');
+ assert.match(service,/SELECT id,display_order FROM store_categories WHERE parent_id <=> \\? ORDER BY id FOR UPDATE/);
+ assert.match(service,/sort\(\(a,b\)=>Number\(a\.display_order\)-Number\(b\.display_order\)\|\|Number\(a\.id\)-Number\(b\.id\)\)/);
 });
