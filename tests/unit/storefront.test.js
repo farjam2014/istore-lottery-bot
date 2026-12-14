@@ -150,7 +150,7 @@ test('store session upsert refreshes activity before advancing its replay cursor
 
 test('category reorder locks sibling rows in stable primary-key order',()=>{
  const service=readFileSync(new URL('../../src/modules/store/store.service.js',import.meta.url),'utf8');
- assert.match(service,/SELECT id,display_order FROM store_categories WHERE parent_id <=> \\? ORDER BY id FOR UPDATE/);
+ assert.ok(service.includes('SELECT id,display_order FROM store_categories WHERE parent_id <=> ? ORDER BY id FOR UPDATE'));
  assert.match(service,/sort\(\(a,b\)=>Number\(a\.display_order\)-Number\(b\.display_order\)\|\|Number\(a\.id\)-Number\(b\.id\)\)/);
 });
 
