@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {roleHasPermission,rolePermissions,assignableRoles} from '../../src/modules/admin/permissions.js';
 
-test('super admin has every permission',()=>{
-  for(const permission of ['dashboard.read','campaign.write','participant.manage','payment.review','support.manage','report.read'])assert.equal(roleHasPermission('super_admin',permission),true);
+test('system owner has every permission',()=>{
+  for(const permission of ['dashboard.read','campaign.write','participant.manage','payment.review','support.manage','report.read'])assert.equal(roleHasPermission('system_owner',permission),true);
 });
 test('general manager has every operational permission',()=>{
   for(const permission of ['dashboard.read','campaign.read','campaign.write','campaign.draw','participant.read','participant.directory.read','participant.export','participant.manage','payment.read','payment.review','payment.settings','payment.export','support.read','support.reply','support.manage','report.read','discount.manage','discount.redeem','store.manage'])assert.equal(roleHasPermission('general_manager',permission),true);
