@@ -128,7 +128,7 @@ async function showUserCodes(ctx,page=0){
   const buttons=visible.map(r=>[Markup.button.callback('🎟 '+String(r.title).slice(0,28)+' | '+Number(r.code_count)+' کد','user:codes:campaign:'+r.id)]);
   const nav=[];if(current>0)nav.push(Markup.button.callback('⬅️ قبلی','user:codes:page:'+(current-1)));if(current+1<pages)nav.push(Markup.button.callback('بعدی ➡️','user:codes:page:'+(current+1)));if(nav.length)buttons.push(nav);
   buttons.push([Markup.button.callback('🏠 منوی اصلی','user:home')]);
-  const text='🎟 کدهای شما\nکدها بر اساس کمپین دسته‌بندی شده‌اند. کمپین را انتخاب کنید.';const keyboard=Markup.inlineKeyboard(buttons);return current===0?showUserSection(ctx,'codes',text,keyboard,screenReply):screenReply(ctx,text,keyboard);
+  const text='🎟 کدهای شما\nکدها بر اساس کمپین دسته‌بندی شده‌اند. کمپین را انتخاب کنید.';const keyboard=Markup.inlineKeyboard(buttons);return page===0?showUserSection(ctx,'codes',text,keyboard,screenReply):screenReply(ctx,text,keyboard);
 }
 async function showUserCampaignCodes(ctx,campaignId){
   const [rows]=await pool.execute("SELECT c.title,cc.code FROM campaign_codes cc JOIN campaign_entries e ON e.id=cc.campaign_entry_id JOIN participants p ON p.id=e.participant_id JOIN campaigns c ON c.id=e.campaign_id WHERE c.id=? AND p.telegram_user_id=? AND cc.status='active' ORDER BY cc.id",[campaignId,String(ctx.from.id)]);
