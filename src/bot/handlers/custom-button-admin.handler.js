@@ -39,7 +39,7 @@ async function showDetail(ctx,id){
 async function beginSession(ctx,step,buttonId=null,payload={}){
   const updateId=Number(ctx.update?.update_id);
   if(!Number.isSafeInteger(updateId))throw new TypeError('شناسه به‌روزرسانی تلگرام معتبر نیست.');
-  await pool.execute('INSERT INTO bot_menu_button_admin_sessions(telegram_user_id,step,button_id,payload,last_update_id) VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE step=IF(VALUES(last_update_id)>last_update_id,VALUES(step),step),button_id=IF(VALUES(last_update_id)>last_update_id,VALUES(button_id),button_id),payload=IF(VALUES(last_update_id)>last_update_id,VALUES(payload),payload),last_update_id=GREATEST(last_update_id,VALUES(last_update_id)),updated_at=IF(VALUES(last_update_id)>last_update_id,UTC_TIMESTAMP(),updated_at)',[String(ctx.from.id),step,buttonId,JSON.stringify(payload),updateId]);
+  await pool.execute('INSERT INTO bot_menu_button_admin_sessions(telegram_user_id,step,button_id,payload,last_update_id) VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE step=IF(VALUES(last_update_id)>last_update_id,VALUES(step),step),button_id=IF(VALUES(last_update_id)>last_update_id,VALUES(button_id),button_id),payload=IF(VALUES(last_update_id)>last_update_id,VALUES(payload),payload),updated_at=IF(VALUES(last_update_id)>last_update_id,UTC_TIMESTAMP(),updated_at),last_update_id=GREATEST(last_update_id,VALUES(last_update_id))',[String(ctx.from.id),step,buttonId,JSON.stringify(payload),updateId]);
 }
 export function registerCustomButtonAdminHandlers(bot){
   bot.action('admin:custom-buttons',async ctx=>{if(!(await validAdmin(ctx)))return denied(ctx);await ctx.answerCbQuery();return showList(ctx);});
