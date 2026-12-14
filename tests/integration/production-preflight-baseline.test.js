@@ -49,7 +49,7 @@ test('read-only production preflight executes against the legacy base schema wit
     const expectedListMatch=preflight.match(/FROM \(\s*([\s\S]*?)\s*\) expected/);
     assert.ok(expectedListMatch,'Preflight must contain the explicit expected migration list.');
     const listedMigrationVersions=[...expectedListMatch[1].matchAll(/SELECT '([^']+\.sql)'/g)].map(match=>match[1]);
-    assert.deepEqual(listedMigrationVersions,expectedMigrationVersions,'Preflight migration list must exactly match all 44 source migrations in order.');
+    assert.deepEqual(listedMigrationVersions,expectedMigrationVersions,'Preflight migration list must exactly match all 46 source migrations in order.');
     assert.match(preflight,/SELECT COUNT\(\*\) AS prepared_draw_count\s+FROM campaign_draws\s+WHERE status='prepared'/i,'Prepared draw inventory must expose aggregate counts only.');
     assert.doesNotMatch(preflight,/SELECT id, campaign_id, status, algorithm, seed_hash, created_at\s+FROM campaign_draws/i,'Preflight must not emit prepared draw identifiers or hashes.');
     const resultSets=[];
@@ -62,7 +62,7 @@ test('read-only production preflight executes against the legacy base schema wit
     const pendingOutboxErrorChecks=resultSets.filter(row=>row?.metric==='telegram_notification_outbox_legacy_error_rows'&&row?.check_status==='PENDING_OR_MISSING_COLUMN');
     assert.equal(pendingOutboxErrorChecks.length,1,'Legacy baseline must report the Outbox error column as pending without querying it.');
     const historyRows=resultSets.filter(row=>row?.migration_status==='MISSING');
-    assert.equal(historyRows.length,44,'Preflight must report all 44 release migrations as pending on a legacy baseline.');
+    assert.equal(historyRows.length,46,'Preflight must report all 46 release migrations as pending on a legacy baseline.');
   }finally{
     if(readOnlyConnection)await readOnlyConnection.end();
     if(baseConnection)await baseConnection.end();
@@ -78,7 +78,7 @@ test('post-migration integrity SQL executes after all versioned migrations are a
     await migrate();
     await migrate();
     const [[history]]=await pool.execute('SELECT COUNT(*) AS total FROM schema_migrations');
-    assert.ok(Number(history.total)>=44,'Expected all 44 release migrations to be recorded before post-migration checks.');
+    assert.ok(Number(history.total) >=46,'Expected all 46 release migrations to be recorded before post-migration checks.');
     const [featureTables]=await pool.execute(
       "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('campaign_broadcast_targets','campaign_broadcast_admin_sessions','campaign_discount_offers','campaign_discount_codes','campaign_discount_offer_recipients','campaign_discount_redemptions','discount_admin_sessions','discount_code_search_sessions','discount_offer_message_templates','discount_offer_message_admin_sessions','discount_code_notification_templates','discount_product_groups','payment_order_code_exceptions','participant_profile_requirement_sessions') ORDER BY TABLE_NAME"
     );
