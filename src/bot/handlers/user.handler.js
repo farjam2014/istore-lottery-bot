@@ -104,7 +104,7 @@ export async function cancelUserSupportSession({telegramUserId,expectedUpdateId}
 }
 
 async function notifySupportAdmins(message,markup,executor=pool){
-  const [rows]=await executor.execute("SELECT telegram_user_id FROM admin_users WHERE is_active=1 AND role IN ('super_admin','support_agent')");
+  const [rows]=await executor.execute("SELECT telegram_user_id FROM admin_users WHERE is_active=1 AND role IN ('super_admin','general_manager','support_agent')");
   const recipients=new Set([...config.adminIds,...rows.map(x=>String(x.telegram_user_id))]);
   for(const id of recipients)await enqueueTelegramNotification({chatId:id,text:message,options:markup?.reply_markup?{reply_markup:markup.reply_markup}:{},executor});
 }
@@ -262,7 +262,7 @@ async function createProfileChangeRequest(ctx,field,value){
     if(pending){await c.rollback();return screenReply(ctx,'یک درخواست اصلاح اطلاعات شما هنوز در انتظار بررسی است. پس از تعیین تکلیف آن می‌توانید درخواست جدید ثبت کنید.',Markup.inlineKeyboard([[Markup.button.callback('👤 حساب کاربری','user:account')],[Markup.button.callback('🏠 منوی اصلی','user:home')]]));}
     const [result]=await c.execute("INSERT INTO profile_change_requests(participant_id,requested_profile,status) VALUES(?,?,'pending')",[participant.id,JSON.stringify({field,value})]);
     requestId=result.insertId;
-    const [admins]=await c.execute("SELECT telegram_user_id FROM admin_users WHERE is_active=1 AND role='super_admin'");
+    const [admins]=await c.execute("SELECT telegram_user_id FROM admin_users WHERE is_active=1 AND role IN ('super_admin','general_manager')");
     const recipients=new Set([...config.adminIds,...admins.map(x=>String(x.telegram_user_id))]);
     const safeRequestedValue=field==='national_id'?'مقدار حساس در پنل بررسی قابل مشاهده است':field==='date_of_birth'?'تاریخ جدید در پنل بررسی قابل مشاهده است':value;
     for(const id of recipients)await enqueueTelegramNotification({chatId:id,text:'درخواست اصلاح پروفایل جدید\nمشتری: '+ctx.state.profile.full_name+'\nفیلد: '+field+'\nمقدار درخواستی: '+safeRequestedValue,options:{reply_markup:Markup.inlineKeyboard([[Markup.button.callback('بررسی درخواست','admin:profile-request:view:'+requestId)]]).reply_markup},executor:c});
