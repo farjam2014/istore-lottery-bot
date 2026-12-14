@@ -22,7 +22,7 @@ test('starting an admin wizard clears competing text sessions but preserves its 
 test('starting support reply clears all other admin text sessions',async()=>{
   const db=executor();
   await clearAdminTextSessions({telegramUserId:'67890',keep:'support_sessions',executor:db});
-  assert.equal(db.calls.length,6);
+  assert.equal(db.calls.length,7);
   assert.ok(db.calls.every(call=>!call.sql.includes('DELETE FROM support_sessions')));
   assert.ok(db.calls.some(call=>call.sql.includes('store_admin_sessions')));
   assert.ok(db.calls.some(call=>call.sql.includes('bot_settings_admin_sessions')));
@@ -49,7 +49,7 @@ test('pool-backed session clearing commits all deletions atomically',async()=>{
   await clearAdminTextSessions({telegramUserId:'12345',keep:'admin_wizards',executor:database});
   assert.equal(calls[0],'acquire');
   assert.equal(calls[1],'begin');
-  assert.equal(calls.filter(x=>typeof x==='object').length,6);
+  assert.equal(calls.filter(x=>typeof x==='object').length,7);
   assert.equal(calls.at(-2),'commit');
   assert.equal(calls.at(-1),'release');
 });
