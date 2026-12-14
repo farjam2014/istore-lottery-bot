@@ -100,7 +100,7 @@ test('assigning a role cannot demote the last active super admin',async()=>{
   const admin={telegram_user_id:'12345',role:'super_admin',is_active:1};
   const db=fakeAssignDatabase({target:admin,activeGeneralManagers:[admin]});
   await assert.rejects(assignAdminRoleFromSession({actorId:'99999',targetId:'12345',updateId:101,database:db}),/آخرین مدیر کل فعال/);
-  assert.equal(db.state.target.role,'general_manager');
+  assert.equal(db.state.target.role,'super_admin');
   assert.ok(db.state.session);
   assert.equal(db.state.rollbacks,1);
 });
