@@ -87,7 +87,7 @@ The migration runner sorts SQL files lexicographically by filename. The current 
 44. `20261213_001_campaign_code_generation_mode.sql` — adds an immutable per-campaign code-generation strategy, appends its admin-wizard step, and defaults existing campaigns to the current random-sequential format.
 45. `20261214_001_store_catalog.sql` — creates the initial storefront catalog and administrator sessions.
 46. `20261214_002_dynamic_store_categories.sql` — replaces fixed product categories with a manager-created category tree and many-to-many product assignments, preserving existing catalog assignments.
-47. `20261214_003_admin_store_roles.sql` — adds the isolated store-manager role and database-backed full super-admin assignment.
+47. `20261214_003_admin_store_roles.sql` — adds the isolated store-manager role, database-backed full super-admin assignment, and store-only poster/caption editing sessions.
 
 Important migration properties:
 

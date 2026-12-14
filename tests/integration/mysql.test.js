@@ -326,6 +326,9 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
     assert.match(adminUserRoleColumn.column_type,/super_admin/);
     assert.match(adminRoleSessionColumn.column_type,/store_manager/);
     assert.match(adminRoleSessionColumn.column_type,/super_admin/);
+    const [[storeAdminSessionStepColumn]]=await pool.execute("SELECT COLUMN_TYPE AS column_type FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='store_admin_sessions' AND COLUMN_NAME='step'");
+    assert.match(storeAdminSessionStepColumn.column_type,/store_home_poster_photo/);
+    assert.match(storeAdminSessionStepColumn.column_type,/store_installments_poster_caption/);
 
     // Simulate DDL committed but migration history not recorded for legacy multi-statement migrations and later guarded migrations.
     for(const version of [

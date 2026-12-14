@@ -55,6 +55,7 @@ test('store routes are dynamic, admin-only, and include the installment switch',
  const handler=readFileSync(new URL('../../src/bot/handlers/store.handler.js',import.meta.url),'utf8');
  const registration=readFileSync(new URL('../../src/bot/register.js',import.meta.url),'utf8');
  const migration=readFileSync(new URL('../../src/database/migrations/20261214_002_dynamic_store_categories.sql',import.meta.url),'utf8');
+ const rolesMigration=readFileSync(new URL('../../src/database/migrations/20261214_003_admin_store_roles.sql',import.meta.url),'utf8');
  assert.match(registration,/registerStoreHandlers\(bot\)/);
  assert.match(handler,/bot\.action\('user:store'/);
  assert.match(handler,/store:category:/);
@@ -75,9 +76,14 @@ test('store admin role is permission-scoped and checks every store route asynchr
  const handler=readFileSync(new URL('../../src/bot/handlers/store.handler.js',import.meta.url),'utf8');
  const permissions=readFileSync(new URL('../../src/modules/admin/permissions.js',import.meta.url),'utf8');
  assert.ok(handler.includes("await hasPermission(ctx.from.id,'store.manage')"));
+ assert.ok(handler.includes("admin:store:posters"));
+ assert.ok(handler.includes("store_home_poster_photo"));
+ assert.ok(handler.includes("store_installments_poster_caption"));
  assert.doesNotMatch(handler,/isConfiguredSuperAdmin/);
  assert.ok(handler.includes('if(!(await adminOnly(ctx)))return denied(ctx)'));
  assert.ok(permissions.includes("store_manager:Object.freeze(['store.manage'])"));
+ assert.ok(rolesMigration.includes("'store_manager'"));
+ assert.ok(rolesMigration.includes("'store_home_poster_photo'"));
 });
 
 test('store manager role is limited to the store section and super admin retains full access',()=>{
