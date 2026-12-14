@@ -34,6 +34,16 @@ function safeOutboxErrorLabel(value){
 
 async function isAdmin(ctx){
   const id=ctx.from?.id;if(!id)return false;
+  // Resolve active storefront sessions before the wildcard manager shortcut.
+  // A stale campaign wizard must not consume text/photo intended for the store.
+  if(ctx.message?.text||ctx.message?.photo){
+    const [[storeSession]]=await pool.execute('SELECT step FROM store_admin_sessions WHERE telegram_user_id=?',[String(id)]);
+    if(storeSession){
+      const [[staleWizard]]=await pool.execute('SELECT step FROM admin_wizards WHERE telegram_user_id=?',[String(id)]);
+      if(staleWizard)return false;
+      return hasPermission(id,'store.manage');
+    }
+  }
   if(await hasPermission(id,'*'))return true;
   if(ctx.callbackQuery){
     const data=ctx.callbackQuery.data||'';
@@ -93,7 +103,7 @@ async function respond(ctx,...args){
 }
 const can=async(ctx,permission)=>hasPermission(ctx.from?.id,permission);
 const deny=ctx=>ctx.answerCbQuery('برای این عملیات مجوز ندارید.',{show_alert:true});
-const adminRoleTitle=role=>({general_manager:'مدیر کل',campaign_manager:'مدیر کمپین',finance_manager:'مدیر مالی',support_agent:'اپراتور پشتیبانی',store_manager:'مدیر فروشگاه'}[role]||role);
+const adminRoleTitle=role=>({super_admin:'مدیر کل',general_manager:'مدیر کل',campaign_manager:'مدیر کمپین',finance_manager:'مدیر مالی',support_agent:'اپراتور پشتیبانی',store_manager:'مدیر فروشگاه'}[role]||role);
 const menu=role=>{
   const buttons=[];
   const allow=p=>role==='system_owner'||role==='general_manager'||(rolePermissionsForMenu[role]||[]).includes(p);
