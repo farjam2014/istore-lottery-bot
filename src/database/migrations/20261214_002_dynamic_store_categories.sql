@@ -19,7 +19,7 @@ EXECUTE store_stmt;
 DEALLOCATE PREPARE store_stmt;
 UPDATE store_admin_sessions s JOIN store_categories c ON c.parent_id IS NULL AND c.title=CASE s.category WHEN 'new_phone' THEN 'گوشی نو' WHEN 'used_phone' THEN 'گوشی دست دوم' ELSE 'جانبی' END SET s.category_id=c.id WHERE s.category_id IS NULL AND s.category IS NOT NULL;
 SET @store_has_category_fk := (SELECT COUNT(*)=1 FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='store_admin_sessions' AND CONSTRAINT_NAME='fk_store_admin_session_category');
-SET @store_ddl := IF(@store_has_category_fk,'SELECT 1','ALTER TABLE store_admin_sessions ADD CONSTRAINT fk_store_admin_session_category FOREIGN KEY(category_id) REFERENCES store_categories(id) ON DELETE SET NULL');
+SET @store_ddl := IF(@store_has_category_fk,'SELECT 1','ALTER TABLE store_admin_sessions ADD CONSTRAINT fk_store_admin_session_category FOREIGN KEY(category_id) REFERENCES store_categories(id) ON DELETE RESTRICT');
 PREPARE store_stmt FROM @store_ddl;
 EXECUTE store_stmt;
 DEALLOCATE PREPARE store_stmt;
