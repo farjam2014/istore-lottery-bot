@@ -10,7 +10,7 @@ test('admin role migration preserves legacy super_admin values for safe applicat
   assert.ok(migration.includes("ALTER TABLE admin_users MODIFY role ENUM('super_admin','general_manager','store_manager','campaign_manager','finance_manager','support_agent') NOT NULL"));
   assert.doesNotMatch(migration,/UPDATE admin_users SET role='general_manager' WHERE role='super_admin'/);
   assert.match(migration,/Keep legacy super_admin values intact/);
-  assert.match(migration,/ALTER TABLE admin_users MODIFY role ENUM\\('super_admin','general_manager','store_manager','campaign_manager','finance_manager','support_agent'\\) NOT NULL/);
+  assert.match(migration,/ALTER TABLE admin_users MODIFY role ENUM\('super_admin','general_manager','store_manager','campaign_manager','finance_manager','support_agent'\) NOT NULL/);
   assert.equal((migration.match(/ALTER TABLE admin_users MODIFY role ENUM/g)||[]).length,1);
 });
 
