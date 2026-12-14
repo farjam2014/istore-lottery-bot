@@ -1,5 +1,5 @@
 import {getBotSettings} from '../../modules/bot-settings/bot-settings.service.js';
-import {screenWithPoster} from './poster-screen.js';
+import {screenWithPoster,screenWithoutPoster} from './poster-screen.js';
 
 const USER_SECTION_POSTERS=Object.freeze({
   orders:{file:'ordersPosterFileId',caption:'ordersPosterCaption',fallback:'سفارش‌های شما\nدر این بخش می‌توانید سفارش‌ها و وضعیت پرداخت خود را مشاهده کنید.'},
@@ -16,5 +16,5 @@ export async function showUserSection(ctx,section,text,keyboard,screenReply,sett
   const settings=await settingsLoader();
   const fileId=settings[target.file];
   if(fileId)return screenWithPoster(ctx,fileId,settings[target.caption]??target.fallback,keyboard);
-  return screenReply(ctx,text,keyboard);
+  return screenWithoutPoster(ctx,text,keyboard,screenReply);
 }
