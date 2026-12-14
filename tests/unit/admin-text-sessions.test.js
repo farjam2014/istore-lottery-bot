@@ -52,7 +52,7 @@ test('pool-backed session clearing commits all deletions atomically',async()=>{
   await clearAdminTextSessions({telegramUserId:'12345',keep:'admin_wizards',executor:database});
   assert.equal(calls[0],'acquire');
   assert.equal(calls[1],'begin');
-  assert.equal(calls.filter(x=>typeof x==='object').length,7);
+  assert.equal(calls.filter(x=>typeof x==='object').length,13);
   assert.equal(calls.at(-2),'commit');
   assert.equal(calls.at(-1),'release');
 });
