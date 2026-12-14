@@ -7,7 +7,8 @@ const ADMIN_TEXT_SESSIONS=[
   ['admin_search_sessions','DELETE FROM admin_search_sessions WHERE telegram_user_id=?'],
   ['admin_role_sessions','DELETE FROM admin_role_sessions WHERE telegram_user_id=?'],
   ['bot_settings_admin_sessions','DELETE FROM bot_settings_admin_sessions WHERE telegram_user_id=?'],
-  ['support_sessions',"DELETE FROM support_sessions WHERE telegram_user_id=? AND step='admin_reply'"]
+  ['support_sessions',"DELETE FROM support_sessions WHERE telegram_user_id=? AND step='admin_reply'"],
+  ['store_admin_sessions','DELETE FROM store_admin_sessions WHERE telegram_user_id=?']
 ];
 
 export async function clearAdminTextSessions({telegramUserId,keep=null,executor=pool}={}){

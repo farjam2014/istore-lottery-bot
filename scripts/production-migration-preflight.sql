@@ -105,7 +105,51 @@ SELECT COUNT(*) AS prepared_draw_count
 FROM campaign_draws
 WHERE status='prepared';
 
--- Migration history and presence of all 43 release migrations.
+-- General-manager role migration readiness. This remains safe before the admin-role tables exist.
+SELECT role_tables.table_name,
+       actual.COLUMN_TYPE AS role_column_type,
+       CASE
+         WHEN actual.COLUMN_TYPE IS NULL THEN 'PENDING_MIGRATION_003_GENERAL_MANAGER'
+         WHEN actual.COLUMN_TYPE LIKE '%general_manager%' AND actual.COLUMN_TYPE NOT LIKE '%super_admin%' THEN 'READY'
+         ELSE 'PENDING_MIGRATION_003_GENERAL_MANAGER'
+       END AS check_status
+FROM (
+  SELECT 'admin_users' AS table_name
+  UNION ALL SELECT 'admin_role_sessions'
+) role_tables
+LEFT JOIN information_schema.COLUMNS actual
+  ON actual.TABLE_SCHEMA=DATABASE()
+ AND actual.TABLE_NAME=role_tables.table_name
+ AND actual.COLUMN_NAME='role'
+ORDER BY role_tables.table_name;
+
+SET @preflight_admin_users_exists := (
+  SELECT COUNT(*)=1 FROM information_schema.TABLES
+  WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admin_users'
+);
+SET @preflight_sql := IF(
+  @preflight_admin_users_exists,
+  'SELECT ''admin_users_legacy_super_admin_rows'' AS metric, COUNT(*) AS exact_rows, ''PRESENT'' AS check_status FROM admin_users WHERE role=''super_admin''',
+  'SELECT ''admin_users_legacy_super_admin_rows'' AS metric, NULL AS exact_rows, ''PENDING_OR_MISSING_TABLE'' AS check_status'
+);
+PREPARE preflight_admin_role_stmt FROM @preflight_sql;
+EXECUTE preflight_admin_role_stmt;
+DEALLOCATE PREPARE preflight_admin_role_stmt;
+
+SET @preflight_admin_role_sessions_exists := (
+  SELECT COUNT(*)=1 FROM information_schema.TABLES
+  WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admin_role_sessions'
+);
+SET @preflight_sql := IF(
+  @preflight_admin_role_sessions_exists,
+  'SELECT ''admin_role_sessions_legacy_super_admin_rows'' AS metric, COUNT(*) AS exact_rows, ''PRESENT'' AS check_status FROM admin_role_sessions WHERE role=''super_admin''',
+  'SELECT ''admin_role_sessions_legacy_super_admin_rows'' AS metric, NULL AS exact_rows, ''PENDING_OR_MISSING_TABLE'' AS check_status'
+);
+PREPARE preflight_admin_role_stmt FROM @preflight_sql;
+EXECUTE preflight_admin_role_stmt;
+DEALLOCATE PREPARE preflight_admin_role_stmt;
+
+-- Migration history and presence of all 47 release migrations.
 SELECT version, checksum, applied_at
 FROM schema_migrations
 ORDER BY version;
@@ -159,6 +203,9 @@ FROM (
   UNION ALL SELECT '20261211_001_discount_code_admin_search.sql'
   UNION ALL SELECT '20261211_002_discount_offer_message_templates.sql'
   UNION ALL SELECT '20261213_001_campaign_code_generation_mode.sql'
+  UNION ALL SELECT '20261214_001_store_catalog.sql'
+  UNION ALL SELECT '20261214_002_dynamic_store_categories.sql'
+  UNION ALL SELECT '20261214_003_admin_store_roles.sql'
 ) expected
 LEFT JOIN schema_migrations actual ON actual.version=expected.version
 ORDER BY expected.version;

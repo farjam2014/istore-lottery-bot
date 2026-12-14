@@ -49,11 +49,14 @@ const expectedReleaseMigrations=[
   '20261210_001_discount_amounts_use_rials.sql',
   '20261211_001_discount_code_admin_search.sql',
   '20261211_002_discount_offer_message_templates.sql',
-  '20261213_001_campaign_code_generation_mode.sql'
+  '20261213_001_campaign_code_generation_mode.sql',
+  '20261214_001_store_catalog.sql',
+  '20261214_002_dynamic_store_categories.sql',
+  '20261214_003_admin_store_roles.sql'
 ];
 
 test('production migration preflight enumerates every release migration in order',()=>{
-  assert.equal(expectedReleaseMigrations.length,44);
+  assert.equal(expectedReleaseMigrations.length,47);
   for(const migration of expectedReleaseMigrations){
     assert.ok(preflight.includes(migration),`preflight is missing ${migration}`);
   }
@@ -134,6 +137,16 @@ test('consent removal preflight inventories participant rows and post-migration 
   assert.match(postMigrationIntegrity,/idx_participant_privacy_consent/);
 });
 
+test('production preflight checks the general-manager enum transition and legacy role rows',()=>{
+  assert.match(preflight,/TABLE_NAME=role_tables\.table_name/);
+  assert.match(preflight,/actual\.COLUMN_TYPE LIKE '%general_manager%'/);
+  assert.match(preflight,/actual\.COLUMN_TYPE NOT LIKE '%super_admin%'/);
+  assert.match(preflight,/admin_users_legacy_super_admin_rows/);
+  assert.match(preflight,/admin_role_sessions_legacy_super_admin_rows/);
+  assert.match(preflight,/PENDING_MIGRATION_003_GENERAL_MANAGER/);
+  assert.match(preflight,/PENDING_OR_MISSING_TABLE/);
+});
+
 test('baseline preflight gates migration-added tables and columns before querying them',()=>{
   assert.match(preflight,/TABLE_NAME='telegram_rate_limits'/);
   assert.doesNotMatch(preflight,/seed_ciphertext IS NULL|counter\.last_sequence|MAX\(cc\.sequence_number\)/);
@@ -160,7 +173,7 @@ test('release readiness inventory lists every SQL migration in the repository',(
     .filter(name=>name.endsWith('.sql'))
     .sort();
   const readiness=readFileSync(new URL('../../docs/RELEASE_READINESS.md',import.meta.url),'utf8');
-  assert.equal(migrations.length,44,'Update the release-readiness inventory when adding or removing migrations.');
+  assert.equal(migrations.length,47,'Update the release-readiness inventory when adding or removing migrations.');
   for(const migration of migrations){
     assert.ok(readiness.includes('`'+migration+'`'),'Release readiness inventory is missing '+migration);
   }
