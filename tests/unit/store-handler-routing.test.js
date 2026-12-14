@@ -7,7 +7,11 @@ import {registerStoreHandlers} from '../../src/bot/handlers/store.handler.js';
 function testBot(){
   const bot=new Telegraf('123456:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghi');
   const apiCalls=[];
-  bot.telegram.callApi=async(method,payload)=>{apiCalls.push({method,payload});return true;};
+  bot.telegram={
+    async answerCbQuery(id,text,extra){apiCalls.push({method:'answerCallbackQuery',payload:{id,text,...extra}});return true;},
+    async editMessageText(chatId,messageId,inlineMessageId,text,extra){apiCalls.push({method:'editMessageText',payload:{chatId,messageId,inlineMessageId,text,...extra}});return true;},
+    async sendMessage(chatId,text,extra){apiCalls.push({method:'sendMessage',payload:{chatId,text,...extra}});return true;}
+  };
   registerStoreHandlers(bot);
   return {bot,apiCalls};
 }
