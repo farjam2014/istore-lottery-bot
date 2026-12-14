@@ -60,7 +60,7 @@ test('store routes are dynamic, admin-only, and include the installment switch',
  assert.match(handler,/store:category:/);
  assert.doesNotMatch(handler,/new_phone|used_phone|accessory/);
  assert.match(handler,/admin:store:installments-toggle/);
- assert.match(handler,/if\(!\(await adminOnly\(ctx\)\)\)return denied\(ctx\)/);
+ assert.ok(handler.includes('if(!(await adminOnly(ctx)))return denied(ctx)'));
  assert.match(migration,/CREATE TABLE IF NOT EXISTS store_categories/);
  assert.match(migration,/CREATE TABLE IF NOT EXISTS store_product_categories/);
  assert.match(migration,/ON DELETE RESTRICT/);
@@ -74,8 +74,17 @@ test('store category poster and caption are stored per category with global fall
 test('store admin role is permission-scoped and checks every store route asynchronously',()=>{
  const handler=readFileSync(new URL('../../src/bot/handlers/store.handler.js',import.meta.url),'utf8');
  const permissions=readFileSync(new URL('../../src/modules/admin/permissions.js',import.meta.url),'utf8');
- assert.match(handler,/await hasPermission\\(ctx\\.from\\.id,'store\\.manage'\\)/);
+ assert.ok(handler.includes("await hasPermission(ctx.from.id,'store.manage')"));
  assert.doesNotMatch(handler,/isConfiguredSuperAdmin/);
- assert.match(handler,/if\\(!\\(await adminOnly\\(ctx\\)\\)\\)return denied\\(ctx\\)/);
- assert.match(permissions,/store_manager:Object\\.freeze\\(\\['store\\.manage'\\]\\)/);
+ assert.ok(handler.includes('if(!(await adminOnly(ctx)))return denied(ctx)'));
+ assert.ok(permissions.includes("store_manager:Object.freeze(['store.manage'])"));
+});
+
+test('store manager role is limited to the store section and super admin retains full access',()=>{
+ const admin=readFileSync(new URL('../../src/bot/handlers/admin.handler.js',import.meta.url),'utf8');
+ const permissions=readFileSync(new URL('../../src/modules/admin/permissions.js',import.meta.url),'utf8');
+ assert.ok(admin.includes("store_manager:['store.manage']"));
+ assert.ok(admin.includes("await hasPermission(ctx.from.id,'*')"));
+ assert.ok(!admin.includes('isConfiguredSuperAdmin(ctx.from.id)'));
+ assert.ok(permissions.includes("super_admin:Object.freeze(['*'])"));
 });

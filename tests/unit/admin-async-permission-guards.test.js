@@ -49,6 +49,6 @@ test('store manager can open only the store admin home and use active store wiza
   assert.ok(source.includes("store_manager:['store.manage']"));
 });
 test('super-admin-only admin routes accept database-backed super admins, not only environment IDs',()=>{
-  assert.doesNotMatch(source,/isConfiguredSuperAdmin\\(ctx\\.from\\.id\\)/);
+  assert.ok(!source.includes('isConfiguredSuperAdmin(ctx.from.id)'));
   assert.ok(source.includes("await hasPermission(ctx.from.id,'*')"));
 });
