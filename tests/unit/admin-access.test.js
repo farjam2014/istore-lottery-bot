@@ -11,7 +11,7 @@ function fakeDatabase(target,activeGeneralManagers=[target]){
     release(){},
     async execute(sql,params=[]){
       if(sql.startsWith('SELECT role,is_active FROM admin_users'))return [[state.target?{role:state.target.role,is_active:state.target.is_active}:undefined].filter(Boolean),[]];
-      if(sql.startsWith("SELECT telegram_user_id FROM admin_users WHERE role='general_manager'"))return [activeGeneralManagers.map(x=>({telegram_user_id:x.telegram_user_id})),[]];
+      if(sql.startsWith("SELECT telegram_user_id FROM admin_users WHERE role IN ('super_admin','general_manager')"))return [activeGeneralManagers.map(x=>({telegram_user_id:x.telegram_user_id})),[]];
       if(sql.startsWith('UPDATE admin_users SET role=')){state.target.role=params[0];state.updates.push(params);return [{affectedRows:1},[]];}
       if(sql.startsWith('UPDATE admin_users SET is_active=')){state.target.is_active=params[0];state.updates.push(params);return [{affectedRows:1},[]];}
       if(sql.startsWith('INSERT INTO admin_role_events')){state.events.push(params);return [{insertId:1},[]];}
@@ -48,6 +48,22 @@ test('last active super admin cannot be deactivated',async()=>{
   assert.equal(db.state.rollbacks,1);
 });
 
+test('legacy super_admin is counted as an active general manager when deactivation is attempted',async()=>{
+  const admin={telegram_user_id:'12345',role:'super_admin',is_active:1};
+  const db=fakeDatabase(admin,[admin]);
+  await assert.rejects(setAdminActive({targetId:'12345',actorId:'99999',expectedActive:1,isActive:0,database:db}),/آخرین مدیر کل فعال/);
+  assert.equal(db.state.target.is_active,1);
+  assert.equal(db.state.rollbacks,1);
+});
+
+test('legacy super_admin cannot be demoted when it is the last active general manager',async()=>{
+  const admin={telegram_user_id:'12345',role:'super_admin',is_active:1};
+  const db=fakeDatabase(admin,[admin]);
+  await assert.rejects(changeAdminRole({targetId:'12345',actorId:'99999',role:'store_manager',database:db}),/آخرین مدیر کل فعال/);
+  assert.equal(db.state.target.role,'super_admin');
+  assert.equal(db.state.rollbacks,1);
+});
+
 test('admin deactivation writes state and audit event in one transaction',async()=>{
   const db=fakeDatabase({telegram_user_id:'12345',role:'support_agent',is_active:1});
   const result=await setAdminActive({targetId:'12345',actorId:'99999',expectedActive:1,isActive:0,database:db});
@@ -68,7 +84,7 @@ function fakeAssignDatabase({target=null,role='campaign_manager',activeGeneralMa
     async execute(sql,params=[]){
       if(sql.startsWith('SELECT role,created_at,last_update_id FROM admin_role_sessions'))return [[state.session?{...state.session}:undefined].filter(Boolean),[]];
       if(sql.startsWith('SELECT role,is_active FROM admin_users'))return [[state.target?{role:state.target.role,is_active:state.target.is_active}:undefined].filter(Boolean),[]];
-      if(sql.startsWith("SELECT telegram_user_id FROM admin_users WHERE role='general_manager'"))return [state.activeGeneralManagers,[]];
+      if(sql.startsWith("SELECT telegram_user_id FROM admin_users WHERE role IN ('super_admin','general_manager')"))return [state.activeGeneralManagers,[]];
       if(sql.startsWith('UPDATE admin_users SET role=')){state.target.role=params[0];return [{affectedRows:1},[]];}
       if(sql.startsWith('INSERT INTO admin_users')){state.target={telegram_user_id:params[0],role:params[1],is_active:params[2],added_by:params[3]};state.inserts.push(params);return [{insertId:1},[]];}
       if(sql.startsWith('INSERT INTO admin_role_events')){state.events.push(params);return [{insertId:1},[]];}
@@ -81,7 +97,7 @@ function fakeAssignDatabase({target=null,role='campaign_manager',activeGeneralMa
 }
 
 test('assigning a role cannot demote the last active super admin',async()=>{
-  const admin={telegram_user_id:'12345',role:'general_manager',is_active:1};
+  const admin={telegram_user_id:'12345',role:'super_admin',is_active:1};
   const db=fakeAssignDatabase({target:admin,activeGeneralManagers:[admin]});
   await assert.rejects(assignAdminRoleFromSession({actorId:'99999',targetId:'12345',updateId:101,database:db}),/آخرین مدیر کل فعال/);
   assert.equal(db.state.target.role,'general_manager');
