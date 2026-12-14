@@ -211,3 +211,8 @@ test('store wizard prompts for the expected message type and cancellation uses a
  assert.match(handler,/DELETE FROM store_admin_sessions WHERE telegram_user_id=\? AND last_update_id=\?/);
  assert.match(handler,/async function advanceStoreSession[\s\S]*?WHERE telegram_user_id=\? AND last_update_id=\?/);
 });
+
+test('installment visibility toggle persists the inverse state using the correct enabled encoding',()=>{
+ const handler=readFileSync(new URL('../../src/bot/handlers/store.handler.js',import.meta.url),'utf8');
+ assert.match(handler,/const s=await getBotSettings\(\),next=!s\.storeInstallmentsEnabled;await saveSetting\(ctx,BOT_SETTING_KEYS\.storeInstallmentsEnabled,next\?'1':'0'\);await ctx\.answerCbQuery\(next\?'شرایط اقساط فعال شد\.':'شرایط اقساط غیرفعال شد\.'\)/);
+});
