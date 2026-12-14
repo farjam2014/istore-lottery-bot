@@ -538,6 +538,12 @@ FROM (
   UNION ALL SELECT 'store_categories'
   UNION ALL SELECT 'store_product_categories'
   UNION ALL SELECT 'store_admin_sessions'
+  UNION ALL SELECT 'bot_menu_button_admin_sessions'
+  UNION ALL SELECT 'broadcast_admin_sessions'
+  UNION ALL SELECT 'campaign_broadcast_admin_sessions'
+  UNION ALL SELECT 'discount_admin_sessions'
+  UNION ALL SELECT 'discount_code_search_sessions'
+  UNION ALL SELECT 'discount_offer_message_admin_sessions'
 ) expected
 LEFT JOIN information_schema.TABLES actual
   ON actual.TABLE_SCHEMA=DATABASE() AND actual.TABLE_NAME=expected.table_name
@@ -576,6 +582,24 @@ FROM (
   UNION ALL SELECT 'store_admin_sessions','payload'
   UNION ALL SELECT 'store_admin_sessions','last_update_id'
   UNION ALL SELECT 'store_admin_sessions','updated_at'
+  UNION ALL SELECT 'bot_menu_button_admin_sessions','telegram_user_id'
+  UNION ALL SELECT 'bot_menu_button_admin_sessions','step'
+  UNION ALL SELECT 'bot_menu_button_admin_sessions','last_update_id'
+  UNION ALL SELECT 'broadcast_admin_sessions','telegram_user_id'
+  UNION ALL SELECT 'broadcast_admin_sessions','step'
+  UNION ALL SELECT 'broadcast_admin_sessions','last_update_id'
+  UNION ALL SELECT 'campaign_broadcast_admin_sessions','telegram_user_id'
+  UNION ALL SELECT 'campaign_broadcast_admin_sessions','step'
+  UNION ALL SELECT 'campaign_broadcast_admin_sessions','last_update_id'
+  UNION ALL SELECT 'discount_admin_sessions','telegram_user_id'
+  UNION ALL SELECT 'discount_admin_sessions','step'
+  UNION ALL SELECT 'discount_admin_sessions','last_update_id'
+  UNION ALL SELECT 'discount_code_search_sessions','telegram_user_id'
+  UNION ALL SELECT 'discount_code_search_sessions','step'
+  UNION ALL SELECT 'discount_code_search_sessions','last_update_id'
+  UNION ALL SELECT 'discount_offer_message_admin_sessions','telegram_user_id'
+  UNION ALL SELECT 'discount_offer_message_admin_sessions','step'
+  UNION ALL SELECT 'discount_offer_message_admin_sessions','last_update_id'
 ) expected
 LEFT JOIN information_schema.COLUMNS actual
   ON actual.TABLE_SCHEMA=DATABASE()
