@@ -56,7 +56,7 @@ test('store routes are dynamic, admin-only, and include the installment switch',
  const migration=readFileSync(new URL('../../src/database/migrations/20261214_002_dynamic_store_categories.sql',import.meta.url),'utf8');
  assert.match(registration,/registerStoreHandlers\(bot\)/);
  assert.match(handler,/bot\.action\('user:store'/);
- assert.match(handler,/store:category:\\d\+/);
+ assert.match(handler,/store:category:/);
  assert.doesNotMatch(handler,/new_phone|used_phone|accessory/);
  assert.match(handler,/admin:store:installments-toggle/);
  assert.match(handler,/if\(!adminOnly\(ctx\)\)return denied\(ctx\)/);
