@@ -8,6 +8,18 @@ export const BOT_SETTING_KEYS=Object.freeze({
   campaignsListPosterFileId:'campaigns_list_poster_file_id',
   campaignsListPosterCaption:'campaigns_list_poster_caption',
   campaignsMenuButtonText:'campaigns_menu_button_text',
+  ordersMenuButtonText:'orders_menu_button_text',
+  codesMenuButtonText:'codes_menu_button_text',
+  accountMenuButtonText:'account_menu_button_text',
+  historyMenuButtonText:'history_menu_button_text',
+  discountsMenuButtonText:'discounts_menu_button_text',
+  supportMenuButtonText:'support_menu_button_text',
+  ordersPosterFileId:'orders_poster_file_id',ordersPosterCaption:'orders_poster_caption',
+  codesPosterFileId:'codes_poster_file_id',codesPosterCaption:'codes_poster_caption',
+  accountPosterFileId:'account_poster_file_id',accountPosterCaption:'account_poster_caption',
+  historyPosterFileId:'history_poster_file_id',historyPosterCaption:'history_poster_caption',
+  discountsPosterFileId:'discounts_poster_file_id',discountsPosterCaption:'discounts_poster_caption',
+  supportPosterFileId:'support_poster_file_id',supportPosterCaption:'support_poster_caption',
   campaignMembershipEnabled:'campaign_membership_enabled',
   campaignMembershipChannelId:'campaign_membership_channel_id',
   campaignMembershipChannelUrl:'campaign_membership_channel_url',
@@ -17,12 +29,17 @@ const DEFAULT_VALUES=Object.freeze({
   home_menu_poster_file_id:null,home_menu_poster_caption:null,
   campaigns_list_poster_file_id:null,campaigns_list_poster_caption:null,
   campaigns_menu_button_text:'🎁 کمپین‌ها',
+  orders_menu_button_text:'🧾 سفارش‌ها',codes_menu_button_text:'🎟 کدهای من',account_menu_button_text:'👤 حساب کاربری',
+  history_menu_button_text:'📚 سوابق شرکت من',discounts_menu_button_text:'🎫 تخفیف‌های من',support_menu_button_text:'💬 پشتیبانی',
+  orders_poster_file_id:null,orders_poster_caption:null,codes_poster_file_id:null,codes_poster_caption:null,
+  account_poster_file_id:null,account_poster_caption:null,history_poster_file_id:null,history_poster_caption:null,
+  discounts_poster_file_id:null,discounts_poster_caption:null,support_poster_file_id:null,support_poster_caption:null,
   campaign_membership_enabled:'0',campaign_membership_channel_id:null,campaign_membership_channel_url:null,
 });
 const ALLOWED_KEYS=new Set(Object.values(BOT_SETTING_KEYS));
-const PHOTO_KEYS=new Set([BOT_SETTING_KEYS.startPosterFileId,BOT_SETTING_KEYS.homeMenuPosterFileId,BOT_SETTING_KEYS.campaignsListPosterFileId]);
-const CAPTION_KEYS=new Set([BOT_SETTING_KEYS.startPosterCaption,BOT_SETTING_KEYS.homeMenuPosterCaption,BOT_SETTING_KEYS.campaignsListPosterCaption]);
-const BUTTON_TEXT_KEYS=new Set([BOT_SETTING_KEYS.campaignsMenuButtonText]);
+const PHOTO_KEYS=new Set([BOT_SETTING_KEYS.startPosterFileId,BOT_SETTING_KEYS.homeMenuPosterFileId,BOT_SETTING_KEYS.campaignsListPosterFileId,BOT_SETTING_KEYS.ordersPosterFileId,BOT_SETTING_KEYS.codesPosterFileId,BOT_SETTING_KEYS.accountPosterFileId,BOT_SETTING_KEYS.historyPosterFileId,BOT_SETTING_KEYS.discountsPosterFileId,BOT_SETTING_KEYS.supportPosterFileId]);
+const CAPTION_KEYS=new Set([BOT_SETTING_KEYS.startPosterCaption,BOT_SETTING_KEYS.homeMenuPosterCaption,BOT_SETTING_KEYS.campaignsListPosterCaption,BOT_SETTING_KEYS.ordersPosterCaption,BOT_SETTING_KEYS.codesPosterCaption,BOT_SETTING_KEYS.accountPosterCaption,BOT_SETTING_KEYS.historyPosterCaption,BOT_SETTING_KEYS.discountsPosterCaption,BOT_SETTING_KEYS.supportPosterCaption]);
+const BUTTON_TEXT_KEYS=new Set([BOT_SETTING_KEYS.campaignsMenuButtonText,BOT_SETTING_KEYS.ordersMenuButtonText,BOT_SETTING_KEYS.codesMenuButtonText,BOT_SETTING_KEYS.accountMenuButtonText,BOT_SETTING_KEYS.historyMenuButtonText,BOT_SETTING_KEYS.discountsMenuButtonText,BOT_SETTING_KEYS.supportMenuButtonText]);
 const MEMBERSHIP_CHANNEL_ID_KEYS=new Set([BOT_SETTING_KEYS.campaignMembershipChannelId]);
 const MEMBERSHIP_CHANNEL_URL_KEYS=new Set([BOT_SETTING_KEYS.campaignMembershipChannelUrl]);
 const MEMBERSHIP_ENABLED_KEYS=new Set([BOT_SETTING_KEYS.campaignMembershipEnabled]);
@@ -52,6 +69,15 @@ export async function getBotSettings(executor=pool){
     homeMenuPosterFileId:v.home_menu_poster_file_id,homeMenuPosterCaption:v.home_menu_poster_caption,
     campaignsListPosterFileId:v.campaigns_list_poster_file_id,campaignsListPosterCaption:v.campaigns_list_poster_caption,
     campaignsMenuButtonText:v.campaigns_menu_button_text||'🎁 کمپین‌ها',
+    ordersMenuButtonText:v.orders_menu_button_text||'🧾 سفارش‌ها',codesMenuButtonText:v.codes_menu_button_text||'🎟 کدهای من',
+    accountMenuButtonText:v.account_menu_button_text||'👤 حساب کاربری',historyMenuButtonText:v.history_menu_button_text||'📚 سوابق شرکت من',
+    discountsMenuButtonText:v.discounts_menu_button_text||'🎫 تخفیف‌های من',supportMenuButtonText:v.support_menu_button_text||'💬 پشتیبانی',
+    ordersPosterFileId:v.orders_poster_file_id,ordersPosterCaption:v.orders_poster_caption,
+    codesPosterFileId:v.codes_poster_file_id,codesPosterCaption:v.codes_poster_caption,
+    accountPosterFileId:v.account_poster_file_id,accountPosterCaption:v.account_poster_caption,
+    historyPosterFileId:v.history_poster_file_id,historyPosterCaption:v.history_poster_caption,
+    discountsPosterFileId:v.discounts_poster_file_id,discountsPosterCaption:v.discounts_poster_caption,
+    supportPosterFileId:v.support_poster_file_id,supportPosterCaption:v.support_poster_caption,
     campaignMembershipEnabled:v.campaign_membership_enabled==='1',
     campaignMembershipChannelId:v.campaign_membership_channel_id,
     campaignMembershipChannelUrl:v.campaign_membership_channel_url,
