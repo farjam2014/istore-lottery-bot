@@ -247,6 +247,15 @@ const userMenuButtonSlots={
   discounts:{title:'تخفیف‌های من',key:BOT_SETTING_KEYS.discountsMenuButtonText,prop:'discountsMenuButtonText',fallback:'🎫 تخفیف‌های من'},
   support:{title:'پشتیبانی',key:BOT_SETTING_KEYS.supportMenuButtonText,prop:'supportMenuButtonText',fallback:'💬 پشتیبانی'}
 };
+const userMenuDisplaySlots={
+  campaigns:{title:'کمپین‌ها',enabledKey:BOT_SETTING_KEYS.campaignsMenuEnabled,enabledProp:'campaignsMenuEnabled',layoutKey:BOT_SETTING_KEYS.campaignsMenuLayout,layoutProp:'campaignsMenuLayout'},
+  orders:{title:'سفارش‌ها',enabledKey:BOT_SETTING_KEYS.ordersMenuEnabled,enabledProp:'ordersMenuEnabled',layoutKey:BOT_SETTING_KEYS.ordersMenuLayout,layoutProp:'ordersMenuLayout'},
+  codes:{title:'کدهای من',enabledKey:BOT_SETTING_KEYS.codesMenuEnabled,enabledProp:'codesMenuEnabled',layoutKey:BOT_SETTING_KEYS.codesMenuLayout,layoutProp:'codesMenuLayout'},
+  account:{title:'حساب کاربری',enabledKey:BOT_SETTING_KEYS.accountMenuEnabled,enabledProp:'accountMenuEnabled',layoutKey:BOT_SETTING_KEYS.accountMenuLayout,layoutProp:'accountMenuLayout'},
+  history:{title:'سوابق شرکت من',enabledKey:BOT_SETTING_KEYS.historyMenuEnabled,enabledProp:'historyMenuEnabled',layoutKey:BOT_SETTING_KEYS.historyMenuLayout,layoutProp:'historyMenuLayout'},
+  discounts:{title:'تخفیف‌های من',enabledKey:BOT_SETTING_KEYS.discountsMenuEnabled,enabledProp:'discountsMenuEnabled',layoutKey:BOT_SETTING_KEYS.discountsMenuLayout,layoutProp:'discountsMenuLayout'},
+  support:{title:'پشتیبانی',enabledKey:BOT_SETTING_KEYS.supportMenuEnabled,enabledProp:'supportMenuEnabled',layoutKey:BOT_SETTING_KEYS.supportMenuLayout,layoutProp:'supportMenuLayout'}
+};
 async function saveBotSettingFromAdmin(ctx,key,value){
   const c=await pool.getConnection();
   try{await c.beginTransaction();await setBotSetting({key,value,adminTelegramId:ctx.from.id,executor:c});await c.commit();}
@@ -258,6 +267,7 @@ async function showBotSettingsMenu(ctx){
   return respond(ctx,'⚙️ تنظیمات ربات\n\nمتن فعلی دکمه «کمپین‌ها»: '+s.campaignsMenuButtonText,Markup.inlineKeyboard([
     [Markup.button.callback('✏️ ویرایش متن دکمه «کمپین‌ها»','admin:bot-settings:campaigns-button')],
     [Markup.button.callback('✏️ ویرایش متن دکمه‌های منوی کاربر','admin:bot-settings:menu-buttons')],
+    [Markup.button.callback('👁 مدیریت نمایش و چیدمان دکمه‌ها','admin:bot-settings:menu-display')],
     [Markup.button.callback('🔘 کلیدهای سفارشی منوی کاربران','admin:custom-buttons')],
     [Markup.button.callback('📢 عضویت اجباری کانال','admin:bot-settings:membership')],
     [Markup.button.callback('🖼 مدیریت پوسترها','admin:bot-settings:posters')],
@@ -269,6 +279,21 @@ async function showUserMenuButtonSettings(ctx){
   const rows=Object.entries(userMenuButtonSlots).map(([slot,target])=>[Markup.button.callback(target.title+' | '+settings[target.prop],'admin:bot-settings:menu-button:'+slot)]);
   rows.push([Markup.button.callback('↩️ بازگشت به تنظیمات ربات','admin:bot-settings')]);
   return respond(ctx,'✏️ ویرایش متن دکمه‌های منوی کاربر\nدکمه موردنظر را انتخاب کنید. شناسه داخلی و عملکرد هر دکمه ثابت می‌ماند:',Markup.inlineKeyboard(rows));
+}
+async function showUserMenuDisplaySettings(ctx){
+  const settings=await getBotSettings();
+  const rows=[];
+  for(const [slot,target] of Object.entries(userMenuDisplaySlots)){
+    const enabled=settings[target.enabledProp];
+    const layout=settings[target.layoutProp];
+    rows.push([
+      Markup.button.callback((enabled?'🟢 روشن: ':'🔴 خاموش: ')+target.title,'admin:bot-settings:menu-visibility:'+slot),
+      Markup.button.callback(layout==='full'?'✓ تمام‌عرض':'تمام‌عرض','admin:bot-settings:menu-layout:'+slot+':full'),
+      Markup.button.callback(layout==='paired'?'✓ جفتی':'جفتی','admin:bot-settings:menu-layout:'+slot+':paired')
+    ]);
+  }
+  rows.push([Markup.button.callback('↩️ بازگشت به تنظیمات ربات','admin:bot-settings')]);
+  return respond(ctx,'👁 مدیریت نمایش و چیدمان دکمه‌های منوی کاربر\n\nبا انتخاب وضعیت، دکمه فوراً از منوی کاربر حذف یا دوباره نمایش داده می‌شود. چیدمان هر دکمه مستقل است. دکمه‌های جفتی به ترتیب منو کنار هم قرار می‌گیرند؛ اگر تعدادشان فرد باشد، دکمه آخر به‌تنهایی در یک ردیف می‌آید.',Markup.inlineKeyboard(rows));
 }
 async function showCampaignMembershipSettings(ctx){
   const s=await getBotSettings();
@@ -353,6 +378,9 @@ export function registerAdminHandlers(bot){
   bot.action('admin:bot-settings:membership-toggle',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);const settings=await getBotSettings();const next=!settings.campaignMembershipEnabled;if(next&&(!settings.campaignMembershipChannelId||!settings.campaignMembershipChannelUrl))return ctx.answerCbQuery('ابتدا شناسه و لینک کانال را ثبت کنید.',{show_alert:true});if(next){try{const me=await ctx.telegram.getMe();const botMember=await ctx.telegram.getChatMember(settings.campaignMembershipChannelId,me.id);if(!['administrator','creator'].includes(botMember?.status))return ctx.answerCbQuery('ربات باید در کانال مدیر باشد تا بتواند عضویت کاربران را بررسی کند.',{show_alert:true});}catch{return ctx.answerCbQuery('دسترسی ربات به کانال تأیید نشد. شناسه کانال و دسترسی مدیریتی ربات را بررسی کنید.',{show_alert:true});}}await saveBotSettingFromAdmin(ctx,BOT_SETTING_KEYS.campaignMembershipEnabled,next?'1':'0');await ctx.answerCbQuery(next?'عضویت اجباری فعال شد.':'عضویت اجباری غیرفعال شد.');return showCampaignMembershipSettings(ctx);});
   bot.action('admin:bot-settings:campaigns-button',async ctx=>beginBotSettingsInput(ctx,BOT_SETTING_KEYS.campaignsMenuButtonText,'text','متن جدید دکمه «کمپین‌ها» را ارسال کنید. حداکثر ۶۴ نویسه. برای بازگرداندن متن پیش‌فرض «🎁 کمپین‌ها»، علامت - را بفرستید.'));
   bot.action('admin:bot-settings:menu-buttons',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return showUserMenuButtonSettings(ctx);});
+  bot.action('admin:bot-settings:menu-display',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return showUserMenuDisplaySettings(ctx);});
+  bot.action(/^admin:bot-settings:menu-visibility:(campaigns|orders|codes|account|history|discounts|support)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);const target=userMenuDisplaySlots[ctx.match[1]],settings=await getBotSettings();await saveBotSettingFromAdmin(ctx,target.enabledKey,settings[target.enabledProp]?'0':'1');await ctx.answerCbQuery(settings[target.enabledProp]?'دکمه خاموش شد.':'دکمه روشن شد.');return showUserMenuDisplaySettings(ctx);});
+  bot.action(/^admin:bot-settings:menu-layout:(campaigns|orders|codes|account|history|discounts|support):(full|paired)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);const target=userMenuDisplaySlots[ctx.match[1]];await saveBotSettingFromAdmin(ctx,target.layoutKey,ctx.match[2]);await ctx.answerCbQuery(ctx.match[2]==='full'?'چیدمان تمام‌عرض ثبت شد.':'چیدمان جفتی ثبت شد.');return showUserMenuDisplaySettings(ctx);});
   bot.action(/^admin:bot-settings:menu-button:(orders|codes|account|history|discounts|support)$/,async ctx=>{const target=userMenuButtonSlots[ctx.match[1]];if(!target)return deny(ctx);return beginBotSettingsInput(ctx,target.key,'text','متن جدید دکمه «'+target.title+'» را ارسال کنید. حداکثر ۶۴ نویسه. برای بازگرداندن متن پیش‌فرض «'+target.fallback+'»، علامت - را بفرستید.');});
   bot.action('admin:bot-settings:posters',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return showBotPosterSlots(ctx);});
   bot.action(/^admin:bot-settings:poster:(start|home|campaigns|orders|codes|account|history|discounts|support)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return showBotPosterSlot(ctx,ctx.match[1]);});
