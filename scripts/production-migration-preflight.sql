@@ -149,7 +149,7 @@ PREPARE preflight_admin_role_stmt FROM @preflight_sql;
 EXECUTE preflight_admin_role_stmt;
 DEALLOCATE PREPARE preflight_admin_role_stmt;
 
--- Migration history and presence of all 47 release migrations.
+-- Migration history and presence of all 48 release migrations.
 SELECT version, checksum, applied_at
 FROM schema_migrations
 ORDER BY version;
@@ -206,6 +206,7 @@ FROM (
   UNION ALL SELECT '20261214_001_store_catalog.sql'
   UNION ALL SELECT '20261214_002_dynamic_store_categories.sql'
   UNION ALL SELECT '20261214_003_admin_store_roles.sql'
+  UNION ALL SELECT '20261214_004_restore_legacy_super_admin_enum.sql'
 ) expected
 LEFT JOIN schema_migrations actual ON actual.version=expected.version
 ORDER BY expected.version;
