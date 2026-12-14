@@ -152,3 +152,12 @@ test('category reorder locks sibling rows in stable primary-key order',()=>{
  assert.match(service,/SELECT id,display_order FROM store_categories WHERE parent_id <=> \\? ORDER BY id FOR UPDATE/);
  assert.match(service,/sort\(\(a,b\)=>Number\(a\.display_order\)-Number\(b\.display_order\)\|\|Number\(a\.id\)-Number\(b\.id\)\)/);
 });
+
+test('store menu keeps after-lottery custom buttons directly after campaigns',()=>{
+ const keyboard=readFileSync(new URL('../../src/bot/keyboards/user.keyboard.js',import.meta.url),'utf8');
+ const campaigns=keyboard.indexOf("{slot:'campaigns'");
+ const custom=keyboard.indexOf('...afterLottery.map');
+ const store=keyboard.indexOf("{slot:'store'");
+ assert.ok(campaigns>=0&&custom>campaigns&&store>custom);
+ assert.ok(keyboard.includes("callback:'user:store',layout:'full'"));
+});
