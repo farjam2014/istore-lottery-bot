@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createStoreProduct,listStoreProducts,updateStoreProduct} from '../../src/modules/store/store.service.js';
 import {renderStorePhoto} from '../../src/bot/helpers/store-screen.js';
+import {readFileSync} from 'node:fs';
 
 test('store product list is category-scoped, active-only by default, and ordered',async()=>{
   let call;
@@ -47,4 +48,21 @@ test('first store entry from a text menu sends the configured poster once',async
 test('store flow refuses to replace a non-photo callback message after entry',async()=>{
   const ctx={callbackQuery:{message:{message_id:43,text:'unexpected'}},async replyWithPhoto(){assert.fail('must not send a second message');}};
   await assert.rejects(renderStorePhoto(ctx,'poster','caption',{reply_markup:{inline_keyboard:[]}}),/پیام فروشگاه تصویری نیست/);
+});
+
+test('store routes, administrator access checks, and catalog migration are registered',()=>{
+  const handler=readFileSync(new URL('../../src/bot/handlers/store.handler.js',import.meta.url),'utf8');
+  const registration=readFileSync(new URL('../../src/bot/register.js',import.meta.url),'utf8');
+  const admin=readFileSync(new URL('../../src/bot/handlers/admin.handler.js',import.meta.url),'utf8');
+  const migration=readFileSync(new URL('../../src/database/migrations/20261214_001_store_catalog.sql',import.meta.url),'utf8');
+  assert.match(registration,/registerStoreHandlers\(bot\)/);
+  assert.match(handler,/bot\.action\('user:store'/);
+  assert.match(handler,/store:category:\(new_phone\|used_phone\|accessory\)/);
+  assert.match(handler,/bot\.action\('admin:store:manage'/);
+  assert.match(handler,/if\(!adminOnly\(ctx\)\)return denied\(ctx\)/);
+  assert.match(admin,/admin:store:manage/);
+  assert.match(admin,/storeHomePosterFileId/);
+  assert.match(migration,/CREATE TABLE IF NOT EXISTS store_products/);
+  assert.match(migration,/CREATE TABLE IF NOT EXISTS store_admin_sessions/);
+  assert.match(migration,/ON DELETE CASCADE/);
 });
