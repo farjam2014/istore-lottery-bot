@@ -125,7 +125,7 @@ export function registerStoreHandlers(bot){
   const updateId=Number(ctx.update?.update_id);
   if(!Number.isSafeInteger(updateId)||updateId<=Number(session.last_update_id))return ctx.reply('این پیام قدیمی یا تکراری است؛ مرحله فعلی را ادامه دهید.');
   const raw=String(ctx.message.text||'').trim();
-  if(/^\\/cancel(?:@\\w+)?$/i.test(raw)){
+  if(/^\/cancel(?:@\w+)?$/i.test(raw)){
    const [deleted]=await pool.execute('DELETE FROM store_admin_sessions WHERE telegram_user_id=? AND last_update_id=?',[String(ctx.from.id),Number(session.last_update_id)]);
    if(!deleted.affectedRows)return ctx.reply('نشست تغییر کرده یا قبلاً مصرف شده است.');
    return adminHome(ctx);
