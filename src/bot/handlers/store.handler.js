@@ -103,7 +103,8 @@ async function showInstallments(ctx){
   return renderPhoto(ctx,file,sectionCaption(settings,'installments'),keyboard(baseButtons()));
 }
 async function showAdminHome(ctx){
-  const text='🛍 مدیریت فروشگاه\n\nدسته محصولات موردنظر را انتخاب کنید. پوسترها و کپشن‌های فروشگاه از بخش «مدیریت پوسترها» قابل تنظیم‌اند.',keyboard([
+  const text='🛍 مدیریت فروشگاه\\n\\nدسته محصولات موردنظر را انتخاب کنید. پوسترها و کپشن‌های فروشگاه از بخش «مدیریت پوسترها» قابل تنظیم‌اند.';
+  const markup=keyboard([
     [Markup.button.callback('📱 گوشی نو','admin:store:products:new_phone')],
     [Markup.button.callback('📱 گوشی دست دوم','admin:store:products:used_phone')],
     [Markup.button.callback('🎧 جانبی','admin:store:products:accessory')],
@@ -112,24 +113,8 @@ async function showAdminHome(ctx){
     [Markup.button.callback('👁 روشن/خاموش و چیدمان','admin:bot-settings:menu-display')],
     [Markup.button.callback('↩️ بازگشت به تنظیمات ربات','admin:bot-settings')]
   ]);
-  if(ctx.callbackQuery)return ctx.editMessageText(text,keyboard([
-    [Markup.button.callback('📱 گوشی نو','admin:store:products:new_phone')],
-    [Markup.button.callback('📱 گوشی دست دوم','admin:store:products:used_phone')],
-    [Markup.button.callback('🎧 جانبی','admin:store:products:accessory')],
-    [Markup.button.callback('🖼 تنظیم پوسترها و کپشن‌ها','admin:bot-settings:posters')],
-    [Markup.button.callback('✏️ عنوان و نمایش دکمه فروشگاه','admin:bot-settings:menu-buttons')],
-    [Markup.button.callback('👁 روشن/خاموش و چیدمان','admin:bot-settings:menu-display')],
-    [Markup.button.callback('↩️ بازگشت به تنظیمات ربات','admin:bot-settings')]
-  ]));
-  return ctx.reply(text,keyboard([
-    [Markup.button.callback('📱 گوشی نو','admin:store:products:new_phone')],
-    [Markup.button.callback('📱 گوشی دست دوم','admin:store:products:used_phone')],
-    [Markup.button.callback('🎧 جانبی','admin:store:products:accessory')],
-    [Markup.button.callback('🖼 تنظیم پوسترها و کپشن‌ها','admin:bot-settings:posters')],
-    [Markup.button.callback('✏️ عنوان و نمایش دکمه فروشگاه','admin:bot-settings:menu-buttons')],
-    [Markup.button.callback('👁 روشن/خاموش و چیدمان','admin:bot-settings:menu-display')],
-    [Markup.button.callback('↩️ بازگشت به تنظیمات ربات','admin:bot-settings')]
-  ]));
+  if(ctx.callbackQuery)return ctx.editMessageText(text,markup);
+  return ctx.reply(text,markup);
 }
 async function showAdminProducts(ctx,category){
   if(!CATEGORY_KEYS.has(category))return ctx.answerCbQuery('دسته‌بندی معتبر نیست.',{show_alert:true});
