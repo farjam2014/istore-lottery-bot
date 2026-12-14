@@ -93,7 +93,8 @@ test('store manager role is limited to the store section and super admin retains
  assert.ok(admin.includes("store_manager:['store.manage']"));
  assert.ok(admin.includes("await hasPermission(ctx.from.id,'*')"));
  assert.ok(!admin.includes('isConfiguredSuperAdmin(ctx.from.id)'));
- assert.ok(permissions.includes("super_admin:Object.freeze(['*'])"));
+ assert.ok(permissions.includes("system_owner:Object.freeze(['*'])"));
+ assert.ok(permissions.includes("general_manager:Object.freeze(['*'])"));
 });
 
 test('store home respects an intentionally cleared poster caption',()=>{
