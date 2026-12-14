@@ -324,10 +324,10 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
     const [[adminRoleSessionColumn]]=await pool.execute("SELECT COLUMN_TYPE AS column_type FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admin_role_sessions' AND COLUMN_NAME='role'");
     assert.match(adminUserRoleColumn.column_type,/store_manager/);
     assert.match(adminUserRoleColumn.column_type,/general_manager/);
-    assert.doesNotMatch(adminUserRoleColumn.column_type,/super_admin/);
+    assert.match(adminUserRoleColumn.column_type,/super_admin/,'Legacy super_admin enum values must remain available for application rollback.');
     assert.match(adminRoleSessionColumn.column_type,/store_manager/);
     assert.match(adminRoleSessionColumn.column_type,/general_manager/);
-    assert.doesNotMatch(adminRoleSessionColumn.column_type,/super_admin/);
+    assert.match(adminRoleSessionColumn.column_type,/super_admin/,'Legacy super_admin role-session enum values must remain available for application rollback.');
     const [[storeAdminSessionStepColumn]]=await pool.execute("SELECT COLUMN_TYPE AS column_type FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='store_admin_sessions' AND COLUMN_NAME='step'");
     assert.match(storeAdminSessionStepColumn.column_type,/store_home_poster_photo/);
     assert.match(storeAdminSessionStepColumn.column_type,/store_installments_poster_caption/);
