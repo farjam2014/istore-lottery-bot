@@ -95,3 +95,24 @@ test('built-in menu visibility and layout settings default independently and val
     assert.throws(()=>validateBotSetting(key,'wide'),/چیدمان دکمه/);
   }
 });
+
+test('store menu defaults hidden until its required base poster is configured',async()=>{
+  const settings=await getBotSettings({async execute(){return [[],[]];}});
+  assert.equal(settings.storeMenuButtonText,'🛍 فروشگاه');
+  assert.equal(settings.storeMenuEnabled,false);
+  assert.equal(settings.storeMenuLayout,'full');
+  assert.equal(settings.storeHomePosterFileId,null);
+  assert.equal(settings.storePhonePosterFileId,null);
+  assert.equal(settings.storeAccessoriesPosterFileId,null);
+  assert.equal(settings.storeInstallmentsPosterFileId,null);
+});
+test('store menu labels, visibility, layout, posters, and captions use shared validation',()=>{
+  assert.equal(validateBotSetting(BOT_SETTING_KEYS.storeMenuButtonText,' فروشگاه ویژه '),'فروشگاه ویژه');
+  assert.equal(validateBotSetting(BOT_SETTING_KEYS.storeMenuEnabled,'1'),'1');
+  assert.equal(validateBotSetting(BOT_SETTING_KEYS.storeMenuLayout,'full'),'full');
+  assert.equal(validateBotSetting(BOT_SETTING_KEYS.storeHomePosterFileId,'store-file'),'store-file');
+  assert.equal(validateBotSetting(BOT_SETTING_KEYS.storeInstallmentsPosterCaption,'شرایط اقساط'),'شرایط اقساط');
+  assert.throws(()=>validateBotSetting(BOT_SETTING_KEYS.storeMenuEnabled,'yes'),/وضعیت نمایش/);
+  assert.throws(()=>validateBotSetting(BOT_SETTING_KEYS.storeMenuLayout,'wide'),/چیدمان دکمه/);
+  assert.throws(()=>validateBotSetting(BOT_SETTING_KEYS.storeAccessoriesPosterCaption,'x'.repeat(1025)),/۱۰۲۴/);
+});
