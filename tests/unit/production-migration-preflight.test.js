@@ -52,11 +52,12 @@ const expectedReleaseMigrations=[
   '20261213_001_campaign_code_generation_mode.sql',
   '20261214_001_store_catalog.sql',
   '20261214_002_dynamic_store_categories.sql',
-  '20261214_003_admin_store_roles.sql'
+  '20261214_003_admin_store_roles.sql',
+  '20261214_004_restore_legacy_super_admin_enum.sql'
 ];
 
 test('production migration preflight enumerates every release migration in order',()=>{
-  assert.equal(expectedReleaseMigrations.length,47);
+  assert.equal(expectedReleaseMigrations.length,48);
   for(const migration of expectedReleaseMigrations){
     assert.ok(preflight.includes(migration),`preflight is missing ${migration}`);
   }
@@ -193,7 +194,7 @@ test('release readiness inventory lists every SQL migration in the repository',(
     .filter(name=>name.endsWith('.sql'))
     .sort();
   const readiness=readFileSync(new URL('../../docs/RELEASE_READINESS.md',import.meta.url),'utf8');
-  assert.equal(migrations.length,47,'Update the release-readiness inventory when adding or removing migrations.');
+  assert.equal(migrations.length,48,'Update the release-readiness inventory when adding or removing migrations.');
   for(const migration of migrations){
     assert.ok(readiness.includes('`'+migration+'`'),'Release readiness inventory is missing '+migration);
   }
