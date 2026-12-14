@@ -74,3 +74,24 @@ test('all user-section poster IDs, captions, and menu labels pass the same valid
   for(const key of buttonKeys)assert.equal(validateBotSetting(key,'  عنوان جدید  '),'عنوان جدید');
   for(const key of buttonKeys)assert.throws(()=>validateBotSetting(key,' '.repeat(3)),/۱ تا ۶۴/);
 });
+
+
+test('built-in menu visibility and layout settings default independently and validate strictly',async()=>{
+  const settings=await getBotSettings({async execute(){return [[],[]];}});
+  assert.deepEqual([
+    settings.campaignsMenuEnabled,settings.ordersMenuEnabled,settings.codesMenuEnabled,
+    settings.accountMenuEnabled,settings.historyMenuEnabled,settings.discountsMenuEnabled,settings.supportMenuEnabled
+  ],Array(7).fill(true));
+  assert.deepEqual([
+    settings.campaignsMenuLayout,settings.ordersMenuLayout,settings.codesMenuLayout,
+    settings.accountMenuLayout,settings.historyMenuLayout,settings.discountsMenuLayout,settings.supportMenuLayout
+  ],['full','paired','paired','paired','paired','full','full']);
+  for(const key of [BOT_SETTING_KEYS.campaignsMenuEnabled,BOT_SETTING_KEYS.ordersMenuEnabled,BOT_SETTING_KEYS.codesMenuEnabled,BOT_SETTING_KEYS.accountMenuEnabled,BOT_SETTING_KEYS.historyMenuEnabled,BOT_SETTING_KEYS.discountsMenuEnabled,BOT_SETTING_KEYS.supportMenuEnabled]){
+    assert.equal(validateBotSetting(key,'0'),'0');assert.equal(validateBotSetting(key,'1'),'1');
+    assert.throws(()=>validateBotSetting(key,'yes'),/وضعیت نمایش/);
+  }
+  for(const key of [BOT_SETTING_KEYS.campaignsMenuLayout,BOT_SETTING_KEYS.ordersMenuLayout,BOT_SETTING_KEYS.codesMenuLayout,BOT_SETTING_KEYS.accountMenuLayout,BOT_SETTING_KEYS.historyMenuLayout,BOT_SETTING_KEYS.discountsMenuLayout,BOT_SETTING_KEYS.supportMenuLayout]){
+    assert.equal(validateBotSetting(key,'full'),'full');assert.equal(validateBotSetting(key,'paired'),'paired');
+    assert.throws(()=>validateBotSetting(key,'wide'),/چیدمان دکمه/);
+  }
+});
