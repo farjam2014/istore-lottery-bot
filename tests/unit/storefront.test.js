@@ -161,3 +161,32 @@ test('store menu keeps after-lottery custom buttons directly after campaigns',()
  assert.equal(labels[1],'دکمه سفارشی');
  assert.equal(labels[2],'🛍 فروشگاه');
 });
+
+test('storefront callbacks are blocked when the store menu is disabled',async()=>{
+ const {storefrontIsEnabled}=await import('../../src/bot/handlers/store.handler.js');
+ assert.equal(storefrontIsEnabled({storeMenuEnabled:true}),true);
+ assert.equal(storefrontIsEnabled({storeMenuEnabled:false}),false);
+ assert.equal(storefrontIsEnabled({}),false);
+ const handler=readFileSync(new URL('../../src/bot/handlers/store.handler.js',import.meta.url),'utf8');
+ assert.match(handler,/bot\.action\(\/\^store:/);
+ assert.match(handler,/bot\.action\('user:store',[\s\S]*?requireStorefrontEnabled/);
+});
+
+test('store requires its configured poster and never borrows the main-menu photo',()=>{
+ const handler=readFileSync(new URL('../../src/bot/handlers/store.handler.js',import.meta.url),'utf8');
+ assert.match(handler,/const s=await getBotSettings\(\),photo=s\.storeHomePosterFileId/);
+ assert.doesNotMatch(handler,/storeHomePosterFileId\|\|ctx\.callbackQuery/);
+});
+
+test('expired store sessions are deleted only if the same session cursor is still expired',()=>{
+ const handler=readFileSync(new URL('../../src/bot/handlers/store.handler.js',import.meta.url),'utf8');
+ assert.match(handler,/updated_at<DATE_SUB\(UTC_TIMESTAMP\(\),INTERVAL 24 HOUR\)/);
+ assert.match(handler,/DELETE FROM store_admin_sessions WHERE telegram_user_id=\? AND last_update_id=\? AND updated_at<DATE_SUB/);
+});
+
+test('store poster removal disables visibility atomically in both admin entry points',()=>{
+ const store=readFileSync(new URL('../../src/bot/handlers/store.handler.js',import.meta.url),'utf8');
+ const admin=readFileSync(new URL('../../src/bot/handlers/admin.handler.js',import.meta.url),'utf8');
+ assert.match(store,/saveSettings\(ctx,\[\[slot\.fileKey,null\],\.\.\.\(key==='storeHome'\?/);
+ assert.match(admin,/saveBotSettingsFromAdmin\(ctx,\[\[s\.fileKey,null\],\.\.\.\(ctx\.match\[1\]==='storeHome'\?/);
+});
