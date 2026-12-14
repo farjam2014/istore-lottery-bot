@@ -31,11 +31,20 @@ async function showStoreHome(ctx,{initial=false}={}){
     return ctx.reply('فروشگاه در حال آماده‌سازی است.');
   }
   const rows=[
-    [Markup.button.callback('📱 گوشی','store:phones'),Markup.button.callback('🎧 جانبی','store:category:accessory')],
+    [Markup.button.callback('📱 گوشی','store:phones'),Markup.button.callback('🎧 جانبی','store:accessories')],
     [Markup.button.callback('💳 شرایط اقساط','store:installments')],
     [Markup.button.callback('بازگشت به منوی اصلی','user:home')]
   ];
   return renderPhoto(ctx,settings.storeHomePosterFileId,sectionCaption(settings,'home'),keyboard(rows),{initial});
+}
+async function showAccessoriesLanding(ctx){
+  const settings=await getBotSettings(),file=settings.storeAccessoriesPosterFileId||settings.storeHomePosterFileId;
+  const caption=settings.storeAccessoriesPosterFileId?sectionCaption(settings,'accessories'):sectionCaption(settings,'home');
+  return renderPhoto(ctx,file,caption,keyboard([
+    [Markup.button.callback('مشاهده محصولات جانبی','store:category:accessory')],
+    [Markup.button.callback('بازگشت به فروشگاه','store:home')],
+    [Markup.button.callback('بازگشت به منوی اصلی','user:home')]
+  ]));
 }
 async function showPhoneTypes(ctx){
   const settings=await getBotSettings(),file=settings.storePhonePosterFileId||settings.storeHomePosterFileId;
@@ -146,6 +155,7 @@ export function registerStoreHandlers(bot){
   bot.action('user:store',async ctx=>{await ctx.answerCbQuery();return showStoreHome(ctx,{initial:true});});
   bot.action('store:home',async ctx=>{await ctx.answerCbQuery();return showStoreHome(ctx);});
   bot.action('store:phones',async ctx=>{await ctx.answerCbQuery();return showPhoneTypes(ctx);});
+  bot.action('store:accessories',async ctx=>{await ctx.answerCbQuery();return showAccessoriesLanding(ctx);});
   bot.action('store:installments',async ctx=>{await ctx.answerCbQuery();return showInstallments(ctx);});
   bot.action(/^store:category:(new_phone|used_phone|accessory)$/,async ctx=>{await ctx.answerCbQuery();return showProduct(ctx,ctx.match[1],0);});
   bot.action(/^store:nav:(new_phone|used_phone|accessory):(\d+)$/,async ctx=>{await ctx.answerCbQuery();return showProduct(ctx,ctx.match[1],Number(ctx.match[2]));});
