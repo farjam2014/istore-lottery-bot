@@ -62,6 +62,21 @@ test('production migration preflight enumerates every release migration in order
   }
 });
 
+test('production preflight inventories storefront tables, columns, nullable transitions, foreign keys, and manager enums',()=>{
+  for(const fragment of [
+    "SELECT 'store_categories'","SELECT 'store_product_categories'","SELECT 'store_admin_sessions'",
+    "TABLE_NAME=expected.table_name","COLUMN_NAME=expected.column_name",
+    "'store_admin_sessions','category_id'","'store_products','category'",
+    "'admin_users.store_manager_role'","'admin_role_sessions.store_manager_role'",
+    "'admin_users.legacy_super_admin_role'","'store_admin_sessions.poster_steps'",
+    "'store_admin_sessions.installment_steps'","fk_store_category_parent",
+    "fk_store_product_category_product","fk_store_product_category_category",
+    "fk_store_admin_session_product","fk_store_admin_session_category"
+  ])assert.ok(preflight.includes(fragment),'preflight is missing storefront readiness check: '+fragment);
+  assert.match(preflight,/PENDING_OR_MISSING_FOREIGN_KEY/);
+  assert.match(preflight,/SCHEMA_MISMATCH/);
+});
+
 test('production migration preflight checks replay and campaign profile schema capabilities',()=>{
   for(const fragment of [
     "table_name='telegram_user_sessions' AND column_name='last_update_id'",
