@@ -9,6 +9,7 @@ import {isOlderAdminWizardReplay,isExpiredAdminWizardSession,advanceAdminWizard}
 import {createOrGetOrder,getUserCampaignCodeAllowance,submitReceipt,isRetryablePaymentReceiptError,listUserOrders,countUserOrders,getUserOrder,listPendingReceipts,reviewReceipt,getPaymentSettings,updatePaymentSettings,recordPaymentCardDelivery} from '../../modules/payments/payment.service.js';
 import {formatTehranDateTime} from '../../shared/datetime.js';
 import {screenReply} from '../helpers/screen-reply.js';
+import {showUserSection} from '../helpers/user-section-screen.js';
 import {assertCampaignChannelMembership,CampaignMembershipRequiredError,CampaignMembershipUnavailableError} from '../../modules/campaigns/campaign-membership.service.js';
 const can=async(ctx,permission)=>hasPermission(ctx.from?.id,permission);
 const money=n=>Number(n||0).toLocaleString('fa-IR');
@@ -212,9 +213,9 @@ export function userOrderDetailKeyboard(order){
 }
 async function showUserOrders(ctx,page=0){
   const pageSize=8,total=await countUserOrders(ctx.from.id),pages=Math.max(1,Math.ceil(total/pageSize)),current=Math.max(0,Math.min(pages-1,Number(page)||0)),rows=await listUserOrders(ctx.from.id,pageSize,current*pageSize);
-  if(!total)return screenReply(ctx,'هنوز سفارشی ندارید.',Markup.inlineKeyboard([[Markup.button.callback('🎁 مشاهده کمپین‌ها','user:campaigns')],[Markup.button.callback('🏠 منوی اصلی','user:home')]]));
+  if(!total){const text='هنوز سفارشی ندارید.';const keyboard=Markup.inlineKeyboard([[Markup.button.callback('🎁 مشاهده کمپین‌ها','user:campaigns')],[Markup.button.callback('🏠 منوی اصلی','user:home')]]);return page===0?showUserSection(ctx,'orders',text,keyboard,screenReply):screenReply(ctx,text,keyboard);}
   const {keyboard}=userOrdersKeyboard(rows,current,total,pageSize);
-  return screenReply(ctx,'🧾 سفارش‌های شما\nتعداد: '+total+' | صفحه '+(current+1)+' از '+pages+'\nبرای مشاهده جزئیات، یک سفارش را انتخاب کنید.',keyboard);
+  const text='🧾 سفارش‌های شما\nتعداد: '+total+' | صفحه '+(current+1)+' از '+pages+'\nبرای مشاهده جزئیات، یک سفارش را انتخاب کنید.';return current===0?showUserSection(ctx,'orders',text,keyboard,screenReply):screenReply(ctx,text,keyboard);
 }
 async function showUserOrderDetail(ctx,id){
   const [[o]]=await pool.execute('SELECT o.id,o.payment_reference,o.amount,o.requested_code_count,o.currency,o.status,o.code_issuance_status,o.created_at,o.expires_at,o.rejection_reason,c.title campaign_title,o.card_number,o.card_holder,o.payment_instructions FROM payment_orders o JOIN campaign_entries e ON e.id=o.campaign_entry_id JOIN campaigns c ON c.id=e.campaign_id JOIN participants p ON p.id=e.participant_id WHERE o.id=? AND p.telegram_user_id=?',[id,String(ctx.from.id)]);
