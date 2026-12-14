@@ -30,6 +30,6 @@ test('store manager has access only to storefront management',()=>{
   assert.equal(roleHasPermission('store_manager','store.manage'),true);
   for(const permission of ['dashboard.read','campaign.write','campaign.read','participant.read','participant.export','payment.read','payment.review','payment.settings','support.read','support.reply','support.manage','report.read','discount.manage','discount.redeem'])assert.equal(roleHasPermission('store_manager',permission),false);
 });
-test('super admin and store manager are assignable only through the super-admin role UI',()=>{
+test('only general managers and operational roles are assignable through the system-owner role UI',()=>{
   assert.deepEqual(assignableRoles,['store_manager','campaign_manager','finance_manager','support_agent','general_manager']);
 });
