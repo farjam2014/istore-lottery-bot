@@ -39,7 +39,7 @@ async function showStoreHome(ctx,{initial=false}={}){
 }
 async function showAccessoriesLanding(ctx){
   const settings=await getBotSettings(),file=settings.storeAccessoriesPosterFileId||settings.storeHomePosterFileId;
-  const caption=settings.storeAccessoriesPosterFileId?sectionCaption(settings,'accessories'):sectionCaption(settings,'home');
+  const caption=sectionCaption(settings,'accessories');
   return renderPhoto(ctx,file,caption,keyboard([
     [Markup.button.callback('مشاهده محصولات جانبی','store:category:accessory')],
     [Markup.button.callback('بازگشت به فروشگاه','store:home')],
@@ -48,7 +48,7 @@ async function showAccessoriesLanding(ctx){
 }
 async function showPhoneTypes(ctx){
   const settings=await getBotSettings(),file=settings.storePhonePosterFileId||settings.storeHomePosterFileId;
-  const caption=settings.storePhonePosterFileId?sectionCaption(settings,'phone'):sectionCaption(settings,'home');
+  const caption=sectionCaption(settings,'phone');
   return renderPhoto(ctx,file,caption,keyboard([
     [Markup.button.callback('گوشی نو','store:category:new_phone')],
     [Markup.button.callback('گوشی دست دوم','store:category:used_phone')],
