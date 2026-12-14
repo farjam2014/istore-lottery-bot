@@ -2098,6 +2098,61 @@ test('administrator code exception is limited to one approved order and does not
   }
 });
 
+test('MySQL integration: storefront session activity refreshes before the replay cursor advances',{skip:!enabled},async()=>{
+  const {pool}=await import('../../src/database/pool.js');
+  const {migrate}=await import('../../src/database/migrate.js');
+  const {upsertStoreAdminSession}=await import('../../src/modules/store/store-session.service.js');
+  const telegramUserId=String(8700000000000000n+(BigInt(Date.now())%100000n));
+  try{
+    await migrate();
+    await pool.execute(
+      "INSERT INTO store_admin_sessions(telegram_user_id,step,category,category_id,product_id,payload,last_update_id,updated_at) VALUES(?,'create_title',NULL,NULL,NULL,JSON_OBJECT(),1001,DATE_SUB(UTC_TIMESTAMP(),INTERVAL 2 DAY))",
+      [telegramUserId]
+    );
+    const [[before]]=await pool.execute('SELECT updated_at,last_update_id FROM store_admin_sessions WHERE telegram_user_id=?',[telegramUserId]);
+    await upsertStoreAdminSession({telegramUserId,step:'category_create_title',updateId:1002,executor:pool});
+    const [[after]]=await pool.execute('SELECT step,updated_at,last_update_id FROM store_admin_sessions WHERE telegram_user_id=?',[telegramUserId]);
+    assert.equal(after.step,'category_create_title');
+    assert.equal(Number(after.last_update_id),1002);
+    assert.ok(new Date(after.updated_at).getTime()>new Date(before.updated_at).getTime(),'A fresh update must refresh the session expiry timestamp.');
+    await upsertStoreAdminSession({telegramUserId,step:'create_photo',updateId:1000,executor:pool});
+    const [[stale]]=await pool.execute('SELECT step,updated_at,last_update_id FROM store_admin_sessions WHERE telegram_user_id=?',[telegramUserId]);
+    assert.equal(stale.step,'category_create_title','A stale update must not rewind the active workflow.');
+    assert.equal(Number(stale.last_update_id),1002);
+    assert.equal(new Date(stale.updated_at).getTime(),new Date(after.updated_at).getTime(),'A stale update must not extend or rewrite session activity.');
+  }finally{
+    await pool.execute('DELETE FROM store_admin_sessions WHERE telegram_user_id=?',[telegramUserId]);
+  }
+});
+
+test('MySQL integration: concurrent storefront category moves serialize sibling order updates',{skip:!enabled},async()=>{
+  const {pool}=await import('../../src/database/pool.js');
+  const {migrate}=await import('../../src/database/migrate.js');
+  const {moveStoreCategory}=await import('../../src/modules/store/store.service.js');
+  const suffix=String(Date.now())+String(Math.floor(Math.random()*100000));
+  let parentId=null;const childIds=[];
+  try{
+    await migrate();
+    const [parent]=await pool.execute('INSERT INTO store_categories(parent_id,title,created_by) VALUES(NULL,?,?)',['CI reorder parent '+suffix,'12345']);
+    parentId=parent.insertId;
+    for(let index=0;index<3;index++){
+      const [child]=await pool.execute('INSERT INTO store_categories(parent_id,title,created_by) VALUES(?,?,?)',[parentId,'CI reorder '+suffix+' '+index,'12345']);
+      childIds.push(child.insertId);
+    }
+    await Promise.all([
+      moveStoreCategory({id:childIds[1],direction:1,adminTelegramId:'12345',executor:pool}),
+      moveStoreCategory({id:childIds[2],direction:-1,adminTelegramId:'12345',executor:pool})
+    ]);
+    const [rows]=await pool.execute('SELECT id,display_order FROM store_categories WHERE parent_id=? ORDER BY display_order,id',[parentId]);
+    assert.equal(rows.length,3);
+    assert.deepEqual(rows.map(row=>Number(row.display_order)),[1,2,3],'Concurrent moves must leave unique, normalized sibling positions.');
+    assert.deepEqual(rows.map(row=>Number(row.id)).sort((a,b)=>a-b),[...childIds].sort((a,b)=>a-b));
+  }finally{
+    if(childIds.length)await pool.execute('DELETE FROM store_categories WHERE id IN ('+childIds.map(()=>'?').join(',')+')',childIds);
+    if(parentId)await pool.execute('DELETE FROM store_categories WHERE id=?',[parentId]);
+  }
+});
+
 test('MySQL integration: paid sequential-only order reserves capacity and issues five-digit codes after approval',{skip:!enabled},async(t)=>{
   const db=process.env.MYSQL_DATABASE||'';assert.match(db,/_ci$|_test$/);
   const {pool}=await import('../../src/database/pool.js');
