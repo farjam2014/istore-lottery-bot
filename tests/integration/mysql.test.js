@@ -313,11 +313,19 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
       '20261211_002_discount_offer_message_templates.sql',
       '20261213_001_campaign_code_generation_mode.sql',
       '20261214_001_store_catalog.sql',
-      '20261214_002_dynamic_store_categories.sql'
+      '20261214_002_dynamic_store_categories.sql',
+      '20261214_003_admin_store_roles.sql'
     ]){
       const [[record]]=await pool.execute('SELECT checksum FROM schema_migrations WHERE version=?',[version]);
       assert.match(record?.checksum||'',/^[a-f0-9]{64}$/,'Missing migration history record: '+version);
     }
+
+    const [[adminUserRoleColumn]]=await pool.execute("SELECT COLUMN_TYPE AS column_type FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admin_users' AND COLUMN_NAME='role'");
+    const [[adminRoleSessionColumn]]=await pool.execute("SELECT COLUMN_TYPE AS column_type FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admin_role_sessions' AND COLUMN_NAME='role'");
+    assert.match(adminUserRoleColumn.column_type,/store_manager/);
+    assert.match(adminUserRoleColumn.column_type,/super_admin/);
+    assert.match(adminRoleSessionColumn.column_type,/store_manager/);
+    assert.match(adminRoleSessionColumn.column_type,/super_admin/);
 
     // Simulate DDL committed but migration history not recorded for legacy multi-statement migrations and later guarded migrations.
     for(const version of [
@@ -348,7 +356,8 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
       '20261211_001_discount_code_admin_search.sql',
       '20261211_002_discount_offer_message_templates.sql',
       '20261213_001_campaign_code_generation_mode.sql',
-      '20261214_002_dynamic_store_categories.sql'
+      '20261214_002_dynamic_store_categories.sql',
+      '20261214_003_admin_store_roles.sql'
     ]){
       let preCursorSessionUserId=null;
       let preCursorRegistrationUserId=null;

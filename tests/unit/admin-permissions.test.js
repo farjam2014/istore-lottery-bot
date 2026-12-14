@@ -22,6 +22,11 @@ test('support agent can manage tickets but cannot access finance or campaigns',(
   assert.equal(roleHasPermission('support_agent','participant.read'),false);
   for(const permission of ['payment.read','payment.review','payment.settings','campaign.write','report.read','participant.manage'])assert.equal(roleHasPermission('support_agent',permission),false);
 });
-test('only non-super-admin roles are assignable from the role UI',()=>{
-  assert.deepEqual(assignableRoles,['campaign_manager','finance_manager','support_agent']);
+test('store manager has access only to storefront management',()=>{
+  assert.deepEqual(rolePermissions.store_manager,['store.manage']);
+  assert.equal(roleHasPermission('store_manager','store.manage'),true);
+  for(const permission of ['dashboard.read','campaign.write','campaign.read','participant.read','participant.export','payment.read','payment.review','payment.settings','support.read','support.reply','support.manage','report.read','discount.manage','discount.redeem'])assert.equal(roleHasPermission('store_manager',permission),false);
+});
+test('super admin and store manager are assignable only through the super-admin role UI',()=>{
+  assert.deepEqual(assignableRoles,['store_manager','campaign_manager','finance_manager','support_agent','super_admin']);
 });

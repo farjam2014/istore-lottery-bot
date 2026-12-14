@@ -25,7 +25,7 @@ async function updateAdminAccess({targetId,actorId,role,isActive,expectedActive,
   }catch(error){await c.rollback();throw error;}finally{c.release();}
 }
 export async function changeAdminRole({targetId,actorId,role,database=pool}){
-  if(!['campaign_manager','finance_manager','support_agent'].includes(role))throw new Error('نقش انتخاب‌شده معتبر نیست.');
+  if(!['super_admin','store_manager','campaign_manager','finance_manager','support_agent'].includes(role))throw new Error('نقش انتخاب‌شده معتبر نیست.');
   return updateAdminAccess({targetId,actorId,role,database});
 }
 export async function setAdminActive({targetId,actorId,isActive,expectedActive,database=pool}){
@@ -43,7 +43,7 @@ export async function assignAdminRoleFromSession({actorId,targetId,updateId,data
     if(isExpiredAdminWizardSession(session.created_at)){await c.execute('DELETE FROM admin_role_sessions WHERE telegram_user_id=?',[String(actorId)]);await c.commit();return {expired:true};}
     const role=session.role;
     if(isStaleAdminReplyUpdate(updateId,session.last_update_id))throw new Error('این پیام پیش از شروع نشست فعلی ارسال شده یا قبلاً پردازش شده است؛ شناسه مدیر را دوباره ارسال کنید.');
-    if(!['campaign_manager','finance_manager','support_agent'].includes(role))throw new Error('نقش ذخیره‌شده برای افزودن مدیر معتبر نیست.');
+    if(!['super_admin','store_manager','campaign_manager','finance_manager','support_agent'].includes(role))throw new Error('نقش ذخیره‌شده برای افزودن مدیر معتبر نیست.');
     const [[target]]=await c.execute('SELECT role,is_active FROM admin_users WHERE telegram_user_id=? FOR UPDATE',[String(targetId)]);
     if(target?.role==='super_admin'&&Number(target.is_active)===1&&role!=='super_admin'){
       const [activeSuperAdmins]=await c.execute("SELECT telegram_user_id FROM admin_users WHERE role='super_admin' AND is_active=1 FOR UPDATE");

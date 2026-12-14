@@ -1,13 +1,13 @@
 import {Markup} from 'telegraf';
 import {pool} from '../../database/pool.js';
-import {hasPermission,isConfiguredSuperAdmin} from '../../modules/admin/admin-role.service.js';
+import {hasPermission} from '../../modules/admin/admin-role.service.js';
 import {createBroadcastDraft,confirmBroadcastJob,getBroadcastJob,listBroadcastJobs,setBroadcastJobState} from '../../modules/broadcast/broadcast.service.js';
 import {formatTehranDateTime} from '../../shared/datetime.js';
 
-const allowed=ctx=>Boolean(ctx.from?.id&&isConfiguredSuperAdmin(ctx.from.id));
+const allowed=async ctx=>Boolean(ctx.from?.id&&await hasPermission(ctx.from.id,'*'));
 async function canAccessJob(ctx,jobId){
   if(!ctx.from?.id)return false;
-  if(isConfiguredSuperAdmin(ctx.from.id))return true;
+  if(await hasPermission(ctx.from.id,'*'))return true;
   if(!await hasPermission(ctx.from.id,'campaign.write'))return false;
   const job=await getBroadcastJob(jobId);
   return Boolean(job?.campaign_id&&String(job.created_by)===String(ctx.from.id));
@@ -54,12 +54,12 @@ async function showJob(ctx,id){
   if(['queued','running'].includes(job.status))rows.push([Markup.button.callback('⏸ توقف موقت','admin:message-center:pause:'+job.id)]);
   if(job.status==='paused')rows.push([Markup.button.callback('▶️ ادامه ارسال','admin:message-center:resume:'+job.id)]);
   if(['queued','running','paused','draft'].includes(job.status))rows.push([Markup.button.callback('🛑 لغو ارسال','admin:message-center:cancel:'+job.id)]);
-  rows.push([Markup.button.callback('↩️ بازگشت',ctx.from?.id&&isConfiguredSuperAdmin(ctx.from.id)?'admin:message-center':'admin:message-center:targeted')]);
+  rows.push([Markup.button.callback('↩️ بازگشت',ctx.from?.id&&(await hasPermission(ctx.from.id,'*'))?'admin:message-center':'admin:message-center:targeted')]);
   return respond(ctx,text,Markup.inlineKeyboard(rows));
 }
 
 async function beginCapture(ctx,mode){
-  if(!allowed(ctx))return denied(ctx);
+  if(!(await allowed(ctx)))return denied(ctx);
   const updateId=Number(ctx.update?.update_id);
   if(!Number.isSafeInteger(updateId))throw new TypeError('شناسه به‌روزرسانی تلگرام معتبر نیست.');
   await pool.execute('INSERT INTO broadcast_admin_sessions(telegram_user_id,mode,last_update_id) VALUES(?,?,?) ON DUPLICATE KEY UPDATE mode=IF(VALUES(last_update_id)>last_update_id,VALUES(mode),mode),last_update_id=GREATEST(last_update_id,VALUES(last_update_id)),updated_at=IF(VALUES(last_update_id)>last_update_id,UTC_TIMESTAMP(),updated_at)',[String(ctx.from.id),mode,updateId]);
@@ -67,15 +67,15 @@ async function beginCapture(ctx,mode){
   return respond(ctx,mode==='forward'?'پیامی را که می‌خواهید با حفظ مشخصات منبع برای کاربران فوروارد شود، همین‌جا ارسال کنید.':'پیامی را که می‌خواهید بدون نمایش مشخصات منبع برای کاربران ارسال شود، همین‌جا بفرستید.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو','admin:message-center:cancel-capture')]]));
 }
 export function registerBroadcastAdminHandlers(bot){
-  bot.action('admin:message-center',async ctx=>{if(!allowed(ctx))return denied(ctx);await ctx.answerCbQuery();return showCenter(ctx);});
+  bot.action('admin:message-center',async ctx=>{if(!(await allowed(ctx)))return denied(ctx);await ctx.answerCbQuery();return showCenter(ctx);});
   bot.action('admin:message-center:new:forward',ctx=>beginCapture(ctx,'forward'));
   bot.action('admin:message-center:new:copy',ctx=>beginCapture(ctx,'copy'));
-  bot.action('admin:message-center:cancel-capture',async ctx=>{if(!allowed(ctx))return denied(ctx);await pool.execute('DELETE FROM broadcast_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);await ctx.answerCbQuery('لغو شد.');return showCenter(ctx);});
+  bot.action('admin:message-center:cancel-capture',async ctx=>{if(!(await allowed(ctx)))return denied(ctx);await pool.execute('DELETE FROM broadcast_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);await ctx.answerCbQuery('لغو شد.');return showCenter(ctx);});
   bot.action(/^admin:message-center:job:(\d+)$/,async ctx=>{const id=Number(ctx.match[1]);if(!await canAccessJob(ctx,id))return denied(ctx);await ctx.answerCbQuery();return showJob(ctx,id);});
   bot.action(/^admin:message-center:confirm:(\d+)$/,async ctx=>{const id=Number(ctx.match[1]);if(!await canAccessJob(ctx,id))return denied(ctx);try{const result=await confirmBroadcastJob({jobId:id,adminTelegramId:ctx.from.id});await ctx.answerCbQuery('ارسال در صف قرار گرفت.');return showJob(ctx,result.jobId);}catch(error){return ctx.answerCbQuery(error.message||'تأیید ارسال ناموفق بود.',{show_alert:true});}});
   bot.action(/^admin:message-center:(pause|resume|cancel):(\d+)$/,async ctx=>{const id=Number(ctx.match[2]);if(!await canAccessJob(ctx,id))return denied(ctx);try{await setBroadcastJobState({jobId:id,action:ctx.match[1],adminTelegramId:ctx.from.id});await ctx.answerCbQuery('وضعیت ارسال به‌روزرسانی شد.');return showJob(ctx,Number(ctx.match[2]));}catch(error){return ctx.answerCbQuery(error.message||'تغییر وضعیت ناموفق بود.',{show_alert:true});}});
   bot.on('message',async(ctx,next)=>{
-    if(!allowed(ctx))return next();
+    if(!(await allowed(ctx)))return next();
     const [[session]]=await pool.execute('SELECT mode,last_update_id,updated_at FROM broadcast_admin_sessions WHERE telegram_user_id=? AND updated_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)',[String(ctx.from.id)]);
     if(!session)return next();
     const updateId=Number(ctx.update?.update_id);

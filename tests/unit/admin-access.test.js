@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {setAdminActive,assignAdminRoleFromSession} from '../../src/modules/admin/admin-access.service.js';
+import {setAdminActive,changeAdminRole,assignAdminRoleFromSession} from '../../src/modules/admin/admin-access.service.js';
 
 function fakeDatabase(target,activeSuperAdmins=[target]){
   const state={target:{...target},events:[],updates:[],commits:0,rollbacks:0};
@@ -12,6 +12,7 @@ function fakeDatabase(target,activeSuperAdmins=[target]){
     async execute(sql,params=[]){
       if(sql.startsWith('SELECT role,is_active FROM admin_users'))return [[state.target?{role:state.target.role,is_active:state.target.is_active}:undefined].filter(Boolean),[]];
       if(sql.startsWith("SELECT telegram_user_id FROM admin_users WHERE role='super_admin'"))return [activeSuperAdmins.map(x=>({telegram_user_id:x.telegram_user_id})),[]];
+      if(sql.startsWith('UPDATE admin_users SET role=')){state.target.role=params[0];state.updates.push(params);return [{affectedRows:1},[]];}
       if(sql.startsWith('UPDATE admin_users SET is_active=')){state.target.is_active=params[0];state.updates.push(params);return [{affectedRows:1},[]];}
       if(sql.startsWith('INSERT INTO admin_role_events')){state.events.push(params);return [{insertId:1},[]];}
       throw new Error('Unexpected SQL: '+sql);
@@ -121,4 +122,22 @@ test('expired admin role assignment session is consumed without granting access'
   assert.equal(db.state.target,null);
   assert.equal(db.state.inserts.length,0);
   assert.equal(db.state.commits,1);
+});
+
+test('a super admin can promote an existing manager to store manager and full super admin',async()=>{
+  const db=fakeDatabase({telegram_user_id:'12345',role:'support_agent',is_active:1},[{telegram_user_id:'88888'}]);
+  const store=await changeAdminRole({targetId:'12345',actorId:'99999',role:'store_manager',database:db});
+  assert.equal(store.role,'store_manager');
+  const full=await changeAdminRole({targetId:'12345',actorId:'99999',role:'super_admin',database:db});
+  assert.equal(full.role,'super_admin');
+  assert.equal(db.state.target.role,'super_admin');
+});
+test('role assignment supports database-backed super admins and store managers',async()=>{
+  for(const role of ['super_admin','store_manager']){
+    const db=fakeAssignDatabase({role});
+    const result=await assignAdminRoleFromSession({actorId:'99999',targetId:'12345',updateId:101,database:db});
+    assert.equal(result.role,role);
+    assert.equal(db.state.target.role,role);
+    assert.equal(db.state.session,null);
+  }
 });

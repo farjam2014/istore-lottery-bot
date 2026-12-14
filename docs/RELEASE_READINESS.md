@@ -39,7 +39,7 @@ Unless that separate approval explicitly authorizes otherwise, take and verify a
 
 ## 3. Migration order and behavior
 
-The migration runner sorts SQL files lexicographically by filename. The current source contains 46 migrations, applied in this order:
+The migration runner sorts SQL files lexicographically by filename. The current source contains 47 migrations, applied in this order:
 
 1. `20261114_001_payment_expiry_reference.sql` — removes the one-order-per-entry restriction, adds unique payment references, expiry metadata, and outbox delivery metadata.
 2. `20261114_002_campaign_details.sql` — adds campaign poster, prize, draw, terms, and payment-method fields and expands the campaign wizard.
@@ -87,6 +87,7 @@ The migration runner sorts SQL files lexicographically by filename. The current 
 44. `20261213_001_campaign_code_generation_mode.sql` — adds an immutable per-campaign code-generation strategy, appends its admin-wizard step, and defaults existing campaigns to the current random-sequential format.
 45. `20261214_001_store_catalog.sql` — creates the initial storefront catalog and administrator sessions.
 46. `20261214_002_dynamic_store_categories.sql` — replaces fixed product categories with a manager-created category tree and many-to-many product assignments, preserving existing catalog assignments.
+47. `20261214_003_admin_store_roles.sql` — adds the isolated store-manager role and database-backed full super-admin assignment.
 
 Important migration properties:
 

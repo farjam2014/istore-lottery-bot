@@ -105,7 +105,7 @@ SELECT COUNT(*) AS prepared_draw_count
 FROM campaign_draws
 WHERE status='prepared';
 
--- Migration history and presence of all 46 release migrations.
+-- Migration history and presence of all 47 release migrations.
 SELECT version, checksum, applied_at
 FROM schema_migrations
 ORDER BY version;
@@ -161,6 +161,7 @@ FROM (
   UNION ALL SELECT '20261213_001_campaign_code_generation_mode.sql'
   UNION ALL SELECT '20261214_001_store_catalog.sql'
   UNION ALL SELECT '20261214_002_dynamic_store_categories.sql'
+  UNION ALL SELECT '20261214_003_admin_store_roles.sql'
 ) expected
 LEFT JOIN schema_migrations actual ON actual.version=expected.version
 ORDER BY expected.version;
