@@ -66,7 +66,7 @@ test('production preflight inventories storefront tables, columns, nullable tran
   for(const fragment of [
     "SELECT 'store_categories'","SELECT 'store_product_categories'","SELECT 'store_admin_sessions'",
     "TABLE_NAME=expected.table_name","COLUMN_NAME=expected.column_name",
-    "'store_admin_sessions','category_id'","'store_products','category'",
+    "'store_admin_sessions','category_id'","SELECT 'store_products' AS table_name, 'category' AS column_name",
     "SELECT 'bot_menu_button_admin_sessions'","SELECT 'broadcast_admin_sessions'",
     "SELECT 'campaign_broadcast_admin_sessions'","SELECT 'discount_admin_sessions'",
     "SELECT 'discount_code_search_sessions'","SELECT 'discount_offer_message_admin_sessions'",
