@@ -107,3 +107,11 @@ test('returning to the text-only main menu removes the storefront photo message'
  assert.match(menu,/return screenWithoutPoster\(ctx,text,keyboard/);
  assert.doesNotMatch(menu,/editMessageCaption\(text,keyboard\)/);
 });
+
+test('user storefront routes reject inactive categories and inactive ancestors',()=>{
+ const handler=readFileSync(new URL('../../src/bot/handlers/store.handler.js',import.meta.url),'utf8');
+ assert.match(handler,/async function isCategoryAvailable\(category\)/);
+ assert.match(handler,/while\(current\)[\s\S]*?if\(!Number\(current\.is_active\)\)return false/);
+ assert.match(handler,/if\(!c\|\|!\(await isCategoryAvailable\(c\)\)\)/);
+ assert.match(handler,/async function showProduct\([\s\S]*?isCategoryAvailable\(c\)/);
+});
