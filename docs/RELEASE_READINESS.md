@@ -85,7 +85,8 @@ The migration runner sorts SQL files lexicographically by filename. The current 
 42. `20261211_001_discount_code_admin_search.sql` — creates an isolated, replay-aware admin search session for looking up discount-code owners and tracking results without changing existing discount/redemption sessions.
 43. `20261211_002_discount_offer_message_templates.sql` — adds editable global and per-campaign templates for both the primary discount-code notification and the separate iStore promotional message, optional Telegram posters, immutable offer-time snapshots for both messages, and a dedicated admin editor session table isolated from existing discount wizards.
 44. `20261213_001_campaign_code_generation_mode.sql` — adds an immutable per-campaign code-generation strategy, appends its admin-wizard step, and defaults existing campaigns to the current random-sequential format.
-45. `20261214_001_store_catalog.sql` — creates the initial storefront catalog and administrator sessions.\n46. `20261214_002_dynamic_store_categories.sql` — replaces fixed product categories with a manager-created category tree and many-to-many product assignments, preserving existing catalog assignments.
+45. `20261214_001_store_catalog.sql` — creates the initial storefront catalog and administrator sessions.
+46. `20261214_002_dynamic_store_categories.sql` — replaces fixed product categories with a manager-created category tree and many-to-many product assignments, preserving existing catalog assignments.
 
 Important migration properties:
 
