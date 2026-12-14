@@ -115,3 +115,8 @@ test('user storefront routes reject inactive categories and inactive ancestors',
  assert.match(handler,/if\(!c\|\|!\(await isCategoryAvailable\(c\)\)\)/);
  assert.match(handler,/async function showProduct\([\s\S]*?isCategoryAvailable\(c\)/);
 });
+
+test('store admin poster screens do not display escaped newline markers',()=>{
+ const handler=readFileSync(new URL('../../src/bot/handlers/store.handler.js',import.meta.url),'utf8');
+ assert.equal(handler.includes('\\\\n'),false);
+});
