@@ -1,11 +1,11 @@
 import {Markup} from 'telegraf';
 import {pool} from '../../database/pool.js';
-import {hasPermission} from '../../modules/admin/admin-role.service.js';
+import {isConfiguredSuperAdmin} from '../../modules/admin/admin-role.service.js';
 import {formatTehranDateTime} from '../../shared/datetime.js';
 import {searchDiscountCodes,getDiscountCodeAdminDetail} from '../../modules/discounts/discount-code-admin-search.service.js';
 import {discountCodeAdminStatusLabel,discountRedemptionAdminStatusLabel,discountCodeSearchStatusLabel} from '../../modules/discounts/discount-code-search.js';
 
-const allowed=async ctx=>Boolean(ctx.from?.id&&await hasPermission(ctx.from.id,'*'));
+const allowed=ctx=>Boolean(ctx.from?.id&&isConfiguredSuperAdmin(ctx.from.id));
 const denied=ctx=>ctx.answerCbQuery('برای این عملیات مجوز ندارید.',{show_alert:true});
 const money=value=>Number(value||0).toLocaleString('fa-IR');
 const date=value=>{
@@ -152,14 +152,14 @@ async function showDetail(ctx,session,codeId){
 
 export function registerDiscountCodeSearchHandlers(bot){
   bot.action('admin:discount-search',async ctx=>{
-    if(!(await allowed(ctx)))return denied(ctx);
+    if(!allowed(ctx))return denied(ctx);
     await ctx.answerCbQuery();
     return startSession(ctx);
   });
 
 
   bot.action(/^admin:discount-search:filter:(all|unused|redeemed|expired|pending):(\d+):(\d+)$/,async ctx=>{
-    if(!(await allowed(ctx)))return denied(ctx);
+    if(!allowed(ctx))return denied(ctx);
     const session=await getSession(ctx.from.id);
     if(!session||session.step!=='results'||Number(session.last_update_id)!==Number(ctx.match[3]))return ctx.answerCbQuery('این دکمه قدیمی است.',{show_alert:true});
     try{
@@ -170,7 +170,7 @@ export function registerDiscountCodeSearchHandlers(bot){
   });
 
   bot.action(/^admin:discount-search:(page|back):(\d+):(\d+)$/,async ctx=>{
-    if(!(await allowed(ctx)))return denied(ctx);
+    if(!allowed(ctx))return denied(ctx);
     const session=await getSession(ctx.from.id);
     if(!session||session.step!=='results'||Number(session.last_update_id)!==Number(ctx.match[3]))return ctx.answerCbQuery('این دکمه قدیمی است.',{show_alert:true});
     try{
@@ -181,7 +181,7 @@ export function registerDiscountCodeSearchHandlers(bot){
   });
 
   bot.action(/^admin:discount-search:detail:(\d+):(\d+)$/,async ctx=>{
-    if(!(await allowed(ctx)))return denied(ctx);
+    if(!allowed(ctx))return denied(ctx);
     const session=await getSession(ctx.from.id);
     if(!session||session.step!=='results'||Number(session.last_update_id)!==Number(ctx.match[2]))return ctx.answerCbQuery('این دکمه قدیمی است.',{show_alert:true});
     try{
@@ -192,7 +192,7 @@ export function registerDiscountCodeSearchHandlers(bot){
   });
 
   bot.action(/^admin:discount-search:new:(\d+)$/,async ctx=>{
-    if(!(await allowed(ctx)))return denied(ctx);
+    if(!allowed(ctx))return denied(ctx);
     const session=await getSession(ctx.from.id);
     if(!session||Number(session.last_update_id)!==Number(ctx.match[1]))return ctx.answerCbQuery('این دکمه قدیمی است.',{show_alert:true});
     try{
@@ -203,7 +203,7 @@ export function registerDiscountCodeSearchHandlers(bot){
   });
 
   bot.action(/^admin:discount-search:cancel:(\d+)$/,async ctx=>{
-    if(!(await allowed(ctx)))return denied(ctx);
+    if(!allowed(ctx))return denied(ctx);
     const [deleted]=await pool.execute('DELETE FROM discount_code_search_sessions WHERE telegram_user_id=? AND last_update_id=?',[String(ctx.from.id),Number(ctx.match[1])]);
     if(!deleted.affectedRows)return ctx.answerCbQuery('این دکمه قدیمی است.',{show_alert:true});
     await ctx.answerCbQuery('جست‌وجو لغو شد.');
@@ -211,7 +211,7 @@ export function registerDiscountCodeSearchHandlers(bot){
   });
 
   bot.on('text',async(ctx,next)=>{
-    if(!(await allowed(ctx)))return next();
+    if(!allowed(ctx))return next();
     const session=await getSession(ctx.from.id);
     if(!session||session.step!=='query')return next();
     const [[wizard]]=await pool.execute("SELECT step FROM discount_admin_sessions WHERE telegram_user_id=? AND updated_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR) UNION ALL SELECT step FROM discount_offer_message_admin_sessions WHERE telegram_user_id=? AND updated_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR) LIMIT 1",[String(ctx.from.id),String(ctx.from.id)]);

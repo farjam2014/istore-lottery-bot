@@ -18,11 +18,3 @@ test('existing custom buttons without placement remain under the campaigns butto
   const markup=userMenuKeyboard('🎁 کمپین‌ها',[{id:1,title:'کلید قبلی'}]).reply_markup.inline_keyboard;
   assert.deepEqual(markup[1].map(button=>button.text),['کلید قبلی']);
 });
-
-test('store button remains hidden by default and appears only when enabled',()=>{
-  const defaults=userMenuKeyboard().reply_markup.inline_keyboard.flat();
-  assert.equal(defaults.some(button=>button.callback_data==='user:store'),false);
-  const enabled=userMenuKeyboard('🎁 کمپین‌ها',[],{store:'🛍 فروشگاه'},{enabled:{store:true},layout:{store:'full'}}).reply_markup.inline_keyboard.flat();
-  const store=enabled.find(button=>button.callback_data==='user:store');
-  assert.equal(store.text,'🛍 فروشگاه');
-});

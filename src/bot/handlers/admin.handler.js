@@ -6,7 +6,7 @@ import {pool} from '../../database/pool.js';
 import {Markup} from 'telegraf';
 import {listPendingReceipts} from '../../modules/payments/payment.service.js';
 import {toCsv} from '../../shared/csv.js';
-import {hasPermission,isConfiguredSystemOwner,getAdminRole} from '../../modules/admin/admin-role.service.js';
+import {hasPermission,isConfiguredSuperAdmin,getAdminRole} from '../../modules/admin/admin-role.service.js';
 import {changeAdminRole,setAdminActive,assignAdminRoleFromSession} from '../../modules/admin/admin-access.service.js';
 import {getManagementReport,reportRows} from '../../modules/reports/management-report.service.js';
 import {normalizeFullName,normalizePhone,normalizeInstagram} from '../../modules/participants/participant.service.js';
@@ -34,7 +34,7 @@ function safeOutboxErrorLabel(value){
 
 async function isAdmin(ctx){
   const id=ctx.from?.id;if(!id)return false;
-  if(await hasPermission(id,'*'))return true;
+  if(isConfiguredSuperAdmin(id))return true;
   if(ctx.callbackQuery){
     const data=ctx.callbackQuery.data||'';
     if(data.startsWith('admin:roles'))return false;
@@ -51,10 +51,10 @@ async function isAdmin(ctx){
     if(data.startsWith('admin:payments')||data.startsWith('admin:payment:order:')||data==='admin:payment:search')return hasPermission(id,'payment.read');
     if(data==='admin:payment-settings'||data==='admin:payment-cards'||data.startsWith('admin:payment-card:'))return hasPermission(id,'payment.settings');
     if(data==='admin:stats'||data.startsWith('admin:reports')||data.startsWith('admin:report:'))return hasPermission(id,'report.read');
-    if(data==='admin:home')return (await hasPermission(id,'dashboard.read'))||(await hasPermission(id,'campaign.read'))||(await hasPermission(id,'store.manage'));
+    if(data==='admin:home')return (await hasPermission(id,'dashboard.read'))||(await hasPermission(id,'campaign.read'));
     return false;
   }
-  if(ctx.message?.text?.startsWith('/admin'))return (await hasPermission(id,'dashboard.read'))||(await hasPermission(id,'store.manage'));
+  if(ctx.message?.text?.startsWith('/admin'))return hasPermission(id,'dashboard.read');
   if(ctx.message?.text){
     const [[paySession]]=await pool.execute('SELECT step FROM payment_admin_sessions WHERE telegram_user_id=? AND created_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)',[String(id)]);if(paySession?.step==='search_order')return hasPermission(id,'payment.read');
     const [[searchSession]]=await pool.execute("SELECT step FROM admin_search_sessions WHERE telegram_user_id=? AND created_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)",[String(id)]);if(searchSession?.step==='participant')return hasPermission(id,'participant.directory.read');if(searchSession?.step==='campaign_code')return (await hasPermission(id,'campaign.read'))&&(await hasPermission(id,'participant.read'));
@@ -65,13 +65,11 @@ async function isAdmin(ctx){
     if(wizard?.step==='payment_settings')return hasPermission(id,'payment.settings');
     if(['draw_publication_reference','draw_publication_confirm'].includes(wizard?.step))return hasPermission(id,'campaign.draw');
     if(wizard?.step==='payment_reject')return hasPermission(id,'payment.review');
-    const [[storeSession]]=await pool.execute('SELECT step FROM store_admin_sessions WHERE telegram_user_id=?',[String(id)]);if(storeSession)return hasPermission(id,'store.manage');
     return hasPermission(id,'campaign.write');
   }
   if(ctx.message?.photo){
     const [[cardSession]]=await pool.execute('SELECT step FROM payment_card_admin_sessions WHERE telegram_user_id=?',[String(id)]);
     if(cardSession?.step==='poster')return hasPermission(id,'payment.settings');
-    const [[storeSession]]=await pool.execute('SELECT step FROM store_admin_sessions WHERE telegram_user_id=?',[String(id)]);if(storeSession)return hasPermission(id,'store.manage');
     return hasPermission(id,'campaign.write');
   }
   return false;
@@ -91,22 +89,20 @@ async function respond(ctx,...args){
 }
 const can=async(ctx,permission)=>hasPermission(ctx.from?.id,permission);
 const deny=ctx=>ctx.answerCbQuery('برای این عملیات مجوز ندارید.',{show_alert:true});
-const adminRoleTitle=role=>({general_manager:'مدیر کل',campaign_manager:'مدیر کمپین',finance_manager:'مدیر مالی',support_agent:'اپراتور پشتیبانی',store_manager:'مدیر فروشگاه'}[role]||role);
 const menu=role=>{
   const buttons=[];
-  const allow=p=>role==='system_owner'||role==='general_manager'||(rolePermissionsForMenu[role]||[]).includes(p);
+  const allow=p=>role==='super_admin'||(rolePermissionsForMenu[role]||[]).includes(p);
   if(allow('campaign.write'))buttons.push(Markup.button.callback('🎯 مدیریت کمپین‌ها','admin:campaigns'));
   if(allow('participant.directory.read'))buttons.push(Markup.button.callback('👥 مدیریت شرکت‌کنندگان','admin:participants'));
   if(allow('support.read'))buttons.push(Markup.button.callback('💬 تیکت‌های پشتیبانی','admin:support'));
-  if(role==='system_owner')buttons.push(Markup.button.callback('🛡 مدیران و نقش‌ها','admin:roles'));
+  if(role==='super_admin')buttons.push(Markup.button.callback('🛡 مدیران و نقش‌ها','admin:roles'));
   if(allow('report.read'))buttons.push(Markup.button.callback('📊 گزارش‌ها و عملکرد مالی','admin:reports'));
   if(allow('payment.read'))buttons.push(Markup.button.callback('🧾 سفارش‌ها و پرداخت‌ها','admin:payments'));
   if(allow('payment.settings'))buttons.push(Markup.button.callback('💳 مدیریت کارت‌های بانکی','admin:payment-cards'));
-  if(allow('store.manage'))buttons.push(Markup.button.callback('🛍 مدیریت فروشگاه','admin:store:manage'));
-  if(role==='system_owner'||role==='general_manager')buttons.push(Markup.button.callback('📝 اصلاح پروفایل','admin:profile-requests'));
-  if(role==='system_owner'||role==='general_manager')buttons.push(Markup.button.callback('🩺 سلامت سامانه','admin:system'));
-  if(role==='system_owner'||role==='general_manager')buttons.push(Markup.button.callback('⚙️ تنظیمات ربات','admin:bot-settings'));
-  if(role==='system_owner'||role==='general_manager')buttons.push(Markup.button.callback('📣 مرکز پیام','admin:message-center'));
+  if(role==='super_admin')buttons.push(Markup.button.callback('📝 اصلاح پروفایل','admin:profile-requests'));
+  if(role==='super_admin')buttons.push(Markup.button.callback('🩺 سلامت سامانه','admin:system'));
+  if(role==='super_admin')buttons.push(Markup.button.callback('⚙️ تنظیمات ربات','admin:bot-settings'));
+  if(role==='super_admin')buttons.push(Markup.button.callback('📣 مرکز پیام','admin:message-center'));
   else if(allow('campaign.write'))buttons.push(Markup.button.callback('📣 پیام‌رسانی کمپین','admin:message-center:targeted'));
   if(allow('discount.manage')||allow('discount.redeem'))buttons.push(Markup.button.callback('🎫 مدیریت تخفیف‌ها','admin:discounts'));
   const rows=[];
@@ -116,8 +112,7 @@ const menu=role=>{
 const rolePermissionsForMenu={
   campaign_manager:['campaign.write'],
   finance_manager:['payment.read','payment.settings','report.read'],
-  support_agent:['support.read'],
-  store_manager:['store.manage']
+  support_agent:['support.read']
 };
 
 const campaignMenu=()=>Markup.inlineKeyboard([
@@ -236,34 +231,7 @@ async function showCampaignDetail(ctx,id){
 const botPosterSlots={
   start:{title:'پوستر صفحه شروع',fileKey:BOT_SETTING_KEYS.startPosterFileId,fileProp:'startPosterFileId',captionKey:BOT_SETTING_KEYS.startPosterCaption,captionProp:'startPosterCaption'},
   home:{title:'پوستر منوی اصلی',fileKey:BOT_SETTING_KEYS.homeMenuPosterFileId,fileProp:'homeMenuPosterFileId',captionKey:BOT_SETTING_KEYS.homeMenuPosterCaption,captionProp:'homeMenuPosterCaption'},
-  campaigns:{title:'پوستر فهرست کمپین‌ها',fileKey:BOT_SETTING_KEYS.campaignsListPosterFileId,fileProp:'campaignsListPosterFileId',captionKey:BOT_SETTING_KEYS.campaignsListPosterCaption,captionProp:'campaignsListPosterCaption'},
-  orders:{title:'پوستر سفارش‌ها',fileKey:BOT_SETTING_KEYS.ordersPosterFileId,fileProp:'ordersPosterFileId',captionKey:BOT_SETTING_KEYS.ordersPosterCaption,captionProp:'ordersPosterCaption',defaultCaption:'سفارش‌های شما\nدر این بخش می‌توانید سفارش‌ها و وضعیت پرداخت خود را مشاهده کنید.'},
-  codes:{title:'پوستر کدهای من',fileKey:BOT_SETTING_KEYS.codesPosterFileId,fileProp:'codesPosterFileId',captionKey:BOT_SETTING_KEYS.codesPosterCaption,captionProp:'codesPosterCaption',defaultCaption:'کدهای اختصاصی شما\nکدهای قرعه‌کشی صادرشده برای کمپین‌ها در این بخش در دسترس هستند.'},
-  account:{title:'پوستر حساب کاربری',fileKey:BOT_SETTING_KEYS.accountPosterFileId,fileProp:'accountPosterFileId',captionKey:BOT_SETTING_KEYS.accountPosterCaption,captionProp:'accountPosterCaption',defaultCaption:'حساب کاربری شما\nاطلاعات حساب و درخواست‌های اصلاح مشخصات از این بخش مدیریت می‌شود.'},
-  history:{title:'پوستر سوابق شرکت من',fileKey:BOT_SETTING_KEYS.historyPosterFileId,fileProp:'historyPosterFileId',captionKey:BOT_SETTING_KEYS.historyPosterCaption,captionProp:'historyPosterCaption',defaultCaption:'سوابق شرکت شما\nسوابق حضور و وضعیت شرکت شما در کمپین‌ها در این بخش نمایش داده می‌شود.'},
-  discounts:{title:'پوستر تخفیف‌های من',fileKey:BOT_SETTING_KEYS.discountsPosterFileId,fileProp:'discountsPosterFileId',captionKey:BOT_SETTING_KEYS.discountsPosterCaption,captionProp:'discountsPosterCaption',defaultCaption:'تخفیف‌های شما\nکدهای تخفیف، وضعیت و جزئیات استفاده از آن‌ها را اینجا مشاهده کنید.'},
-  support:{title:'پوستر پشتیبانی',fileKey:BOT_SETTING_KEYS.supportPosterFileId,fileProp:'supportPosterFileId',captionKey:BOT_SETTING_KEYS.supportPosterCaption,captionProp:'supportPosterCaption',defaultCaption:'پشتیبانی کاربران\nبرای ثبت درخواست جدید یا پیگیری تیکت‌های قبلی از گزینه‌های زیر استفاده کنید.'},
-  storeHome:{title:'پوستر اصلی فروشگاه (الزامی)',fileKey:BOT_SETTING_KEYS.storeHomePosterFileId,fileProp:'storeHomePosterFileId',captionKey:BOT_SETTING_KEYS.storeHomePosterCaption,captionProp:'storeHomePosterCaption',defaultCaption:'به فروشگاه iStore خوش آمدید. دسته موردنظر را انتخاب کنید.'},
-  storeInstallments:{title:'پوستر شرایط اقساط',fileKey:BOT_SETTING_KEYS.storeInstallmentsPosterFileId,fileProp:'storeInstallmentsPosterFileId',captionKey:BOT_SETTING_KEYS.storeInstallmentsPosterCaption,captionProp:'storeInstallmentsPosterCaption',defaultCaption:'شرایط خرید اقساطی'}
-};
-const userMenuButtonSlots={
-  orders:{title:'سفارش‌ها',key:BOT_SETTING_KEYS.ordersMenuButtonText,prop:'ordersMenuButtonText',fallback:'🧾 سفارش‌ها'},
-  codes:{title:'کدهای من',key:BOT_SETTING_KEYS.codesMenuButtonText,prop:'codesMenuButtonText',fallback:'🎟 کدهای من'},
-  account:{title:'حساب کاربری',key:BOT_SETTING_KEYS.accountMenuButtonText,prop:'accountMenuButtonText',fallback:'👤 حساب کاربری'},
-  history:{title:'سوابق شرکت من',key:BOT_SETTING_KEYS.historyMenuButtonText,prop:'historyMenuButtonText',fallback:'📚 سوابق شرکت من'},
-  discounts:{title:'تخفیف‌های من',key:BOT_SETTING_KEYS.discountsMenuButtonText,prop:'discountsMenuButtonText',fallback:'🎫 تخفیف‌های من'},
-  support:{title:'پشتیبانی',key:BOT_SETTING_KEYS.supportMenuButtonText,prop:'supportMenuButtonText',fallback:'💬 پشتیبانی'},
-  store:{title:'فروشگاه',key:BOT_SETTING_KEYS.storeMenuButtonText,prop:'storeMenuButtonText',fallback:'🛍 فروشگاه'}
-};
-const userMenuDisplaySlots={
-  campaigns:{title:'کمپین‌ها',enabledKey:BOT_SETTING_KEYS.campaignsMenuEnabled,enabledProp:'campaignsMenuEnabled',layoutKey:BOT_SETTING_KEYS.campaignsMenuLayout,layoutProp:'campaignsMenuLayout'},
-  orders:{title:'سفارش‌ها',enabledKey:BOT_SETTING_KEYS.ordersMenuEnabled,enabledProp:'ordersMenuEnabled',layoutKey:BOT_SETTING_KEYS.ordersMenuLayout,layoutProp:'ordersMenuLayout'},
-  codes:{title:'کدهای من',enabledKey:BOT_SETTING_KEYS.codesMenuEnabled,enabledProp:'codesMenuEnabled',layoutKey:BOT_SETTING_KEYS.codesMenuLayout,layoutProp:'codesMenuLayout'},
-  account:{title:'حساب کاربری',enabledKey:BOT_SETTING_KEYS.accountMenuEnabled,enabledProp:'accountMenuEnabled',layoutKey:BOT_SETTING_KEYS.accountMenuLayout,layoutProp:'accountMenuLayout'},
-  history:{title:'سوابق شرکت من',enabledKey:BOT_SETTING_KEYS.historyMenuEnabled,enabledProp:'historyMenuEnabled',layoutKey:BOT_SETTING_KEYS.historyMenuLayout,layoutProp:'historyMenuLayout'},
-  discounts:{title:'تخفیف‌های من',enabledKey:BOT_SETTING_KEYS.discountsMenuEnabled,enabledProp:'discountsMenuEnabled',layoutKey:BOT_SETTING_KEYS.discountsMenuLayout,layoutProp:'discountsMenuLayout'},
-  support:{title:'پشتیبانی',enabledKey:BOT_SETTING_KEYS.supportMenuEnabled,enabledProp:'supportMenuEnabled',layoutKey:BOT_SETTING_KEYS.supportMenuLayout,layoutProp:'supportMenuLayout'},
-  store:{title:'فروشگاه',enabledKey:BOT_SETTING_KEYS.storeMenuEnabled,enabledProp:'storeMenuEnabled',layoutKey:BOT_SETTING_KEYS.storeMenuLayout,layoutProp:'storeMenuLayout'}
+  campaigns:{title:'پوستر فهرست کمپین‌ها',fileKey:BOT_SETTING_KEYS.campaignsListPosterFileId,fileProp:'campaignsListPosterFileId',captionKey:BOT_SETTING_KEYS.campaignsListPosterCaption,captionProp:'campaignsListPosterCaption'}
 };
 async function saveBotSettingFromAdmin(ctx,key,value){
   const c=await pool.getConnection();
@@ -275,35 +243,11 @@ async function showBotSettingsMenu(ctx){
   const s=await getBotSettings();
   return respond(ctx,'⚙️ تنظیمات ربات\n\nمتن فعلی دکمه «کمپین‌ها»: '+s.campaignsMenuButtonText,Markup.inlineKeyboard([
     [Markup.button.callback('✏️ ویرایش متن دکمه «کمپین‌ها»','admin:bot-settings:campaigns-button')],
-    [Markup.button.callback('✏️ ویرایش متن دکمه‌های منوی کاربر','admin:bot-settings:menu-buttons')],
-    [Markup.button.callback('👁 مدیریت نمایش و چیدمان دکمه‌ها','admin:bot-settings:menu-display')],
     [Markup.button.callback('🔘 کلیدهای سفارشی منوی کاربران','admin:custom-buttons')],
     [Markup.button.callback('📢 عضویت اجباری کانال','admin:bot-settings:membership')],
     [Markup.button.callback('🖼 مدیریت پوسترها','admin:bot-settings:posters')],
-    [Markup.button.callback('🛍 مدیریت فروشگاه','admin:store:manage')],
     [Markup.button.callback('↩️ بازگشت به مدیریت','admin:home')]
   ]));
-}
-async function showUserMenuButtonSettings(ctx){
-  const settings=await getBotSettings();
-  const rows=Object.entries(userMenuButtonSlots).map(([slot,target])=>[Markup.button.callback(target.title+' | '+settings[target.prop],'admin:bot-settings:menu-button:'+slot)]);
-  rows.push([Markup.button.callback('↩️ بازگشت به تنظیمات ربات','admin:bot-settings')]);
-  return respond(ctx,'✏️ ویرایش متن دکمه‌های منوی کاربر\nدکمه موردنظر را انتخاب کنید. شناسه داخلی و عملکرد هر دکمه ثابت می‌ماند:',Markup.inlineKeyboard(rows));
-}
-async function showUserMenuDisplaySettings(ctx){
-  const settings=await getBotSettings();
-  const rows=[];
-  for(const [slot,target] of Object.entries(userMenuDisplaySlots)){
-    const enabled=settings[target.enabledProp];
-    const layout=settings[target.layoutProp];
-    rows.push([
-      Markup.button.callback((enabled?'🟢 روشن: ':'🔴 خاموش: ')+target.title,'admin:bot-settings:menu-visibility:'+slot),
-      Markup.button.callback(layout==='full'?'✓ تمام‌عرض':'تمام‌عرض','admin:bot-settings:menu-layout:'+slot+':full'),
-      Markup.button.callback(layout==='paired'?'✓ جفتی':'جفتی','admin:bot-settings:menu-layout:'+slot+':paired')
-    ]);
-  }
-  rows.push([Markup.button.callback('↩️ بازگشت به تنظیمات ربات','admin:bot-settings')]);
-  return respond(ctx,'👁 مدیریت نمایش و چیدمان دکمه‌های منوی کاربر\n\nبا انتخاب وضعیت، دکمه فوراً از منوی کاربر حذف یا دوباره نمایش داده می‌شود. چیدمان هر دکمه مستقل است. دکمه‌های جفتی به ترتیب منو کنار هم قرار می‌گیرند؛ اگر تعدادشان فرد باشد، دکمه آخر به‌تنهایی در یک ردیف می‌آید.',Markup.inlineKeyboard(rows));
 }
 async function showCampaignMembershipSettings(ctx){
   const s=await getBotSettings();
@@ -322,14 +266,6 @@ async function showBotPosterSlots(ctx){
     [Markup.button.callback('پوستر صفحه شروع','admin:bot-settings:poster:start')],
     [Markup.button.callback('پوستر منوی اصلی','admin:bot-settings:poster:home')],
     [Markup.button.callback('پوستر فهرست کمپین‌ها','admin:bot-settings:poster:campaigns')],
-    [Markup.button.callback('پوستر سفارش‌ها','admin:bot-settings:poster:orders')],
-    [Markup.button.callback('پوستر کدهای من','admin:bot-settings:poster:codes')],
-    [Markup.button.callback('پوستر حساب کاربری','admin:bot-settings:poster:account')],
-    [Markup.button.callback('پوستر سوابق شرکت من','admin:bot-settings:poster:history')],
-    [Markup.button.callback('پوستر تخفیف‌های من','admin:bot-settings:poster:discounts')],
-    [Markup.button.callback('پوستر پشتیبانی','admin:bot-settings:poster:support')],
-    [Markup.button.callback('پوستر اصلی فروشگاه (الزامی)','admin:bot-settings:poster:storeHome')],
-    [Markup.button.callback('پوستر شرایط اقساط','admin:bot-settings:poster:storeInstallments')],
     [Markup.button.callback('↩️ بازگشت به تنظیمات ربات','admin:bot-settings')]
   ]));
 }
@@ -347,7 +283,7 @@ async function showBotPosterSlot(ctx,slot){
   return respond(ctx,target.title+'\n\nتصویر: '+(fileId?'ثبت شده':'ثبت نشده')+'\nکپشن: '+(caption===null?'پیش‌فرض':caption===''?'خالی':caption),Markup.inlineKeyboard(rows));
 }
 async function beginBotSettingsInput(ctx,key,inputType,prompt){
-  if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);
+  if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);
   const cursor=Number(ctx.update?.update_id);if(!Number.isSafeInteger(cursor))return ctx.answerCbQuery('شناسه درخواست معتبر نیست.',{show_alert:true});
   await clearAdminTextSessions({telegramUserId:ctx.from.id});
   await pool.execute('INSERT INTO bot_settings_admin_sessions(telegram_user_id,setting_key,input_type,last_update_id) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE setting_key=IF(VALUES(last_update_id)>last_update_id,VALUES(setting_key),setting_key),input_type=IF(VALUES(last_update_id)>last_update_id,VALUES(input_type),input_type),updated_at=IF(VALUES(last_update_id)>last_update_id,UTC_TIMESTAMP(),updated_at),last_update_id=GREATEST(last_update_id,VALUES(last_update_id))',[String(ctx.from.id),key,inputType,cursor]);
@@ -363,7 +299,7 @@ async function completeBotSettingsInput(ctx,inputType,value){
     if(isExpiredAdminWizardSession(session.updated_at)){await c.execute('DELETE FROM bot_settings_admin_sessions WHERE telegram_user_id=?',[id]);await c.commit();return respond(ctx,'نشست تنظیمات منقضی شد؛ دوباره شروع کنید.');}
     if(session.input_type!==inputType||isStaleAdminReplyUpdate(updateId,session.last_update_id)){await c.rollback();return respond(ctx,'این ورودی به مرحله فعلی تعلق ندارد یا قدیمی است.');}
     key=session.setting_key;
-    const normalizedValue=key.endsWith('_menu_button_text')&&value.trim()==='-'?null:value;
+    const normalizedValue=key===BOT_SETTING_KEYS.campaignsMenuButtonText&&value.trim()==='-'?null:value;
     await setBotSetting({key,value:normalizedValue,adminTelegramId:ctx.from.id,executor:c});
     const [deleted]=await c.execute('DELETE FROM bot_settings_admin_sessions WHERE telegram_user_id=? AND setting_key=? AND last_update_id=?',[id,key,session.last_update_id]);
     if(!deleted.affectedRows)throw new Error('نشست تنظیمات تغییر کرده است؛ عملیات انجام نشد.');
@@ -371,8 +307,7 @@ async function completeBotSettingsInput(ctx,inputType,value){
   }catch(error){try{await c.rollback();}catch{}return respond(ctx,error.message||'ذخیره تنظیمات انجام نشد.');}
   finally{c.release();}
   const slot=Object.keys(botPosterSlots).find(name=>botPosterSlots[name].fileKey===key||botPosterSlots[name].captionKey===key);
-  const buttonSlot=Object.keys(userMenuButtonSlots).find(name=>userMenuButtonSlots[name].key===key);
-  return slot?showBotPosterSlot(ctx,slot):buttonSlot?showUserMenuButtonSettings(ctx):showBotSettingsMenu(ctx);
+  return slot?showBotPosterSlot(ctx,slot):showBotSettingsMenu(ctx);
 }
 async function cancelBotSettingsInput(ctx,expected){
   if(isStaleAdminReplyUpdate(Number(ctx.update?.update_id),expected))return ctx.answerCbQuery('این دکمه مربوط به نشست قبلی است.',{show_alert:true});
@@ -383,40 +318,35 @@ async function cancelBotSettingsInput(ctx,expected){
 export function registerAdminHandlers(bot){
   bot.command('admin',async ctx=>{if(!await isAdmin(ctx))return respond(ctx,'دسترسی غیرمجاز.');const admin=await getAdminRole(ctx.from.id);return respond(ctx,'پنل مدیریت ربات',menu(admin?.role));});
 
-  bot.action('admin:bot-settings',async ctx=>{if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);await ctx.answerCbQuery();return showBotSettingsMenu(ctx);});
-  bot.action('admin:bot-settings:membership',async ctx=>{if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);await ctx.answerCbQuery();return showCampaignMembershipSettings(ctx);});
+  bot.action('admin:bot-settings',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return showBotSettingsMenu(ctx);});
+  bot.action('admin:bot-settings:membership',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return showCampaignMembershipSettings(ctx);});
   bot.action('admin:bot-settings:membership-channel-id',async ctx=>beginBotSettingsInput(ctx,BOT_SETTING_KEYS.campaignMembershipChannelId,'text','شناسه کانال را ارسال کنید؛ مانند -1001234567890 یا @channel.'));
   bot.action('admin:bot-settings:membership-channel-url',async ctx=>beginBotSettingsInput(ctx,BOT_SETTING_KEYS.campaignMembershipChannelUrl,'text','لینک عمومی یا دعوت کانال را ارسال کنید؛ مانند https://t.me/channel.'));
-  bot.action('admin:bot-settings:membership-toggle',async ctx=>{if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);const settings=await getBotSettings();const next=!settings.campaignMembershipEnabled;if(next&&(!settings.campaignMembershipChannelId||!settings.campaignMembershipChannelUrl))return ctx.answerCbQuery('ابتدا شناسه و لینک کانال را ثبت کنید.',{show_alert:true});if(next){try{const me=await ctx.telegram.getMe();const botMember=await ctx.telegram.getChatMember(settings.campaignMembershipChannelId,me.id);if(!['administrator','creator'].includes(botMember?.status))return ctx.answerCbQuery('ربات باید در کانال مدیر باشد تا بتواند عضویت کاربران را بررسی کند.',{show_alert:true});}catch{return ctx.answerCbQuery('دسترسی ربات به کانال تأیید نشد. شناسه کانال و دسترسی مدیریتی ربات را بررسی کنید.',{show_alert:true});}}await saveBotSettingFromAdmin(ctx,BOT_SETTING_KEYS.campaignMembershipEnabled,next?'1':'0');await ctx.answerCbQuery(next?'عضویت اجباری فعال شد.':'عضویت اجباری غیرفعال شد.');return showCampaignMembershipSettings(ctx);});
+  bot.action('admin:bot-settings:membership-toggle',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);const settings=await getBotSettings();const next=!settings.campaignMembershipEnabled;if(next&&(!settings.campaignMembershipChannelId||!settings.campaignMembershipChannelUrl))return ctx.answerCbQuery('ابتدا شناسه و لینک کانال را ثبت کنید.',{show_alert:true});if(next){try{const me=await ctx.telegram.getMe();const botMember=await ctx.telegram.getChatMember(settings.campaignMembershipChannelId,me.id);if(!['administrator','creator'].includes(botMember?.status))return ctx.answerCbQuery('ربات باید در کانال مدیر باشد تا بتواند عضویت کاربران را بررسی کند.',{show_alert:true});}catch{return ctx.answerCbQuery('دسترسی ربات به کانال تأیید نشد. شناسه کانال و دسترسی مدیریتی ربات را بررسی کنید.',{show_alert:true});}}await saveBotSettingFromAdmin(ctx,BOT_SETTING_KEYS.campaignMembershipEnabled,next?'1':'0');await ctx.answerCbQuery(next?'عضویت اجباری فعال شد.':'عضویت اجباری غیرفعال شد.');return showCampaignMembershipSettings(ctx);});
   bot.action('admin:bot-settings:campaigns-button',async ctx=>beginBotSettingsInput(ctx,BOT_SETTING_KEYS.campaignsMenuButtonText,'text','متن جدید دکمه «کمپین‌ها» را ارسال کنید. حداکثر ۶۴ نویسه. برای بازگرداندن متن پیش‌فرض «🎁 کمپین‌ها»، علامت - را بفرستید.'));
-  bot.action('admin:bot-settings:menu-buttons',async ctx=>{if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);await ctx.answerCbQuery();return showUserMenuButtonSettings(ctx);});
-  bot.action('admin:bot-settings:menu-display',async ctx=>{if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);await ctx.answerCbQuery();return showUserMenuDisplaySettings(ctx);});
-  bot.action(/^admin:bot-settings:menu-visibility:(campaigns|orders|codes|account|history|discounts|support|store)$/,async ctx=>{if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);const target=userMenuDisplaySlots[ctx.match[1]],settings=await getBotSettings();const enabling=!settings[target.enabledProp];if(ctx.match[1]==='store'&&enabling&&!settings.storeHomePosterFileId)return ctx.answerCbQuery('ابتدا پوستر اصلی فروشگاه را ثبت کنید؛ این پوستر برای ثابت ماندن پیام فروشگاه لازم است.',{show_alert:true});await saveBotSettingFromAdmin(ctx,target.enabledKey,enabling?'1':'0');await ctx.answerCbQuery(enabling?'دکمه روشن شد.':'دکمه خاموش شد.');return showUserMenuDisplaySettings(ctx);});
-  bot.action(/^admin:bot-settings:menu-layout:(campaigns|orders|codes|account|history|discounts|support|store):(full|paired)$/,async ctx=>{if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);const target=userMenuDisplaySlots[ctx.match[1]];await saveBotSettingFromAdmin(ctx,target.layoutKey,ctx.match[2]);await ctx.answerCbQuery(ctx.match[2]==='full'?'چیدمان تمام‌عرض ثبت شد.':'چیدمان جفتی ثبت شد.');return showUserMenuDisplaySettings(ctx);});
-  bot.action(/^admin:bot-settings:menu-button:(orders|codes|account|history|discounts|support|store)$/,async ctx=>{const target=userMenuButtonSlots[ctx.match[1]];if(!target)return deny(ctx);return beginBotSettingsInput(ctx,target.key,'text','متن جدید دکمه «'+target.title+'» را ارسال کنید. حداکثر ۶۴ نویسه. برای بازگرداندن متن پیش‌فرض «'+target.fallback+'»، علامت - را بفرستید.');});
-  bot.action('admin:bot-settings:posters',async ctx=>{if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);await ctx.answerCbQuery();return showBotPosterSlots(ctx);});
-  bot.action(/^admin:bot-settings:poster:(start|home|campaigns|orders|codes|account|history|discounts|support|storeHome|storeInstallments)$/,async ctx=>{if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);await ctx.answerCbQuery();return showBotPosterSlot(ctx,ctx.match[1]);});
-  bot.action(/^admin:bot-settings:poster:image:(start|home|campaigns|orders|codes|account|history|discounts|support|storeHome|storeInstallments)$/,async ctx=>{const s=botPosterSlots[ctx.match[1]];return beginBotSettingsInput(ctx,s.fileKey,'photo','عکس پوستر را ارسال کنید؛ تصویر قبلی جایگزین می‌شود.');});
-  bot.action(/^admin:bot-settings:poster:caption:(start|home|campaigns|orders|codes|account|history|discounts|support|storeHome|storeInstallments)$/,async ctx=>{const s=botPosterSlots[ctx.match[1]];return beginBotSettingsInput(ctx,s.captionKey,'text','کپشن زیر پوستر را ارسال کنید؛ حداکثر ۱۰۲۴ نویسه. برای کپشن خالی «-» بفرستید.');});
-  bot.action(/^admin:bot-settings:poster:preview:(start|home|campaigns|orders|codes|account|history|discounts|support|storeHome|storeInstallments)$/,async ctx=>{if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);await ctx.answerCbQuery();const s=botPosterSlots[ctx.match[1]],v=await getBotSettings();if(!v[s.fileProp])return respond(ctx,'برای این جایگاه تصویری ثبت نشده است.');return ctx.replyWithPhoto(v[s.fileProp],{caption:v[s.captionProp]??s.defaultCaption??s.title});});
-  bot.action(/^admin:bot-settings:poster:delete:(start|home|campaigns|orders|codes|account|history|discounts|support|storeHome|storeInstallments)$/,async ctx=>{if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);const s=botPosterSlots[ctx.match[1]];await ctx.answerCbQuery();return respond(ctx,'تصویر «'+s.title+'» حذف شود؟',Markup.inlineKeyboard([[Markup.button.callback('تأیید حذف','admin:bot-settings:poster:delete-confirm:'+ctx.match[1])],[Markup.button.callback('انصراف','admin:bot-settings:poster:'+ctx.match[1])]]));});
-  bot.action(/^admin:bot-settings:poster:delete-confirm:(start|home|campaigns|orders|codes|account|history|discounts|support|storeHome|storeInstallments)$/,async ctx=>{if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);const s=botPosterSlots[ctx.match[1]];await saveBotSettingFromAdmin(ctx,s.fileKey,null);if(ctx.match[1]==='storeHome')await saveBotSettingFromAdmin(ctx,BOT_SETTING_KEYS.storeMenuEnabled,'0');await ctx.answerCbQuery(ctx.match[1]==='storeHome'?'پوستر حذف شد و دکمه فروشگاه نیز خاموش شد.':'تصویر حذف شد.');return showBotPosterSlot(ctx,ctx.match[1]);});
-  bot.action(/^admin:bot-settings:poster:caption-clear:(start|home|campaigns|orders|codes|account|history|discounts|support|storeHome|storeInstallments)$/,async ctx=>{if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);const s=botPosterSlots[ctx.match[1]];await saveBotSettingFromAdmin(ctx,s.captionKey,'');await ctx.answerCbQuery('کپشن پاک شد.');return showBotPosterSlot(ctx,ctx.match[1]);});
-  bot.action(/^admin:bot-settings:poster:caption-reset:(start|home|campaigns|orders|codes|account|history|discounts|support|storeHome|storeInstallments)$/,async ctx=>{if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);const s=botPosterSlots[ctx.match[1]];await saveBotSettingFromAdmin(ctx,s.captionKey,null);await ctx.answerCbQuery('کپشن پیش‌فرض بازگردانده شد.');return showBotPosterSlot(ctx,ctx.match[1]);});
-  bot.action(/^admin:bot-settings:cancel:(\d{1,16})$/,async ctx=>{if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);return cancelBotSettingsInput(ctx,Number(ctx.match[1]));});
+  bot.action('admin:bot-settings:posters',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return showBotPosterSlots(ctx);});
+  bot.action(/^admin:bot-settings:poster:(start|home|campaigns)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return showBotPosterSlot(ctx,ctx.match[1]);});
+  bot.action(/^admin:bot-settings:poster:image:(start|home|campaigns)$/,async ctx=>{const s=botPosterSlots[ctx.match[1]];return beginBotSettingsInput(ctx,s.fileKey,'photo','عکس پوستر را ارسال کنید؛ تصویر قبلی جایگزین می‌شود.');});
+  bot.action(/^admin:bot-settings:poster:caption:(start|home|campaigns)$/,async ctx=>{const s=botPosterSlots[ctx.match[1]];return beginBotSettingsInput(ctx,s.captionKey,'text','کپشن زیر پوستر را ارسال کنید؛ حداکثر ۱۰۲۴ نویسه. برای کپشن خالی «-» بفرستید.');});
+  bot.action(/^admin:bot-settings:poster:preview:(start|home|campaigns)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();const s=botPosterSlots[ctx.match[1]],v=await getBotSettings();if(!v[s.fileProp])return respond(ctx,'برای این جایگاه تصویری ثبت نشده است.');return ctx.replyWithPhoto(v[s.fileProp],{caption:v[s.captionProp]??s.title});});
+  bot.action(/^admin:bot-settings:poster:delete:(start|home|campaigns)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);const s=botPosterSlots[ctx.match[1]];await ctx.answerCbQuery();return respond(ctx,'تصویر «'+s.title+'» حذف شود؟',Markup.inlineKeyboard([[Markup.button.callback('تأیید حذف','admin:bot-settings:poster:delete-confirm:'+ctx.match[1])],[Markup.button.callback('انصراف','admin:bot-settings:poster:'+ctx.match[1])]]));});
+  bot.action(/^admin:bot-settings:poster:delete-confirm:(start|home|campaigns)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);const s=botPosterSlots[ctx.match[1]];await saveBotSettingFromAdmin(ctx,s.fileKey,null);await ctx.answerCbQuery('تصویر حذف شد.');return showBotPosterSlot(ctx,ctx.match[1]);});
+  bot.action(/^admin:bot-settings:poster:caption-clear:(start|home|campaigns)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);const s=botPosterSlots[ctx.match[1]];await saveBotSettingFromAdmin(ctx,s.captionKey,'');await ctx.answerCbQuery('کپشن پاک شد.');return showBotPosterSlot(ctx,ctx.match[1]);});
+  bot.action(/^admin:bot-settings:poster:caption-reset:(start|home|campaigns)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);const s=botPosterSlots[ctx.match[1]];await saveBotSettingFromAdmin(ctx,s.captionKey,null);await ctx.answerCbQuery('کپشن پیش‌فرض بازگردانده شد.');return showBotPosterSlot(ctx,ctx.match[1]);});
+  bot.action(/^admin:bot-settings:cancel:(\d{1,16})$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);return cancelBotSettingsInput(ctx,Number(ctx.match[1]));});
 
-  bot.command('cancel',async(ctx,next)=>{if(!isConfiguredSystemOwner(ctx.from.id))return next();const [result]=await pool.execute('DELETE FROM admin_role_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);if(!result.affectedRows)return next();return respond(ctx,'مرحله افزودن مدیر لغو شد.');});
-  bot.action('admin:roles',async ctx=>{if(!isConfiguredSystemOwner(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();const [storedRows]=await pool.execute('SELECT telegram_user_id,role,is_active,display_name FROM admin_users ORDER BY role,telegram_user_id');const rows=storedRows.filter(r=>!isConfiguredSystemOwner(r.telegram_user_id));const buttons=rows.map(r=>[Markup.button.callback((Number(r.is_active)?'🟢 ':'🔴 ')+r.telegram_user_id+' | '+adminRoleTitle(r.role),'admin:roles:member:'+r.telegram_user_id)]);buttons.unshift([Markup.button.callback('➕ افزودن مدیر','admin:roles:add')]);buttons.push([Markup.button.callback('بازگشت','admin:home')]);return respond(ctx,'🛡 مدیریت دسترسی مدیران\nمدیران ثبت‌شده: '+rows.length+'\nمالک‌های سیستمی تعریف‌شده در تنظیمات محیطی، مدیریت مدیران و نقش‌ها را در اختیار دارند.',Markup.inlineKeyboard(buttons));});
-  bot.action('admin:roles:add',async ctx=>{if(!isConfiguredSystemOwner(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return respond(ctx,'نقش مدیر جدید را انتخاب کنید:',Markup.inlineKeyboard([[Markup.button.callback('مدیر کمپین','admin:roles:select:campaign_manager')],[Markup.button.callback('مدیر مالی','admin:roles:select:finance_manager')],[Markup.button.callback('اپراتور پشتیبانی','admin:roles:select:support_agent')],[Markup.button.callback('مدیر فروشگاه','admin:roles:select:store_manager')],[Markup.button.callback('مدیر کل','admin:roles:select:general_manager')],[Markup.button.callback('↩️ بازگشت به مدیران','admin:roles')],[Markup.button.callback('بازگشت به پنل مدیریت','admin:home')]]));});
-  bot.action(/^admin:roles:select:(general_manager|store_manager|campaign_manager|finance_manager|support_agent)$/,async ctx=>{if(!isConfiguredSystemOwner(ctx.from.id))return deny(ctx);const updateId=Number(ctx.update?.update_id);if(!Number.isSafeInteger(updateId))return ctx.answerCbQuery('شناسه پیام معتبر نیست؛ دوباره تلاش کنید.',{show_alert:true});await clearAdminTextSessions({telegramUserId:ctx.from.id,keep:'admin_role_sessions'});await pool.execute('INSERT INTO admin_role_sessions(telegram_user_id,role,last_update_id) VALUES(?,?,?) ON DUPLICATE KEY UPDATE role=IF(VALUES(last_update_id)>COALESCE(last_update_id,-1),VALUES(role),role),created_at=IF(VALUES(last_update_id)>COALESCE(last_update_id,-1),CURRENT_TIMESTAMP,created_at),last_update_id=GREATEST(COALESCE(last_update_id,-1),VALUES(last_update_id))',[String(ctx.from.id),ctx.match[1],updateId]);await ctx.answerCbQuery();return respond(ctx,'شناسه عددی تلگرام مدیر جدید را ارسال کنید.\nبرای لغو این مرحله، /cancel را بفرستید.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو افزودن مدیر','admin:roles:cancel:'+updateId)]]));});
-  bot.action(/^admin:roles:cancel:(\d{1,16})$/,async ctx=>{if(!isConfiguredSystemOwner(ctx.from.id))return deny(ctx);const expected=Number(ctx.match[1]),updateId=Number(ctx.update?.update_id);if(isStaleAdminReplyUpdate(updateId,expected))return ctx.answerCbQuery('این دکمه مربوط به نشست قبلی است و نشست فعال را تغییر نمی‌دهد.',{show_alert:true});const [deleted]=await pool.execute('DELETE FROM admin_role_sessions WHERE telegram_user_id=? AND last_update_id=? AND created_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)',[String(ctx.from.id),expected]);if(!deleted.affectedRows)return ctx.answerCbQuery('نشست تغییر کرده یا منقضی شده است؛ این دکمه اثری ندارد.',{show_alert:true});await ctx.answerCbQuery('مرحله لغو شد.');return respond(ctx,'افزودن مدیر لغو شد.');});
-  bot.action('admin:roles:cancel',async ctx=>{if(!isConfiguredSystemOwner(ctx.from.id))return deny(ctx);return ctx.answerCbQuery('این دکمه قدیمی است؛ نشست فعال تغییر نکرد.',{show_alert:true});});
-  bot.action(/^admin:roles:member:(\d+)$/,async ctx=>{if(!isConfiguredSystemOwner(ctx.from.id))return deny(ctx);const id=ctx.match[1];if(isConfiguredSystemOwner(id))return ctx.answerCbQuery('مالک سیستمی از طریق تنظیمات محیطی مدیریت می‌شود و قابل تغییر نیست.',{show_alert:true});const [[r]]=await pool.execute('SELECT telegram_user_id,role,is_active,display_name FROM admin_users WHERE telegram_user_id=?',[id]);if(!r)return ctx.answerCbQuery('مدیر پیدا نشد.',{show_alert:true});await ctx.answerCbQuery();return respond(ctx,'مدیر: '+id+'\nنقش: '+adminRoleTitle(r.role)+'\nوضعیت: '+(Number(r.is_active)?'فعال':'غیرفعال'),Markup.inlineKeyboard([[Markup.button.callback('تغییر به مدیر کمپین','admin:roles:change:'+id+':campaign_manager')],[Markup.button.callback('تغییر به مدیر مالی','admin:roles:change:'+id+':finance_manager')],[Markup.button.callback('تغییر به پشتیبانی','admin:roles:change:'+id+':support_agent')],[Markup.button.callback('تغییر به مدیر فروشگاه','admin:roles:change:'+id+':store_manager')],[Markup.button.callback('تغییر به مدیر کل','admin:roles:change:'+id+':general_manager')],[Markup.button.callback(Number(r.is_active)?'غیرفعال‌سازی':'فعال‌سازی','admin:roles:set-active:'+id+':'+Number(r.is_active)+':'+(Number(r.is_active)?0:1))],[Markup.button.callback('بازگشت','admin:roles')]]));});
-  bot.action(/^admin:roles:change:(\d+):(general_manager|store_manager|campaign_manager|finance_manager|support_agent)$/,async ctx=>{if(!isConfiguredSystemOwner(ctx.from.id))return deny(ctx);if(isConfiguredSystemOwner(ctx.match[1]))return ctx.answerCbQuery('مالک سیستمی قابل تغییر نیست.',{show_alert:true});try{await changeAdminRole({targetId:ctx.match[1],actorId:ctx.from.id,role:ctx.match[2]});}catch(e){return ctx.answerCbQuery(e.message||'تغییر نقش ناموفق بود.',{show_alert:true});}await ctx.answerCbQuery('نقش تغییر کرد.');return respond(ctx,'نقش مدیر به‌روزرسانی شد.',Markup.inlineKeyboard([[Markup.button.callback('بازگشت به مدیران','admin:roles')]]));});
-  bot.action(/^admin:roles:set-active:(\d+):(0|1):(0|1)$/,async ctx=>{if(!isConfiguredSystemOwner(ctx.from.id))return deny(ctx);if(isConfiguredSystemOwner(ctx.match[1]))return ctx.answerCbQuery('مالک سیستمی قابل غیرفعال‌سازی نیست.',{show_alert:true});try{const result=await setAdminActive({targetId:ctx.match[1],actorId:ctx.from.id,expectedActive:Number(ctx.match[2]),isActive:Number(ctx.match[3])});await ctx.answerCbQuery(result.changed?'وضعیت تغییر کرد.':'این وضعیت قبلاً اعمال شده است.');}catch(e){return ctx.answerCbQuery(e.message||'تغییر وضعیت ناموفق بود.',{show_alert:true});}return respond(ctx,'وضعیت دسترسی مدیر به‌روزرسانی شد.',Markup.inlineKeyboard([[Markup.button.callback('بازگشت به مدیران','admin:roles')]]));});
-  bot.action('admin:system',async ctx=>{if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);await ctx.answerCbQuery();const [[outbox]]=await pool.execute("SELECT SUM(status='pending') pending,SUM(status='sending') sending,SUM(status='sent') sent,SUM(status='failed') failed,SUM(status='uncertain') uncertain FROM telegram_notification_outbox");const [[updates]]=await pool.execute("SELECT COUNT(*) total FROM telegram_update_inbox WHERE status='completed' AND completed_at>=UTC_TIMESTAMP()-INTERVAL 24 HOUR");const [[limits]]=await pool.execute("SELECT COUNT(*) total FROM telegram_rate_limits WHERE window_started_at>=UTC_TIMESTAMP()-INTERVAL 1 HOUR AND request_count>10");const [failed]=await pool.execute("SELECT id,attempts,manual_retry_count,last_error,created_at FROM telegram_notification_outbox WHERE status='failed' ORDER BY id DESC LIMIT 8");const msg='🩺 سلامت سامانه\n\n📨 صف اعلان‌ها\nدر انتظار: '+Number(outbox.pending||0)+'\nدر حال ارسال: '+Number(outbox.sending||0)+'\nارسال‌شده: '+Number(outbox.sent||0)+'\nناموفق نهایی: '+Number(outbox.failed||0)+'\nنتیجه نامشخص (نیازمند بررسی): '+Number(outbox.uncertain||0)+'\n\n🔐 پردازش و محدودسازی\nUpdateهای ۲۴ ساعت: '+Number(updates.total||0)+'\nکاربران با محدودیت فعال در ساعت اخیر: '+Number(limits.total||0)+'\n\nخطاهای اخیر:\n'+(failed.length?failed.map(x=>'#'+x.id+' | تلاش خودکار: '+x.attempts+' | تلاش دستی: '+x.manual_retry_count+' | '+safeOutboxErrorLabel(x.last_error)).join('\n'):'خطای نهایی ثبت نشده است.');return respond(ctx,msg,Markup.inlineKeyboard([[Markup.button.callback('بررسی اعلان‌های ناموفق','admin:system:outbox:failed')],[Markup.button.callback('⚠️ بررسی نتایج نامشخص','admin:system:outbox:uncertain')],[Markup.button.callback('بازخوانی وضعیت','admin:system')],[Markup.button.callback('بازگشت','admin:home')]]));});
+  bot.command('cancel',async(ctx,next)=>{if(!isConfiguredSuperAdmin(ctx.from.id))return next();const [result]=await pool.execute('DELETE FROM admin_role_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);if(!result.affectedRows)return next();return respond(ctx,'مرحله افزودن مدیر لغو شد.');});
+  bot.action('admin:roles',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();const [rows]=await pool.execute('SELECT telegram_user_id,role,is_active,display_name FROM admin_users ORDER BY role,telegram_user_id');const buttons=rows.map(r=>[Markup.button.callback((Number(r.is_active)?'🟢 ':'🔴 ')+r.telegram_user_id+' | '+r.role,'admin:roles:member:'+r.telegram_user_id)]);buttons.unshift([Markup.button.callback('➕ افزودن مدیر','admin:roles:add')]);buttons.push([Markup.button.callback('بازگشت','admin:home')]);return respond(ctx,'🛡 مدیریت دسترسی مدیران\nمدیران ثبت‌شده: '+rows.length+'\nمدیران تعریف‌شده در BOT_ADMIN_IDS همیشه مدیر کل هستند.',Markup.inlineKeyboard(buttons));});
+  bot.action('admin:roles:add',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return respond(ctx,'نقش مدیر جدید را انتخاب کنید:',Markup.inlineKeyboard([[Markup.button.callback('مدیر کمپین','admin:roles:select:campaign_manager')],[Markup.button.callback('مدیر مالی','admin:roles:select:finance_manager')],[Markup.button.callback('اپراتور پشتیبانی','admin:roles:select:support_agent')],[Markup.button.callback('↩️ بازگشت به مدیران','admin:roles')],[Markup.button.callback('بازگشت به پنل مدیریت','admin:home')]]));});
+  bot.action(/^admin:roles:select:(campaign_manager|finance_manager|support_agent)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);const updateId=Number(ctx.update?.update_id);if(!Number.isSafeInteger(updateId))return ctx.answerCbQuery('شناسه پیام معتبر نیست؛ دوباره تلاش کنید.',{show_alert:true});await clearAdminTextSessions({telegramUserId:ctx.from.id,keep:'admin_role_sessions'});await pool.execute('INSERT INTO admin_role_sessions(telegram_user_id,role,last_update_id) VALUES(?,?,?) ON DUPLICATE KEY UPDATE role=IF(VALUES(last_update_id)>COALESCE(last_update_id,-1),VALUES(role),role),created_at=IF(VALUES(last_update_id)>COALESCE(last_update_id,-1),CURRENT_TIMESTAMP,created_at),last_update_id=GREATEST(COALESCE(last_update_id,-1),VALUES(last_update_id))',[String(ctx.from.id),ctx.match[1],updateId]);await ctx.answerCbQuery();return respond(ctx,'شناسه عددی تلگرام مدیر جدید را ارسال کنید.\nبرای لغو این مرحله، /cancel را بفرستید.',Markup.inlineKeyboard([[Markup.button.callback('✖️ لغو افزودن مدیر','admin:roles:cancel:'+updateId)]]));});
+  bot.action(/^admin:roles:cancel:(\d{1,16})$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);const expected=Number(ctx.match[1]),updateId=Number(ctx.update?.update_id);if(isStaleAdminReplyUpdate(updateId,expected))return ctx.answerCbQuery('این دکمه مربوط به نشست قبلی است و نشست فعال را تغییر نمی‌دهد.',{show_alert:true});const [deleted]=await pool.execute('DELETE FROM admin_role_sessions WHERE telegram_user_id=? AND last_update_id=? AND created_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)',[String(ctx.from.id),expected]);if(!deleted.affectedRows)return ctx.answerCbQuery('نشست تغییر کرده یا منقضی شده است؛ این دکمه اثری ندارد.',{show_alert:true});await ctx.answerCbQuery('مرحله لغو شد.');return respond(ctx,'افزودن مدیر لغو شد.');});
+  bot.action('admin:roles:cancel',async ctx=>ctx.answerCbQuery('این دکمه قدیمی است؛ نشست فعال تغییر نکرد.',{show_alert:true}));
+  bot.action(/^admin:roles:member:(\d+)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);const id=ctx.match[1];const [[r]]=await pool.execute('SELECT telegram_user_id,role,is_active,display_name FROM admin_users WHERE telegram_user_id=?',[id]);if(!r)return ctx.answerCbQuery('مدیر پیدا نشد.',{show_alert:true});await ctx.answerCbQuery();return respond(ctx,'مدیر: '+id+'\nنقش: '+r.role+'\nوضعیت: '+(Number(r.is_active)?'فعال':'غیرفعال'),Markup.inlineKeyboard([[Markup.button.callback('تغییر به مدیر کمپین','admin:roles:change:'+id+':campaign_manager')],[Markup.button.callback('تغییر به مدیر مالی','admin:roles:change:'+id+':finance_manager')],[Markup.button.callback('تغییر به پشتیبانی','admin:roles:change:'+id+':support_agent')],[Markup.button.callback(Number(r.is_active)?'غیرفعال‌سازی':'فعال‌سازی','admin:roles:set-active:'+id+':'+Number(r.is_active)+':'+(Number(r.is_active)?0:1))],[Markup.button.callback('بازگشت','admin:roles')]]));});
+  bot.action(/^admin:roles:change:(\d+):(campaign_manager|finance_manager|support_agent)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);try{await changeAdminRole({targetId:ctx.match[1],actorId:ctx.from.id,role:ctx.match[2]});}catch(e){return ctx.answerCbQuery(e.message||'تغییر نقش ناموفق بود.',{show_alert:true});}await ctx.answerCbQuery('نقش تغییر کرد.');return respond(ctx,'نقش مدیر به‌روزرسانی شد.',Markup.inlineKeyboard([[Markup.button.callback('بازگشت به مدیران','admin:roles')]]));});
+  bot.action(/^admin:roles:set-active:(\d+):(0|1):(0|1)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);try{const result=await setAdminActive({targetId:ctx.match[1],actorId:ctx.from.id,expectedActive:Number(ctx.match[2]),isActive:Number(ctx.match[3])});await ctx.answerCbQuery(result.changed?'وضعیت تغییر کرد.':'این وضعیت قبلاً اعمال شده است.');}catch(e){return ctx.answerCbQuery(e.message||'تغییر وضعیت ناموفق بود.',{show_alert:true});}return respond(ctx,'وضعیت دسترسی مدیر به‌روزرسانی شد.',Markup.inlineKeyboard([[Markup.button.callback('بازگشت به مدیران','admin:roles')]]));});
+  bot.action('admin:system',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();const [[outbox]]=await pool.execute("SELECT SUM(status='pending') pending,SUM(status='sending') sending,SUM(status='sent') sent,SUM(status='failed') failed,SUM(status='uncertain') uncertain FROM telegram_notification_outbox");const [[updates]]=await pool.execute("SELECT COUNT(*) total FROM telegram_update_inbox WHERE status='completed' AND completed_at>=UTC_TIMESTAMP()-INTERVAL 24 HOUR");const [[limits]]=await pool.execute("SELECT COUNT(*) total FROM telegram_rate_limits WHERE window_started_at>=UTC_TIMESTAMP()-INTERVAL 1 HOUR AND request_count>10");const [failed]=await pool.execute("SELECT id,attempts,manual_retry_count,last_error,created_at FROM telegram_notification_outbox WHERE status='failed' ORDER BY id DESC LIMIT 8");const msg='🩺 سلامت سامانه\n\n📨 صف اعلان‌ها\nدر انتظار: '+Number(outbox.pending||0)+'\nدر حال ارسال: '+Number(outbox.sending||0)+'\nارسال‌شده: '+Number(outbox.sent||0)+'\nناموفق نهایی: '+Number(outbox.failed||0)+'\nنتیجه نامشخص (نیازمند بررسی): '+Number(outbox.uncertain||0)+'\n\n🔐 پردازش و محدودسازی\nUpdateهای ۲۴ ساعت: '+Number(updates.total||0)+'\nکاربران با محدودیت فعال در ساعت اخیر: '+Number(limits.total||0)+'\n\nخطاهای اخیر:\n'+(failed.length?failed.map(x=>'#'+x.id+' | تلاش خودکار: '+x.attempts+' | تلاش دستی: '+x.manual_retry_count+' | '+safeOutboxErrorLabel(x.last_error)).join('\n'):'خطای نهایی ثبت نشده است.');return respond(ctx,msg,Markup.inlineKeyboard([[Markup.button.callback('بررسی اعلان‌های ناموفق','admin:system:outbox:failed')],[Markup.button.callback('⚠️ بررسی نتایج نامشخص','admin:system:outbox:uncertain')],[Markup.button.callback('بازخوانی وضعیت','admin:system')],[Markup.button.callback('بازگشت','admin:home')]]));});
   bot.action(/^admin:system:outbox:(failed|uncertain)$/,async ctx=>{
-    if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);
+    if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);
     const status=ctx.match[1];
     const [rows]=await pool.execute('SELECT id,attempts,manual_retry_count,last_error,created_at FROM telegram_notification_outbox WHERE status=? ORDER BY id DESC LIMIT 20',[status]);
     await ctx.answerCbQuery();
@@ -425,7 +355,7 @@ export function registerAdminHandlers(bot){
     return respond(ctx,(status==='uncertain'?'⚠️ اعلان‌های با نتیجه نامشخص':'اعلان‌های ناموفق')+'\nحداکثر ۲۰ مورد اخیر. هر اعلان باید جداگانه بررسی و تأیید شود.\n'+(rows.length?'موارد: '+rows.length:'موردی وجود ندارد.'),Markup.inlineKeyboard(buttons));
   });
   bot.action(/^admin:system:outbox:review:(failed|uncertain):(\d+)$/,async ctx=>{
-    if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);
+    if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);
     const status=ctx.match[1],id=Number(ctx.match[2]);
     const [[row]]=await pool.execute('SELECT id,status,attempts,manual_retry_count,last_error,created_at FROM telegram_notification_outbox WHERE id=?',[id]);
     if(!row||row.status!==status)return ctx.answerCbQuery('وضعیت اعلان تغییر کرده است؛ فهرست را دوباره باز کنید.',{show_alert:true});
@@ -434,15 +364,15 @@ export function registerAdminHandlers(bot){
     return respond(ctx,'بررسی اعلان #'+id+'\nوضعیت: '+row.status+'\nتلاش‌ها: '+row.attempts+'\nتلاش دستی: '+row.manual_retry_count+'\nخطا: '+safeOutboxErrorLabel(row.last_error)+warning,Markup.inlineKeyboard([[Markup.button.callback('تأیید ارسال مجدد فقط همین اعلان','admin:system:outbox:retry-one:'+status+':'+id)],[Markup.button.callback('↩️ بازگشت به فهرست','admin:system:outbox:'+status)],[Markup.button.callback('سلامت سامانه','admin:system')]]));
   });
   bot.action(/^admin:system:outbox:retry-one:(failed|uncertain):(\d+)$/,async ctx=>{
-    if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);
+    if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);
     try{await retryOutboxNotification({notificationId:Number(ctx.match[2]),adminId:String(ctx.from.id),expectedStatus:ctx.match[1]});}
     catch(error){return ctx.answerCbQuery(error.message||'بازیابی اعلان انجام نشد.',{show_alert:true});}
     await ctx.answerCbQuery('فقط همین اعلان به صف بازگشت.');
     return respond(ctx,'اعلان #'+ctx.match[2]+' به صف بازگشت. ارسال مجدد ممکن است تکراری باشد؛ نتیجه را در صف بررسی کنید.',Markup.inlineKeyboard([[Markup.button.callback('بازگشت به سلامت سامانه','admin:system')],[Markup.button.callback('بررسی همین صف','admin:system:outbox:'+ctx.match[1])]]));
   });
-    bot.action('admin:profile-requests',async ctx=>{if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);await ctx.answerCbQuery();const [rows]=await pool.execute("SELECT r.id,r.created_at,p.full_name,p.phone FROM profile_change_requests r JOIN participants p ON p.id=r.participant_id WHERE r.status='pending' ORDER BY r.created_at ASC LIMIT 30");if(!rows.length)return respond(ctx,'درخواست اصلاح پروفایل در انتظار بررسی وجود ندارد.',Markup.inlineKeyboard([[Markup.button.callback('بازگشت','admin:home')]]));const buttons=rows.map(r=>[Markup.button.callback('#'+r.id+' | '+r.full_name+' | '+r.phone,'admin:profile-request:view:'+r.id)]);buttons.push([Markup.button.callback('بازگشت','admin:home')]);return respond(ctx,'درخواست‌های اصلاح پروفایل: '+rows.length,Markup.inlineKeyboard(buttons));});
+    bot.action('admin:profile-requests',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();const [rows]=await pool.execute("SELECT r.id,r.created_at,p.full_name,p.phone FROM profile_change_requests r JOIN participants p ON p.id=r.participant_id WHERE r.status='pending' ORDER BY r.created_at ASC LIMIT 30");if(!rows.length)return respond(ctx,'درخواست اصلاح پروفایل در انتظار بررسی وجود ندارد.',Markup.inlineKeyboard([[Markup.button.callback('بازگشت','admin:home')]]));const buttons=rows.map(r=>[Markup.button.callback('#'+r.id+' | '+r.full_name+' | '+r.phone,'admin:profile-request:view:'+r.id)]);buttons.push([Markup.button.callback('بازگشت','admin:home')]);return respond(ctx,'درخواست‌های اصلاح پروفایل: '+rows.length,Markup.inlineKeyboard(buttons));});
   bot.action(/^admin:profile-request:view:(\d+)$/,async ctx=>{
-    if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);
+    if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);
     const id=Number(ctx.match[1]);
     const [[r]]=await pool.execute("SELECT r.id,r.participant_id,r.requested_profile,r.reason,r.status,p.full_name,p.phone,p.instagram_handle,p.date_of_birth,p.national_id FROM profile_change_requests r JOIN participants p ON p.id=r.participant_id WHERE r.id=?",[id]);
     if(!r)return ctx.answerCbQuery('درخواست پیدا نشد.',{show_alert:true});
@@ -458,7 +388,7 @@ export function registerAdminHandlers(bot){
     return respond(ctx,header+'\nمقدار فعلی: '+previousValue+'\nمقدار درخواستی: '+newValue,Markup.inlineKeyboard([[Markup.button.callback('تأیید درخواست','admin:profile-request:approve:'+id)],[Markup.button.callback('رد درخواست','admin:profile-request:reject:'+id)],[Markup.button.callback('بازگشت','admin:profile-requests')]]));
   });
   bot.action(/^admin:profile-request:(approve|reject):(\d+)$/,async ctx=>{
-    if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);
+    if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);
     const decision=ctx.match[1],id=Number(ctx.match[2]),c=await pool.getConnection();
     let userId;
     try{
@@ -579,7 +509,7 @@ export function registerAdminHandlers(bot){
       await ctx.answerCbQuery('قرعه‌کشی تکمیل شد.');
       const winners=result.winners.map(w=>'رتبه '+w.rank+': '+w.code+' | شناسه شرکت‌کننده: '+w.participantId).join('\n');
       const resultActions=[[Markup.button.callback('📦 دریافت پرونده اثبات قرعه‌کشی','admin:campaign:draw:proof:'+drawId)]];
-      if(await hasPermission(ctx.from.id,'*'))resultActions.push([Markup.button.callback('📨 آماده‌سازی اطلاع‌رسانی نتیجه','admin:campaign-broadcast:result:'+result.campaignId)]);
+      if(isConfiguredSuperAdmin(ctx.from.id))resultActions.push([Markup.button.callback('📨 آماده‌سازی اطلاع‌رسانی نتیجه','admin:campaign-broadcast:result:'+result.campaignId)]);
       resultActions.push([Markup.button.callback('مشاهده کمپین','admin:campaign:detail:'+result.campaignId)]);
       resultActions.push([Markup.button.callback('بازگشت به مدیریت','admin:home')]);
       return respond(ctx,'🏆 نتیجه قرعه‌کشی کمپین #'+result.campaignId+'\n\nتعداد نامزدها: '+result.candidateCount+'\nالگوریتم: '+result.algorithm+'\nتعهد Seed:\n'+result.seedHash+'\nSeed افشاشده:\n'+result.revealedSeed+'\nHash Snapshot:\n'+result.candidateSnapshotHash+'\n\nبرندگان:\n'+winners+'\n\nبرای دریافت پرونده کامل و راستی‌آزمایی آفلاین، دکمه زیر را بزنید.',Markup.inlineKeyboard(resultActions));
@@ -690,7 +620,7 @@ export function registerAdminHandlers(bot){
     const updateId=Number(ctx.update?.update_id);if(!Number.isSafeInteger(updateId))return ctx.answerCbQuery('شناسه پیام معتبر نیست؛ دوباره تلاش کنید.',{show_alert:true});
     await pool.execute("INSERT INTO admin_search_sessions(telegram_user_id,step,campaign_id,last_update_id) VALUES(?,'campaign_code',?,?) ON DUPLICATE KEY UPDATE step=IF(VALUES(last_update_id)>COALESCE(last_update_id,-1),VALUES(step),step),campaign_id=IF(VALUES(last_update_id)>COALESCE(last_update_id,-1),VALUES(campaign_id),campaign_id),created_at=IF(VALUES(last_update_id)>COALESCE(last_update_id,-1),CURRENT_TIMESTAMP,created_at),last_update_id=GREATEST(COALESCE(last_update_id,-1),VALUES(last_update_id))",[String(ctx.from.id),campaignId,updateId]);
     await ctx.answerCbQuery();
-    const contactLookup=await hasPermission(ctx.from.id,'*');
+    const contactLookup=isConfiguredSuperAdmin(ctx.from.id);
     return respond(ctx,'عبارت جست‌وجو را ارسال کنید. '+(contactLookup?'کد، Telegram ID یا شماره موبایل قابل جست‌وجو است.':'فقط کد کامل یا بخشی از کد قابل جست‌وجو است.')+'\nکمپین: '+campaign.title,Markup.inlineKeyboard([[Markup.button.callback('لغو','admin:codes:cancel:'+campaignId+':'+updateId)]]));
   });
   bot.action(/^admin:codes:cancel:(\d+):(\d{1,16})$/,async ctx=>{
@@ -938,7 +868,7 @@ export function registerAdminHandlers(bot){
   });
   bot.on('photo',async(ctx,next)=>{
     if(!await isAdmin(ctx))return next();
-    if(await hasPermission(ctx.from.id,'*')){
+    if(isConfiguredSuperAdmin(ctx.from.id)){
       const [[session]]=await pool.execute('SELECT setting_key,input_type,last_update_id,updated_at FROM bot_settings_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
       if(session){
         if(isExpiredAdminWizardSession(session.updated_at)){await pool.execute('DELETE FROM bot_settings_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);return respond(ctx,'نشست تنظیمات منقضی شد؛ دوباره شروع کنید.');}
@@ -958,7 +888,7 @@ export function registerAdminHandlers(bot){
     const wizard=await getWizard(ctx.from.id);if(wizard?.expired)return respond(ctx,'فرایند مدیریت پس از ۲۴ ساعت عدم فعالیت منقضی شد؛ از پنل مدیریت دوباره شروع کنید.');if(!wizard||wizard.step!=='poster')return next();if(isOlderAdminWizardReplay(ctx,wizard))return respond(ctx,'این پیام قبلاً پردازش شده است. لطفاً مرحله فعلی را ادامه دهید.');const photo=ctx.message.photo.at(-1);wizard.payload.posterFileId=photo.file_id;await advanceWizard(ctx.from.id,wizard,'prize_title',wizard.payload,ctx.update.update_id);return respond(ctx,'پوستر دریافت شد. نام جایزه را وارد کنید (برای نداشتن جایزه «-»).');});
   bot.on('text',async(ctx,next)=>{
     if(!await isAdmin(ctx))return next();
-    if(await hasPermission(ctx.from.id,'*')){
+    if(isConfiguredSuperAdmin(ctx.from.id)){
       const [[session]]=await pool.execute('SELECT setting_key,input_type,last_update_id,updated_at FROM bot_settings_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);
       if(session){
         const raw=ctx.message.text.trim();
@@ -970,7 +900,7 @@ export function registerAdminHandlers(bot){
         return completeBotSettingsInput(ctx,'text',value);
       }
     }
-    if(isConfiguredSystemOwner(ctx.from.id)){const [pending]=await pool.execute('SELECT role,last_update_id FROM admin_role_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);if(pending[0]){if(isTelegramCommandText(ctx.message.text))return next();const updateId=Number(ctx.update?.update_id);if(isStaleAdminReplyUpdate(updateId,pending[0].last_update_id))return respond(ctx,'این پیام پیش از شروع نشست فعلی ارسال شده یا قبلاً پردازش شده است؛ شناسه مدیر را دوباره ارسال کنید.');const target=ctx.message.text.trim();if(!/^\d{5,20}$/.test(target))return respond(ctx,'شناسه تلگرام باید عددی و معتبر باشد.');if(isConfiguredSystemOwner(target))return respond(ctx,'این شناسه مالک سیستمی تنظیم‌شده در محیط است و از این بخش قابل تغییر نیست.');let assignment;try{assignment=await assignAdminRoleFromSession({actorId:ctx.from.id,targetId:target,updateId});}catch(error){return respond(ctx,error.message||'ثبت دسترسی مدیر ناموفق بود.');}if(assignment.expired)return respond(ctx,'نشست افزودن مدیر پس از ۲۴ ساعت منقضی شد؛ از بخش افزودن مدیر دوباره شروع کنید.');const status=assignment.isActive===0?'نقش مدیر ثبت شد، اما حساب غیرفعال باقی ماند. برای فعال‌سازی از فهرست مدیران اقدام کنید.':'دسترسی مدیر ثبت شد: '+target;return respond(ctx,status,Markup.inlineKeyboard([[Markup.button.callback('مدیریت مدیران','admin:roles')]]));}}
+    if(isConfiguredSuperAdmin(ctx.from.id)){const [pending]=await pool.execute('SELECT role,last_update_id FROM admin_role_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);if(pending[0]){if(isTelegramCommandText(ctx.message.text))return next();const updateId=Number(ctx.update?.update_id);if(isStaleAdminReplyUpdate(updateId,pending[0].last_update_id))return respond(ctx,'این پیام پیش از شروع نشست فعلی ارسال شده یا قبلاً پردازش شده است؛ شناسه مدیر را دوباره ارسال کنید.');const target=ctx.message.text.trim();if(!/^\d{5,20}$/.test(target))return respond(ctx,'شناسه تلگرام باید عددی و معتبر باشد.');if(isConfiguredSuperAdmin(target))return respond(ctx,'این شناسه از قبل مدیر کل تنظیم‌شده در محیط است.');let assignment;try{assignment=await assignAdminRoleFromSession({actorId:ctx.from.id,targetId:target,updateId});}catch(error){return respond(ctx,error.message||'ثبت دسترسی مدیر ناموفق بود.');}if(assignment.expired)return respond(ctx,'نشست افزودن مدیر پس از ۲۴ ساعت منقضی شد؛ از بخش افزودن مدیر دوباره شروع کنید.');const status=assignment.isActive===0?'نقش مدیر ثبت شد، اما حساب غیرفعال باقی ماند. برای فعال‌سازی از فهرست مدیران اقدام کنید.':'دسترسی مدیر ثبت شد: '+target;return respond(ctx,status,Markup.inlineKeyboard([[Markup.button.callback('مدیریت مدیران','admin:roles')]]));}}
     const [[participantSearch]]=await pool.execute("SELECT step,last_update_id FROM admin_search_sessions WHERE telegram_user_id=? AND step='participant' AND created_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)",[String(ctx.from.id)]);
     if(participantSearch){
       const updateId=Number(ctx.update?.update_id);
@@ -1000,7 +930,7 @@ export function registerAdminHandlers(bot){
       if(!consumed.affectedRows)return respond(ctx,'این پیام قدیمی یا تکراری است. جست‌وجو را دوباره آغاز کنید.');
       if(!query||query.startsWith('/'))return respond(ctx,'عبارت جست‌وجو معتبر نیست.');
       const like='%'+query.split('!').join('!!').split('%').join('!%').split('_').join('!_')+'%';
-      const contactLookup=await hasPermission(ctx.from.id,'*');
+      const contactLookup=isConfiguredSuperAdmin(ctx.from.id);
       const [rows]=contactLookup
         ?await pool.execute("SELECT cc.code,cc.sequence_number,cc.status code_status,e.status entry_status,p.telegram_user_id,p.full_name,p.phone,p.instagram_handle FROM campaign_codes cc JOIN campaign_entries e ON e.id=cc.campaign_entry_id JOIN participants p ON p.id=e.participant_id WHERE cc.campaign_id=? AND (cc.code LIKE ? ESCAPE '!' OR CAST(p.telegram_user_id AS CHAR)=? OR p.phone LIKE ? ESCAPE '!') ORDER BY cc.sequence_number IS NULL,cc.sequence_number,cc.id LIMIT 30",[codeSearch.campaign_id,like,query,like])
         :await pool.execute("SELECT cc.code,cc.sequence_number,cc.status code_status,e.status entry_status,p.full_name FROM campaign_codes cc JOIN campaign_entries e ON e.id=cc.campaign_entry_id JOIN participants p ON p.id=e.participant_id WHERE cc.campaign_id=? AND cc.code LIKE ? ESCAPE '!' ORDER BY cc.sequence_number IS NULL,cc.sequence_number,cc.id LIMIT 30",[codeSearch.campaign_id,like]);

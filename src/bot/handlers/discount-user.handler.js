@@ -14,8 +14,6 @@ import {
   discountRuleDescription
 } from '../../modules/discounts/discount-user-view.js';
 import {formatTehranDateTime} from '../../shared/datetime.js';
-import {screenReply} from '../helpers/screen-reply.js';
-import {showUserSection} from '../helpers/user-section-screen.js';
 
 const PAGE_SIZE=5;
 const buttonText=value=>{const text=String(value??'');return text.length>64?text.slice(0,63)+'…':text;};
@@ -33,13 +31,13 @@ async function reply(ctx,text,keyboard){
   return ctx.reply(text,keyboard);
 }
 
-async function showDiscountCodePage(ctx,page=0,showPoster=true){
+async function showDiscountCodePage(ctx,page=0){
   const result=await listParticipantDiscountCodesPage({
     telegramUserId:ctx.from.id,
     page,
     pageSize:PAGE_SIZE
   });
-  if(!result.total){const text='هنوز کد تخفیفی برای شما صادر نشده است.';const keyboard=Markup.inlineKeyboard([[Markup.button.callback('🏠 منوی اصلی','user:home')]]);return showPoster&&page===0?showUserSection(ctx,'discounts',text,keyboard,reply):reply(ctx,text,keyboard);}
+  if(!result.total)return reply(ctx,'هنوز کد تخفیفی برای شما صادر نشده است.',Markup.inlineKeyboard([[Markup.button.callback('🏠 منوی اصلی','user:home')]]));
   const lines=result.rows.map((row,index)=>{
     const selected=Number(row.selected_product_group_id||0);
     const selectedRule=selected?(row.rules||{})[String(selected)]:null;
@@ -63,9 +61,9 @@ async function showDiscountCodePage(ctx,page=0,showPoster=true){
   if((result.page+1)*PAGE_SIZE<result.total)navigation.push(Markup.button.callback('بعدی ➡️','user:discount-codes:page:'+(result.page+1)));
   if(navigation.length)buttons.push(navigation);
   buttons.push([Markup.button.callback('🏠 منوی اصلی','user:home')]);
-  const text='🎫 تخفیف‌های شما\n\n'+lines.join('\n\n────────────\n\n')+
+  return reply(ctx,'🎫 تخفیف‌های شما\n\n'+lines.join('\n\n────────────\n\n')+
     '\n\nصفحه '+(result.page+1)+' از '+Math.max(1,Math.ceil(result.total/PAGE_SIZE))+
-    ' • تعداد کل: '+result.total;const keyboard=Markup.inlineKeyboard(buttons);return page===0?showUserSection(ctx,'discounts',text,keyboard,reply):reply(ctx,text,keyboard);
+    ' • تعداد کل: '+result.total,Markup.inlineKeyboard(buttons));
 }
 
 async function showDiscountCodeDetails(ctx,codeId,page=0){
@@ -175,7 +173,7 @@ export function registerDiscountUserHandlers(bot){
 
   bot.action(/^user:discount-codes(?::page:(\d+))?$/,async ctx=>{
     await ctx.answerCbQuery();
-    try{return await showDiscountCodePage(ctx,Number(ctx.match[1]||0),ctx.match[1]===undefined);}
+    try{return await showDiscountCodePage(ctx,Number(ctx.match[1]||0));}
     catch(error){return reply(ctx,error.message||'نمایش کدهای تخفیف ناموفق بود.',Markup.inlineKeyboard([[Markup.button.callback('🏠 منوی اصلی','user:home')]]));}
   });
 

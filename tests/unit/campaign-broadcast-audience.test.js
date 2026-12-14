@@ -30,8 +30,7 @@ test('campaign managers with campaign.write can use targeted messaging without g
   assert.doesNotMatch(campaignHandler,/if\(!allowed\(ctx\)\)/);
   assert.doesNotMatch(campaignHandler,/isConfiguredSuperAdmin/);
   assert.match(adminHandler,/allow\('campaign\.write'\).*admin:message-center:targeted/);
-  assert.doesNotMatch(genericBroadcast,/isConfiguredSuperAdmin/);
-  assert.ok(genericBroadcast.includes("hasPermission(ctx.from.id,'*')"));
+  assert.match(genericBroadcast,/isConfiguredSuperAdmin/);
   assert.match(genericBroadcast,/async function canAccessJob/);
   assert.match(genericBroadcast,/hasPermission\(ctx\.from\.id,'campaign\.write'\)/);
   assert.match(genericBroadcast,/String\(job\.created_by\)===String\(ctx\.from\.id\)/);

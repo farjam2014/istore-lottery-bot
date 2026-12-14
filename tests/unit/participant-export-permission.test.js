@@ -2,11 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {roleHasPermission,rolePermissions} from '../../src/modules/admin/permissions.js';
 
-test('sensitive participant and payment exports are available to system owners and general managers',()=>{
-  assert.equal(roleHasPermission('system_owner','participant.export'),true);
-  assert.equal(roleHasPermission('system_owner','payment.export'),true);
-  assert.equal(roleHasPermission('general_manager','participant.export'),true);
-  assert.equal(roleHasPermission('general_manager','payment.export'),true);
+test('sensitive participant and payment exports are restricted to super admins',()=>{
+  assert.equal(roleHasPermission('super_admin','participant.export'),true);
+  assert.equal(roleHasPermission('super_admin','payment.export'),true);
   assert.equal(roleHasPermission('finance_manager','payment.export'),true);
   assert.equal(roleHasPermission('campaign_manager','participant.read'),true);
   for(const role of ['campaign_manager','finance_manager']){

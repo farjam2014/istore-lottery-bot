@@ -128,7 +128,7 @@ test('admin cancellation buttons are bound to the session cursor and cannot clea
     "admin_role_sessions WHERE telegram_user_id=? AND last_update_id=?"
   ]) assert.ok(handler.includes(value),'missing cursor-bound cancellation guard: '+value);
   assert.ok(handler.includes("bot.action('admin:campaign:cancel',async ctx=>ctx.answerCbQuery("));
-  assert.ok(handler.includes("bot.action('admin:roles:cancel',async ctx=>{if(!isConfiguredSystemOwner(ctx.from.id))return deny(ctx);"));
+  assert.ok(handler.includes("bot.action('admin:roles:cancel',async ctx=>ctx.answerCbQuery("));
   assert.ok(handler.includes("bot.action('admin:support:reply:cancel',async ctx=>ctx.answerCbQuery("));
 });
 

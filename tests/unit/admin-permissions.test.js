@@ -2,11 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {roleHasPermission,rolePermissions,assignableRoles} from '../../src/modules/admin/permissions.js';
 
-test('system owner has every permission',()=>{
-  for(const permission of ['dashboard.read','campaign.write','participant.manage','payment.review','support.manage','report.read'])assert.equal(roleHasPermission('system_owner',permission),true);
-});
-test('general manager has every operational permission',()=>{
-  for(const permission of ['dashboard.read','campaign.read','campaign.write','campaign.draw','participant.read','participant.directory.read','participant.export','participant.manage','payment.read','payment.review','payment.settings','payment.export','support.read','support.reply','support.manage','report.read','discount.manage','discount.redeem','store.manage'])assert.equal(roleHasPermission('general_manager',permission),true);
+test('super admin has every permission',()=>{
+  for(const permission of ['dashboard.read','campaign.write','participant.manage','payment.review','support.manage','report.read'])assert.equal(roleHasPermission('super_admin',permission),true);
 });
 test('campaign manager is limited to campaigns and participant read',()=>{
   assert.equal(roleHasPermission('campaign_manager','campaign.write'),true);
@@ -25,11 +22,6 @@ test('support agent can manage tickets but cannot access finance or campaigns',(
   assert.equal(roleHasPermission('support_agent','participant.read'),false);
   for(const permission of ['payment.read','payment.review','payment.settings','campaign.write','report.read','participant.manage'])assert.equal(roleHasPermission('support_agent',permission),false);
 });
-test('store manager has access only to storefront management',()=>{
-  assert.deepEqual(rolePermissions.store_manager,['store.manage']);
-  assert.equal(roleHasPermission('store_manager','store.manage'),true);
-  for(const permission of ['dashboard.read','campaign.write','campaign.read','participant.read','participant.export','payment.read','payment.review','payment.settings','support.read','support.reply','support.manage','report.read','discount.manage','discount.redeem'])assert.equal(roleHasPermission('store_manager',permission),false);
-});
-test('only general managers and operational roles are assignable through the system-owner role UI',()=>{
-  assert.deepEqual(assignableRoles,['store_manager','campaign_manager','finance_manager','support_agent','general_manager']);
+test('only non-super-admin roles are assignable from the role UI',()=>{
+  assert.deepEqual(assignableRoles,['campaign_manager','finance_manager','support_agent']);
 });
