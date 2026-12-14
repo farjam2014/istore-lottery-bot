@@ -65,3 +65,13 @@ test('user section entry uses a custom caption and falls back to text when poste
   assert.equal(fallback[1],'متن صفحه');
   assert.equal(fallback[2],keyboard);
 });
+
+test('entering a section without a poster removes the previous photo screen',async()=>{
+  const calls=[];
+  const ctx={callbackQuery:{message:{photo:[{}]}},async deleteMessage(){calls.push('delete');},async reply(text,keyboard){calls.push({text,keyboard});return 'text';}};
+  const keyboard={reply_markup:{inline_keyboard:[]}};
+  const result=await showUserSection(ctx,'history','متن سوابق',keyboard,async(...args)=>{throw new Error('screenReply should be delegated');},async()=>({historyPosterFileId:null,historyPosterCaption:null}));
+  assert.equal(result,'text');
+  assert.equal(calls[0],'delete');
+  assert.equal(calls[1].text,'متن سوابق');
+});
