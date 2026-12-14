@@ -164,8 +164,9 @@ test('store menu keeps after-lottery custom buttons directly after campaigns',()
 
 test('storefront callbacks are blocked when the store menu is disabled',async()=>{
  const {storefrontIsEnabled}=await import('../../src/bot/handlers/store.handler.js');
- assert.equal(storefrontIsEnabled({storeMenuEnabled:true}),true);
- assert.equal(storefrontIsEnabled({storeMenuEnabled:false}),false);
+ assert.equal(storefrontIsEnabled({storeMenuEnabled:true,storeHomePosterFileId:'file'}),true);
+ assert.equal(storefrontIsEnabled({storeMenuEnabled:true}),false);
+ assert.equal(storefrontIsEnabled({storeMenuEnabled:false,storeHomePosterFileId:'file'}),false);
  assert.equal(storefrontIsEnabled({}),false);
  const handler=readFileSync(new URL('../../src/bot/handlers/store.handler.js',import.meta.url),'utf8');
  assert.match(handler,/bot\.action\(\/\^store:/);
@@ -189,4 +190,9 @@ test('store poster removal disables visibility atomically in both admin entry po
  const admin=readFileSync(new URL('../../src/bot/handlers/admin.handler.js',import.meta.url),'utf8');
  assert.match(store,/saveSettings\(ctx,\[\[slot\.fileKey,null\],\.\.\.\(key==='storeHome'\?/);
  assert.match(admin,/saveBotSettingsFromAdmin\(ctx,\[\[s\.fileKey,null\],\.\.\.\(ctx\.match\[1\]==='storeHome'\?/);
+});
+
+test('main menu hides storefront unless both visibility and the required poster are configured',()=>{
+ const menu=readFileSync(new URL('../../src/bot/helpers/user-menu.js',import.meta.url),'utf8');
+ assert.match(menu,/store:settings\.storeMenuEnabled&&Boolean\(settings\.storeHomePosterFileId\)/);
 });
