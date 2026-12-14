@@ -15,6 +15,7 @@ function fakeDatabase(target,activeGeneralManagers=[target]){
       if(sql.startsWith('UPDATE admin_users SET role=')){state.target.role=params[0];state.updates.push(params);return [{affectedRows:1},[]];}
       if(sql.startsWith('UPDATE admin_users SET is_active=')){state.target.is_active=params[0];state.updates.push(params);return [{affectedRows:1},[]];}
       if(sql.startsWith('INSERT INTO admin_role_events')){state.events.push(params);return [{insertId:1},[]];}
+      if(sql.startsWith('DELETE FROM '))return [{affectedRows:1},[]];
       throw new Error('Unexpected SQL: '+sql);
     }
   };
@@ -58,7 +59,7 @@ test('admin deactivation writes state and audit event in one transaction',async(
 
 
 function fakeAssignDatabase({target=null,role='campaign_manager',activeGeneralManagers=[],createdAt=new Date(),lastUpdateId=100}={}){
-  const state={target:target?{...target}:null,session:{role,created_at:createdAt,last_update_id:lastUpdateId},activeGeneralManagers:activeGeneralManagers.map(x=>({...x})),events:[],commits:0,rollbacks:0,inserts:[]};
+  const state={target:target?{...target}:null,session:{telegram_user_id:'99999',role,created_at:createdAt,last_update_id:lastUpdateId},activeGeneralManagers:activeGeneralManagers.map(x=>({...x})),events:[],commits:0,rollbacks:0,inserts:[]};
   const connection={
     async beginTransaction(){},
     async commit(){state.commits++;},
@@ -71,7 +72,7 @@ function fakeAssignDatabase({target=null,role='campaign_manager',activeGeneralMa
       if(sql.startsWith('UPDATE admin_users SET role=')){state.target.role=params[0];return [{affectedRows:1},[]];}
       if(sql.startsWith('INSERT INTO admin_users')){state.target={telegram_user_id:params[0],role:params[1],is_active:params[2],added_by:params[3]};state.inserts.push(params);return [{insertId:1},[]];}
       if(sql.startsWith('INSERT INTO admin_role_events')){state.events.push(params);return [{insertId:1},[]];}
-      if(sql.startsWith('DELETE FROM admin_role_sessions')){if(state.session&&(params.length===1||state.session.role===params[1])){state.session=null;return [{affectedRows:1},[]];}return [{affectedRows:0},[]];}
+      if(sql.startsWith('DELETE FROM admin_role_sessions')){if(state.session&&state.session.telegram_user_id===params[0]&&(params.length===1||state.session.role===params[1])){state.session=null;return [{affectedRows:1},[]];}return [{affectedRows:0},[]];}
       if(sql.startsWith('DELETE FROM '))return [{affectedRows:1},[]];
       throw new Error('Unexpected SQL: '+sql);
     }
