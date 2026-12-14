@@ -5,6 +5,9 @@ import {roleHasPermission,rolePermissions,assignableRoles} from '../../src/modul
 test('super admin has every permission',()=>{
   for(const permission of ['dashboard.read','campaign.write','participant.manage','payment.review','support.manage','report.read'])assert.equal(roleHasPermission('super_admin',permission),true);
 });
+test('general manager has every operational permission',()=>{
+  for(const permission of ['dashboard.read','campaign.read','campaign.write','campaign.draw','participant.read','participant.directory.read','participant.export','participant.manage','payment.read','payment.review','payment.settings','payment.export','support.read','support.reply','support.manage','report.read','discount.manage','discount.redeem','store.manage'])assert.equal(roleHasPermission('general_manager',permission),true);
+});
 test('campaign manager is limited to campaigns and participant read',()=>{
   assert.equal(roleHasPermission('campaign_manager','campaign.write'),true);
   assert.equal(roleHasPermission('campaign_manager','participant.read'),true);
@@ -28,5 +31,5 @@ test('store manager has access only to storefront management',()=>{
   for(const permission of ['dashboard.read','campaign.write','campaign.read','participant.read','participant.export','payment.read','payment.review','payment.settings','support.read','support.reply','support.manage','report.read','discount.manage','discount.redeem'])assert.equal(roleHasPermission('store_manager',permission),false);
 });
 test('super admin and store manager are assignable only through the super-admin role UI',()=>{
-  assert.deepEqual(assignableRoles,['store_manager','campaign_manager','finance_manager','support_agent','super_admin']);
+  assert.deepEqual(assignableRoles,['store_manager','campaign_manager','finance_manager','support_agent','general_manager']);
 });
