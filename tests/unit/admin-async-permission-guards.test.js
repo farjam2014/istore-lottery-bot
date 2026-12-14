@@ -53,12 +53,12 @@ test('manager and role administration is restricted to environment-configured sy
   const end=source.indexOf("bot.action('admin:system'",start);
   const roleHandlers=source.slice(start,end);
   assert.ok(roleHandlers.length>0);
-  assert.ok(roleHandlers.includes('isConfiguredSuperAdmin(ctx.from.id)'));
+  assert.ok(roleHandlers.includes('isConfiguredSystemOwner(ctx.from.id)'));
   assert.doesNotMatch(roleHandlers,/hasPermission\(ctx\.from\.id,'\*'\)/);
   assert.match(roleHandlers,/مدیر کل/);
 });
 test('general manager gets full operational menu but never the manager-and-roles button',()=>{
   assert.ok(source.includes("role==='general_manager'"));
-  assert.ok(source.includes("if(role==='super_admin')buttons.push(Markup.button.callback('🛡 مدیران و نقش‌ها','admin:roles'))"));
+  assert.ok(source.includes("if(role==='system_owner')buttons.push(Markup.button.callback('🛡 مدیران و نقش‌ها','admin:roles'))"));
   assert.ok(source.includes("if(role==='super_admin'||role==='general_manager')buttons.push(Markup.button.callback('⚙️ تنظیمات ربات'"));
 });
