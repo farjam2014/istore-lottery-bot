@@ -2098,6 +2098,15 @@ test('administrator code exception is limited to one approved order and does not
   }
 });
 
+test('MySQL integration: a clean storefront migration does not seed default categories',{skip:!enabled},async()=>{
+  const {pool}=await import('../../src/database/pool.js');
+  const {migrate}=await import('../../src/database/migrate.js');
+  await migrate();
+  const [[products]]=await pool.execute('SELECT COUNT(*) AS total FROM store_products');
+  const [[categories]]=await pool.execute('SELECT COUNT(*) AS total FROM store_categories');
+  if(Number(products.total)===0)assert.equal(Number(categories.total),0,'A clean store must not create default categories.');
+});
+
 test('MySQL integration: storefront session activity refreshes before the replay cursor advances',{skip:!enabled},async()=>{
   const {pool}=await import('../../src/database/pool.js');
   const {migrate}=await import('../../src/database/migrate.js');
