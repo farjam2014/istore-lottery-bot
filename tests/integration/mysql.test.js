@@ -2153,6 +2153,37 @@ test('MySQL integration: concurrent storefront category moves serialize sibling 
   }
 });
 
+test('MySQL integration: role-change cleanup removes every additional admin workflow session',{skip:!enabled},async()=>{
+  const {pool}=await import('../../src/database/pool.js');
+  const {migrate}=await import('../../src/database/migrate.js');
+  const {clearAdminTextSessions}=await import('../../src/modules/admin/admin-text-sessions.js');
+  const telegramUserId=String(8800000000000000n+(BigInt(Date.now())%100000n));
+  const tables=[
+    'bot_menu_button_admin_sessions',
+    'broadcast_admin_sessions',
+    'campaign_broadcast_admin_sessions',
+    'discount_admin_sessions',
+    'discount_code_search_sessions',
+    'discount_offer_message_admin_sessions'
+  ];
+  try{
+    await migrate();
+    await pool.execute("INSERT INTO bot_menu_button_admin_sessions(telegram_user_id,step,button_id,payload,last_update_id) VALUES(?,'create_title',NULL,JSON_OBJECT(),1)",[telegramUserId]);
+    await pool.execute("INSERT INTO broadcast_admin_sessions(telegram_user_id,mode,last_update_id) VALUES(?,'copy',1)",[telegramUserId]);
+    await pool.execute("INSERT INTO campaign_broadcast_admin_sessions(telegram_user_id,step,last_update_id) VALUES(?,'audience',1)",[telegramUserId]);
+    await pool.execute("INSERT INTO discount_admin_sessions(telegram_user_id,step,payload,last_update_id) VALUES(?,'offer_group',JSON_OBJECT(),1)",[telegramUserId]);
+    await pool.execute("INSERT INTO discount_code_search_sessions(telegram_user_id,last_update_id) VALUES(?,1)",[telegramUserId]);
+    await pool.execute("INSERT INTO discount_offer_message_admin_sessions(telegram_user_id,step,payload,last_update_id) VALUES(?,'message_template_text',JSON_OBJECT(),1)",[telegramUserId]);
+    await clearAdminTextSessions({telegramUserId,executor:pool});
+    for(const table of tables){
+      const [[row]]=await pool.execute('SELECT COUNT(*) AS total FROM '+table+' WHERE telegram_user_id=?',[telegramUserId]);
+      assert.equal(Number(row.total),0,'Role-change cleanup must clear '+table+'.');
+    }
+  }finally{
+    for(const table of tables)await pool.execute('DELETE FROM '+table+' WHERE telegram_user_id=?',[telegramUserId]);
+  }
+});
+
 test('MySQL integration: paid sequential-only order reserves capacity and issues five-digit codes after approval',{skip:!enabled},async(t)=>{
   const db=process.env.MYSQL_DATABASE||'';assert.match(db,/_ci$|_test$/);
   const {pool}=await import('../../src/database/pool.js');
