@@ -95,7 +95,7 @@ async function showProductList(ctx,category,page=0){
   if(category==='new_phone'||category==='used_phone')buttons.push([Markup.button.callback('بازگشت به انتخاب گوشی','store:phones')]);
   buttons.push(...baseButtons());
   const settings=await getBotSettings(),key=category==='accessory'?'accessories':'phone';
-  const file=settings[PHOTO_SETTINGS[key].file]||settings.storeHomePosterFileId;
+  const file=settings[PHOTO_SETTINGS[key].file]||storeBasePhoto(settings,ctx);
   const caption='فهرست '+CATEGORY_LABELS[category]+'\nمحصول را برای مشاهده تصویر و توضیحات انتخاب کنید.\nصفحه '+(current+1)+' از '+pages;
   return renderPhoto(ctx,file,caption,keyboard(buttons));
 }
