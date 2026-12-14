@@ -24,9 +24,11 @@ const denied=ctx=>ctx.answerCbQuery('فقط مدیر کل به مدیریت فر
 function keyboard(rows){return Markup.inlineKeyboard(rows);}
 function baseButtons(){return [[Markup.button.callback('بازگشت به فروشگاه','store:home')],[Markup.button.callback('بازگشت به منوی اصلی','user:home')]];}
 function sectionCaption(settings,key){const s=PHOTO_SETTINGS[key];return settings[s.caption]??s.fallback;}
+function storeBasePhoto(settings,ctx){return settings.storeHomePosterFileId||ctx.callbackQuery?.message?.photo?.at(-1)?.file_id||null;}
 async function showStoreHome(ctx,{initial=false}={}){
   const settings=await getBotSettings();
-  if(!settings.storeHomePosterFileId){
+  const basePhoto=storeBasePhoto(settings,ctx);
+  if(!basePhoto){
     if(ctx.callbackQuery)return ctx.answerCbQuery('فروشگاه هنوز آماده نشده است. پوستر اصلی باید توسط مدیریت ثبت شود.',{show_alert:true});
     return ctx.reply('فروشگاه در حال آماده‌سازی است.');
   }
@@ -35,10 +37,10 @@ async function showStoreHome(ctx,{initial=false}={}){
     [Markup.button.callback('💳 شرایط اقساط','store:installments')],
     [Markup.button.callback('بازگشت به منوی اصلی','user:home')]
   ];
-  return renderPhoto(ctx,settings.storeHomePosterFileId,sectionCaption(settings,'home'),keyboard(rows),{initial});
+  return renderPhoto(ctx,basePhoto,sectionCaption(settings,'home'),keyboard(rows),{initial});
 }
 async function showAccessoriesLanding(ctx){
-  const settings=await getBotSettings(),file=settings.storeAccessoriesPosterFileId||settings.storeHomePosterFileId;
+  const settings=await getBotSettings(),file=settings.storeAccessoriesPosterFileId||storeBasePhoto(settings,ctx);
   const caption=sectionCaption(settings,'accessories');
   return renderPhoto(ctx,file,caption,keyboard([
     [Markup.button.callback('مشاهده محصولات جانبی','store:category:accessory')],
@@ -47,7 +49,7 @@ async function showAccessoriesLanding(ctx){
   ]));
 }
 async function showPhoneTypes(ctx){
-  const settings=await getBotSettings(),file=settings.storePhonePosterFileId||settings.storeHomePosterFileId;
+  const settings=await getBotSettings(),file=settings.storePhonePosterFileId||storeBasePhoto(settings,ctx);
   const caption=sectionCaption(settings,'phone');
   return renderPhoto(ctx,file,caption,keyboard([
     [Markup.button.callback('گوشی نو','store:category:new_phone')],
@@ -59,7 +61,7 @@ async function showPhoneTypes(ctx){
 async function showEmptyCategory(ctx,category){
   const settings=await getBotSettings();
   const key=category==='accessory'?'accessories':category==='new_phone'||category==='used_phone'?'phone':'home';
-  const file=settings[PHOTO_SETTINGS[key].file]||settings.storeHomePosterFileId;
+  const file=settings[PHOTO_SETTINGS[key].file]||storeBasePhoto(settings,ctx);
   const caption=(settings[PHOTO_SETTINGS[key].caption]??PHOTO_SETTINGS[key].fallback)+'\n\nدر حال حاضر محصول فعالی در این دسته ثبت نشده است.';
   const rows=[];
   if(category==='new_phone'||category==='used_phone')rows.push([Markup.button.callback('بازگشت به انتخاب گوشی','store:phones')]);
@@ -98,7 +100,7 @@ async function showProductList(ctx,category,page=0){
   return renderPhoto(ctx,file,caption,keyboard(buttons));
 }
 async function showInstallments(ctx){
-  const settings=await getBotSettings(),file=settings.storeInstallmentsPosterFileId||settings.storeHomePosterFileId;
+  const settings=await getBotSettings(),file=settings.storeInstallmentsPosterFileId||storeBasePhoto(settings,ctx);
   return renderPhoto(ctx,file,sectionCaption(settings,'installments'),keyboard(baseButtons()));
 }
 async function showAdminHome(ctx){
