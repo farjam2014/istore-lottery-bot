@@ -2,9 +2,10 @@ import {config} from '../../config/env.js';
 import {pool} from '../../database/pool.js';
 import {roleHasPermission,rolePermissions,assignableRoles} from './permissions.js';
 
-export function isConfiguredSuperAdmin(telegramId){return config.adminIds.has(String(telegramId));}
+export function isConfiguredSystemOwner(telegramId){return config.adminIds.has(String(telegramId));}
+export const isConfiguredSuperAdmin=isConfiguredSystemOwner;
 export async function getAdminRole(telegramId){
-  if(isConfiguredSuperAdmin(telegramId))return {role:'super_admin',is_active:1,source:'environment'};
+  if(isConfiguredSystemOwner(telegramId))return {role:'system_owner',is_active:1,source:'environment'};
   const [[row]]=await pool.execute('SELECT role,is_active,display_name FROM admin_users WHERE telegram_user_id=?',[String(telegramId)]);
   return row||null;
 }

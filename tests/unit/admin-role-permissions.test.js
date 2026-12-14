@@ -15,3 +15,7 @@ test('campaign manager cannot approve or reject payment receipts',()=>{
 test('support agent cannot access payment review operations',()=>{
   assert.equal(roleHasPermission('support_agent','payment.review'),false);
 });
+
+test('general manager receives the former super-admin operational permission set',()=>{
+  for(const permission of ['dashboard.read','campaign.write','campaign.draw','participant.manage','payment.review','payment.settings','support.manage','report.read','discount.manage','store.manage'])assert.equal(roleHasPermission('general_manager',permission),true);
+});
