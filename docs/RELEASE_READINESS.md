@@ -218,14 +218,24 @@ Do not label the release READY until the latest-head CI, production read-only in
 The following items require independent host, account, or business verification. A green GitHub Actions run does not close them.
 
 - [ ] Confirm Public repository visibility is intentional; complete a full-history secret scan and rotate any credential ever committed.
-- [ ] Enable branch protection on `main` and `release/ustore-unified`: required PR review, exact CI checks, up-to-date branches, resolved conversations, and no force-push/deletion.
+- [ ] Enable branch protection on the actual production base branch `ux/production-base-ed490` (GitHub branch listing currently reports `protected: false`), plus `main` and `release/ustore-unified`: require PR review, the exact CI check, up-to-date branches, resolved conversations, and prohibit force-push/deletion. The connected GitHub integration can read the branch listing but cannot administer branch-protection settings; configure this manually in repository Settings.
 - [ ] Verify no Production self-hosted runner remains registered or online in GitHub repository Settings → Actions → Runners; remove the host-side runner service and any privileged service-management path it could invoke. Host-side checks cannot prove the remote registration list is empty.
 - [ ] Verify the Production runtime MySQL account has only DML privileges on the application schema and no global or other-schema grants; provision and protect a separate migration-only account.
 - [ ] Verify automated database backups are scheduled, encrypted at rest, access-controlled, retained under an approved schedule, and monitored. Do not treat `.sql.gz` compression as encryption; the host preflight must report `plaintext_database_backup_artifacts=0` and at least one encrypted backup artifact.
 - [ ] Verify draw-seed key backups are encrypted, mapped by key ID, independently recoverable, and have no unnecessary plaintext copies.
 - [ ] Confirm whether the live inventory contains any prepared draws or encrypted seeds. If none exist, record that fact in the read-only inventory; do not waive backup or restore requirements without fresh explicit approval. If any exist, preserve and verify them before migration.
 - [ ] Review Outbox payload access and retention separately.
-- [ ] Complete live Telegram private-chat and Telegram Business acceptance tests. If paid campaigns are enabled, test the manual bank-card/receipt review and code-issuance flow end to end; there is no payment gateway in this release.
+- [ ] Complete live Telegram private-chat acceptance using a dedicated test bot/account. CI now exercises registered Telegraf `handleUpdate` routing for storefront callbacks, private text and photo messages, role authorization, and rejection of group messages using stubbed Telegram API/DB adapters; this is not a live Telegram acceptance test.
+- [ ] Telegram Business integration is not supported by this release: the pinned Telegraf 4.16.3 Context/Composer API does not expose `business_message`/`business_connection` handling, and this application does not propagate `business_connection_id` on outbound messages. Do not connect a Telegram Business account to this bot. If Business support is required, treat it as a separate feature with a Telegraf/API upgrade, explicit inbound/outbound routing, and dedicated acceptance tests.
+- [ ] If paid campaigns are enabled, test the manual bank-card/receipt review and code-issuance flow end to end; there is no payment gateway in this release.
 - [ ] Rehearse the migration against a disposable schema/fixture. A restored Production-data clone may be considered only after fresh explicit approval of the data-preservation decision and a read-only inventory confirming the exact scope; absent that approval, preserve the existing data and rehearse against a protected clone or fixture.
 - [ ] Do not claim operator-independent randomness: the server operator controls the draw-seed key. The verifier checks the committed candidate set and deterministic selection, not completeness of eligibility or an external randomness beacon.
 - [ ] Treat proof artifacts as pseudonymous, not anonymous: they contain internal participant IDs. The verifier does not fetch or authenticate the publication URL. Do not publish raw proof artifacts broadly until privacy/legal approval or a pseudonymization design is in place.
+
+
+## 11. PR #102 handler routing test clarification
+
+- `tests/unit/store-handler-routing.test.js` runs actual Telegraf `bot.handleUpdate` with synthetic Telegram Update objects. It covers store-manager authorization, finance-manager denial, fail-closed storefront visibility, private text/photo session handling, and group-chat rejection.
+- Telegram API calls are stubbed at the Telegraf `Telegram.prototype.callApi` boundary; database calls use isolated test doubles. No real Telegram account, bot token, or network request is used.
+- This is deterministic handler/middleware integration coverage, not an end-to-end Telegram service acceptance test.
+- Telegram Business is explicitly out of scope and unsupported in the current pinned Telegraf integration; do not infer support from successful private-chat tests.
