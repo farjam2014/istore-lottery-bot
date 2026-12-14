@@ -277,12 +277,13 @@ const userMenuDisplaySlots={
   support:{title:'پشتیبانی',enabledKey:BOT_SETTING_KEYS.supportMenuEnabled,enabledProp:'supportMenuEnabled',layoutKey:BOT_SETTING_KEYS.supportMenuLayout,layoutProp:'supportMenuLayout'},
   store:{title:'فروشگاه',enabledKey:BOT_SETTING_KEYS.storeMenuEnabled,enabledProp:'storeMenuEnabled',layoutKey:BOT_SETTING_KEYS.storeMenuLayout,layoutProp:'storeMenuLayout'}
 };
-async function saveBotSettingFromAdmin(ctx,key,value){
-  const c=await pool.getConnection();
-  try{await c.beginTransaction();await setBotSetting({key,value,adminTelegramId:ctx.from.id,executor:c});await c.commit();}
-  catch(error){try{await c.rollback();}catch{}throw error;}
-  finally{c.release();}
+async function saveBotSettingsFromAdmin(ctx,entries){
+   const c=await pool.getConnection();
+   try{await c.beginTransaction();for(const [key,value] of entries)await setBotSetting({key,value,adminTelegramId:ctx.from.id,executor:c});await c.commit();}
+   catch(error){try{await c.rollback();}catch{}throw error;}
+   finally{c.release();}
 }
+async function saveBotSettingFromAdmin(ctx,key,value){return saveBotSettingsFromAdmin(ctx,[[key,value]]);}
 async function showBotSettingsMenu(ctx){
   const s=await getBotSettings();
   return respond(ctx,'⚙️ تنظیمات ربات\n\nمتن فعلی دکمه «کمپین‌ها»: '+s.campaignsMenuButtonText,Markup.inlineKeyboard([
@@ -412,7 +413,7 @@ export function registerAdminHandlers(bot){
   bot.action(/^admin:bot-settings:poster:caption:(start|home|campaigns|orders|codes|account|history|discounts|support|storeHome|storeInstallments)$/,async ctx=>{const s=botPosterSlots[ctx.match[1]];return beginBotSettingsInput(ctx,s.captionKey,'text','کپشن زیر پوستر را ارسال کنید؛ حداکثر ۱۰۲۴ نویسه. برای کپشن خالی «-» بفرستید.');});
   bot.action(/^admin:bot-settings:poster:preview:(start|home|campaigns|orders|codes|account|history|discounts|support|storeHome|storeInstallments)$/,async ctx=>{if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);await ctx.answerCbQuery();const s=botPosterSlots[ctx.match[1]],v=await getBotSettings();if(!v[s.fileProp])return respond(ctx,'برای این جایگاه تصویری ثبت نشده است.');return ctx.replyWithPhoto(v[s.fileProp],{caption:v[s.captionProp]??s.defaultCaption??s.title});});
   bot.action(/^admin:bot-settings:poster:delete:(start|home|campaigns|orders|codes|account|history|discounts|support|storeHome|storeInstallments)$/,async ctx=>{if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);const s=botPosterSlots[ctx.match[1]];await ctx.answerCbQuery();return respond(ctx,'تصویر «'+s.title+'» حذف شود؟',Markup.inlineKeyboard([[Markup.button.callback('تأیید حذف','admin:bot-settings:poster:delete-confirm:'+ctx.match[1])],[Markup.button.callback('انصراف','admin:bot-settings:poster:'+ctx.match[1])]]));});
-  bot.action(/^admin:bot-settings:poster:delete-confirm:(start|home|campaigns|orders|codes|account|history|discounts|support|storeHome|storeInstallments)$/,async ctx=>{if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);const s=botPosterSlots[ctx.match[1]];await saveBotSettingFromAdmin(ctx,s.fileKey,null);if(ctx.match[1]==='storeHome')await saveBotSettingFromAdmin(ctx,BOT_SETTING_KEYS.storeMenuEnabled,'0');await ctx.answerCbQuery(ctx.match[1]==='storeHome'?'پوستر حذف شد و دکمه فروشگاه نیز خاموش شد.':'تصویر حذف شد.');return showBotPosterSlot(ctx,ctx.match[1]);});
+  bot.action(/^admin:bot-settings:poster:delete-confirm:(start|home|campaigns|orders|codes|account|history|discounts|support|storeHome|storeInstallments)$/,async ctx=>{if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);const s=botPosterSlots[ctx.match[1]];await saveBotSettingsFromAdmin(ctx,[[s.fileKey,null],...(ctx.match[1]==='storeHome'?[[BOT_SETTING_KEYS.storeMenuEnabled,'0']]:[])]);await ctx.answerCbQuery(ctx.match[1]==='storeHome'?'پوستر حذف شد و دکمه فروشگاه نیز خاموش شد.':'تصویر حذف شد.');return showBotPosterSlot(ctx,ctx.match[1]);});
   bot.action(/^admin:bot-settings:poster:caption-clear:(start|home|campaigns|orders|codes|account|history|discounts|support|storeHome|storeInstallments)$/,async ctx=>{if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);const s=botPosterSlots[ctx.match[1]];await saveBotSettingFromAdmin(ctx,s.captionKey,'');await ctx.answerCbQuery('کپشن پاک شد.');return showBotPosterSlot(ctx,ctx.match[1]);});
   bot.action(/^admin:bot-settings:poster:caption-reset:(start|home|campaigns|orders|codes|account|history|discounts|support|storeHome|storeInstallments)$/,async ctx=>{if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);const s=botPosterSlots[ctx.match[1]];await saveBotSettingFromAdmin(ctx,s.captionKey,null);await ctx.answerCbQuery('کپشن پیش‌فرض بازگردانده شد.');return showBotPosterSlot(ctx,ctx.match[1]);});
   bot.action(/^admin:bot-settings:cancel:(\d{1,16})$/,async ctx=>{if(!(await hasPermission(ctx.from.id,'*')))return deny(ctx);return cancelBotSettingsInput(ctx,Number(ctx.match[1]));});
