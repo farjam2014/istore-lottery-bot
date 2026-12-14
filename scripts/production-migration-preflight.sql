@@ -106,7 +106,7 @@ FROM campaign_draws
 WHERE status='prepared';
 
 -- General-manager role migration readiness. This remains safe before the admin-role tables exist.
-SELECT expected.table_name,
+SELECT role_tables.table_name,
        actual.COLUMN_TYPE AS role_column_type,
        CASE
          WHEN actual.COLUMN_TYPE IS NULL THEN 'PENDING_MIGRATION_004'
@@ -116,12 +116,12 @@ SELECT expected.table_name,
 FROM (
   SELECT 'admin_users' AS table_name
   UNION ALL SELECT 'admin_role_sessions'
-) expected
+) role_tables
 LEFT JOIN information_schema.COLUMNS actual
   ON actual.TABLE_SCHEMA=DATABASE()
- AND actual.TABLE_NAME=expected.table_name
+ AND actual.TABLE_NAME=role_tables.table_name
  AND actual.COLUMN_NAME='role'
-ORDER BY expected.table_name;
+ORDER BY role_tables.table_name;
 
 SET @preflight_admin_users_exists := (
   SELECT COUNT(*)=1 FROM information_schema.TABLES
