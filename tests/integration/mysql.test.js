@@ -314,7 +314,8 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
       '20261213_001_campaign_code_generation_mode.sql',
       '20261214_001_store_catalog.sql',
       '20261214_002_dynamic_store_categories.sql',
-      '20261214_003_admin_store_roles.sql'
+      '20261214_003_admin_store_roles.sql',
+      '20261214_004_restore_legacy_super_admin_enum.sql'
     ]){
       const [[record]]=await pool.execute('SELECT checksum FROM schema_migrations WHERE version=?',[version]);
       assert.match(record?.checksum||'',/^[a-f0-9]{64}$/,'Missing migration history record: '+version);
@@ -409,6 +410,8 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
           [retentionParticipantId,retentionParticipantId,retentionParticipantId]
         );
       }
+      // A real crash before migration 003 is recorded cannot have applied its follow-up 004.
+      if(version==='20261214_003_admin_store_roles.sql')await pool.execute("DELETE FROM schema_migrations WHERE version='20261214_004_restore_legacy_super_admin_enum.sql'");
       await pool.execute('DELETE FROM schema_migrations WHERE version=?',[version]);
       await migrate();
       if(version==='20261209_002_profile_change_request_value_retention.sql'){
