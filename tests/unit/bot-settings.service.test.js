@@ -51,3 +51,26 @@ test('updates persist the value and append an audit event',async()=>{
   assert.equal(calls.length,2);assert.match(calls[0].sql,/INSERT INTO bot_settings/);assert.match(calls[1].sql,/INSERT INTO admin_audit_log/);
   assert.equal(JSON.parse(calls[1].params[4]).settingKey,BOT_SETTING_KEYS.homeMenuPosterCaption);
 });
+
+test('new user-section poster and menu-label settings have independent defaults',async()=>{
+  const settings=await getBotSettings({async execute(){return [[],[]];}});
+  assert.deepEqual([
+    settings.ordersPosterFileId,settings.ordersPosterCaption,settings.codesPosterFileId,settings.codesPosterCaption,
+    settings.accountPosterFileId,settings.accountPosterCaption,settings.historyPosterFileId,settings.historyPosterCaption,
+    settings.discountsPosterFileId,settings.discountsPosterCaption,settings.supportPosterFileId,settings.supportPosterCaption
+  ],Array(12).fill(null));
+  assert.deepEqual([
+    settings.ordersMenuButtonText,settings.codesMenuButtonText,settings.accountMenuButtonText,
+    settings.historyMenuButtonText,settings.discountsMenuButtonText,settings.supportMenuButtonText
+  ],['🧾 سفارش‌ها','🎟 کدهای من','👤 حساب کاربری','📚 سوابق شرکت من','🎫 تخفیف‌های من','💬 پشتیبانی']);
+});
+
+test('all user-section poster IDs, captions, and menu labels pass the same validation limits',()=>{
+  const photoKeys=[BOT_SETTING_KEYS.ordersPosterFileId,BOT_SETTING_KEYS.codesPosterFileId,BOT_SETTING_KEYS.accountPosterFileId,BOT_SETTING_KEYS.historyPosterFileId,BOT_SETTING_KEYS.discountsPosterFileId,BOT_SETTING_KEYS.supportPosterFileId];
+  const captionKeys=[BOT_SETTING_KEYS.ordersPosterCaption,BOT_SETTING_KEYS.codesPosterCaption,BOT_SETTING_KEYS.accountPosterCaption,BOT_SETTING_KEYS.historyPosterCaption,BOT_SETTING_KEYS.discountsPosterCaption,BOT_SETTING_KEYS.supportPosterCaption];
+  const buttonKeys=[BOT_SETTING_KEYS.ordersMenuButtonText,BOT_SETTING_KEYS.codesMenuButtonText,BOT_SETTING_KEYS.accountMenuButtonText,BOT_SETTING_KEYS.historyMenuButtonText,BOT_SETTING_KEYS.discountsMenuButtonText,BOT_SETTING_KEYS.supportMenuButtonText];
+  for(const key of photoKeys)assert.equal(validateBotSetting(key,'telegram-file-id'),'telegram-file-id');
+  for(const key of captionKeys)assert.equal(validateBotSetting(key,'کپشن'),'کپشن');
+  for(const key of buttonKeys)assert.equal(validateBotSetting(key,'  عنوان جدید  '),'عنوان جدید');
+  for(const key of buttonKeys)assert.throws(()=>validateBotSetting(key,' '.repeat(3)),/۱ تا ۶۴/);
+});
