@@ -5,7 +5,7 @@ import {screenWithPoster,screenWithoutPoster} from './poster-screen.js';
 
 export async function showUserMenu(ctx,text,{screenReply}={}){
   const [settings,customButtons]=await Promise.all([getBotSettings(),listBotMenuButtons({activeOnly:true})]);
-  const keyboard=userMenuKeyboard(settings.campaignsMenuButtonText,customButtons);
+  const keyboard=userMenuKeyboard(settings.campaignsMenuButtonText,customButtons,{orders:settings.ordersMenuButtonText,codes:settings.codesMenuButtonText,account:settings.accountMenuButtonText,history:settings.historyMenuButtonText,discounts:settings.discountsMenuButtonText,support:settings.supportMenuButtonText});
   if(ctx.callbackQuery?.message){
     if(settings.homeMenuPosterFileId)return screenWithPoster(ctx,settings.homeMenuPosterFileId,settings.homeMenuPosterCaption??text,keyboard);
     if(screenReply)return screenWithoutPoster(ctx,text,keyboard,screenReply);
