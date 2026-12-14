@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createStoreCategory,createStoreProduct,deleteStoreCategory,listStoreCategories,listStoreProducts,setStoreProductCategories,updateStoreProduct,moveStoreCategory} from '../../src/modules/store/store.service.js';
 import {renderStorePhoto} from '../../src/bot/helpers/store-screen.js';
 import {readFileSync} from 'node:fs';
+import {userMenuKeyboard} from '../../src/bot/keyboards/user.keyboard.js';
 
 test('store category listing is dynamic, parent-scoped, active-only by default, and ordered',async()=>{
  let call;const db={async execute(sql,params){call={sql,params};return [[{id:4,parent_id:2,title:'گوشی نو'}],[]];}};
@@ -154,10 +155,9 @@ test('category reorder locks sibling rows in stable primary-key order',()=>{
 });
 
 test('store menu keeps after-lottery custom buttons directly after campaigns',()=>{
- const keyboard=readFileSync(new URL('../../src/bot/keyboards/user.keyboard.js',import.meta.url),'utf8');
- const campaigns=keyboard.indexOf("{slot:'campaigns'");
- const custom=keyboard.indexOf('...afterLottery.map');
- const store=keyboard.indexOf("{slot:'store'");
- assert.ok(campaigns>=0&&custom>campaigns&&store>custom);
- assert.ok(keyboard.includes("callback:'user:store',layout:'full'"));
+ const keyboard=userMenuKeyboard('کمپین‌ها',[{id:7,title:'دکمه سفارشی',placement:'after_lottery'}],{}, {enabled:{store:true}});
+ const labels=keyboard.reply_markup.inline_keyboard.flat().map(button=>button.text);
+ assert.equal(labels[0],'کمپین‌ها');
+ assert.equal(labels[1],'دکمه سفارشی');
+ assert.equal(labels[2],'🛍 فروشگاه');
 });
