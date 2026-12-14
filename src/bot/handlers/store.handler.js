@@ -104,7 +104,7 @@ async function showInstallments(ctx){
   return renderPhoto(ctx,file,sectionCaption(settings,'installments'),keyboard(baseButtons()));
 }
 async function showAdminHome(ctx){
-  const text='🛍 مدیریت فروشگاه\\n\\nدسته محصولات موردنظر را انتخاب کنید. پوسترها و کپشن‌های فروشگاه از بخش «مدیریت پوسترها» قابل تنظیم‌اند.';
+  const text='🛍 مدیریت فروشگاه\n\nدسته محصولات موردنظر را انتخاب کنید. پوسترها و کپشن‌های فروشگاه از بخش «مدیریت پوسترها» قابل تنظیم‌اند.';
   const markup=keyboard([
     [Markup.button.callback('📱 گوشی نو','admin:store:products:new_phone')],
     [Markup.button.callback('📱 گوشی دست دوم','admin:store:products:used_phone')],
