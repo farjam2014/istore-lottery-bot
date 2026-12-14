@@ -23,6 +23,7 @@ export const userMenuKeyboard=(campaignsButtonText='🎁 کمپین‌ها',cust
   const flushPair=()=>{if(paired.length){rows.push(paired);paired=[];}};
   for(const item of items){
     if(item.slot&&enabled[item.slot]===false)continue;
+    if(item.slot==='store'&&enabled.store!==true)continue;
     const mode=item.layout||layout[item.slot]||((item.slot==='campaigns'||item.slot==='discounts'||item.slot==='support')?'full':'paired');
     const button=Markup.button.callback(item.text,item.callback);
     if(mode==='full'){flushPair();rows.push([button]);continue;}
