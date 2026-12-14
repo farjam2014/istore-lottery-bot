@@ -9,7 +9,7 @@ export const userMenuKeyboard=(campaignsButtonText='🎁 کمپین‌ها',cust
   const items=[
     {slot:'campaigns',text:campaignsButtonText,callback:'user:campaigns'},
     ...afterLottery.map(button=>({slot:null,text:button.title,callback:'user:custom:'+button.id,layout:'full'})),
-    {slot:'store',text:buttonTexts.store||'🛍 فروشگاه',callback:'user:store',layout:'full'},
+    {slot:'store',text:buttonTexts.store||'🛍 فروشگاه',callback:'user:store'},
     {slot:'codes',text:buttonTexts.codes||'🎟 کدهای من',callback:'user:codes'},
     {slot:'orders',text:buttonTexts.orders||'🧾 سفارش‌ها',callback:'user:orders'},
     {slot:'history',text:buttonTexts.history||'📚 سوابق شرکت من',callback:'user:history'},
