@@ -101,3 +101,9 @@ test('store home respects an intentionally cleared poster caption',()=>{
  assert.match(handler,/storeHomePosterCaption\?\?['"]به فروشگاه خوش آمدید\./);
  assert.doesNotMatch(handler,/storeHomePosterCaption\s*\|\|/);
 });
+
+test('returning to the text-only main menu removes the storefront photo message',()=>{
+ const menu=readFileSync(new URL('../../src/bot/helpers/user-menu.js',import.meta.url),'utf8');
+ assert.match(menu,/return screenWithoutPoster\(ctx,text,keyboard/);
+ assert.doesNotMatch(menu,/editMessageCaption\(text,keyboard\)/);
+});
