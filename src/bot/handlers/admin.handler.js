@@ -231,7 +231,21 @@ async function showCampaignDetail(ctx,id){
 const botPosterSlots={
   start:{title:'پوستر صفحه شروع',fileKey:BOT_SETTING_KEYS.startPosterFileId,fileProp:'startPosterFileId',captionKey:BOT_SETTING_KEYS.startPosterCaption,captionProp:'startPosterCaption'},
   home:{title:'پوستر منوی اصلی',fileKey:BOT_SETTING_KEYS.homeMenuPosterFileId,fileProp:'homeMenuPosterFileId',captionKey:BOT_SETTING_KEYS.homeMenuPosterCaption,captionProp:'homeMenuPosterCaption'},
-  campaigns:{title:'پوستر فهرست کمپین‌ها',fileKey:BOT_SETTING_KEYS.campaignsListPosterFileId,fileProp:'campaignsListPosterFileId',captionKey:BOT_SETTING_KEYS.campaignsListPosterCaption,captionProp:'campaignsListPosterCaption'}
+  campaigns:{title:'پوستر فهرست کمپین‌ها',fileKey:BOT_SETTING_KEYS.campaignsListPosterFileId,fileProp:'campaignsListPosterFileId',captionKey:BOT_SETTING_KEYS.campaignsListPosterCaption,captionProp:'campaignsListPosterCaption'},
+  orders:{title:'پوستر سفارش‌ها',fileKey:BOT_SETTING_KEYS.ordersPosterFileId,fileProp:'ordersPosterFileId',captionKey:BOT_SETTING_KEYS.ordersPosterCaption,captionProp:'ordersPosterCaption'},
+  codes:{title:'پوستر کدهای من',fileKey:BOT_SETTING_KEYS.codesPosterFileId,fileProp:'codesPosterFileId',captionKey:BOT_SETTING_KEYS.codesPosterCaption,captionProp:'codesPosterCaption'},
+  account:{title:'پوستر حساب کاربری',fileKey:BOT_SETTING_KEYS.accountPosterFileId,fileProp:'accountPosterFileId',captionKey:BOT_SETTING_KEYS.accountPosterCaption,captionProp:'accountPosterCaption'},
+  history:{title:'پوستر سوابق شرکت من',fileKey:BOT_SETTING_KEYS.historyPosterFileId,fileProp:'historyPosterFileId',captionKey:BOT_SETTING_KEYS.historyPosterCaption,captionProp:'historyPosterCaption'},
+  discounts:{title:'پوستر تخفیف‌های من',fileKey:BOT_SETTING_KEYS.discountsPosterFileId,fileProp:'discountsPosterFileId',captionKey:BOT_SETTING_KEYS.discountsPosterCaption,captionProp:'discountsPosterCaption'},
+  support:{title:'پوستر پشتیبانی',fileKey:BOT_SETTING_KEYS.supportPosterFileId,fileProp:'supportPosterFileId',captionKey:BOT_SETTING_KEYS.supportPosterCaption,captionProp:'supportPosterCaption'}
+};
+const userMenuButtonSlots={
+  orders:{title:'سفارش‌ها',key:BOT_SETTING_KEYS.ordersMenuButtonText,prop:'ordersMenuButtonText',fallback:'🧾 سفارش‌ها'},
+  codes:{title:'کدهای من',key:BOT_SETTING_KEYS.codesMenuButtonText,prop:'codesMenuButtonText',fallback:'🎟 کدهای من'},
+  account:{title:'حساب کاربری',key:BOT_SETTING_KEYS.accountMenuButtonText,prop:'accountMenuButtonText',fallback:'👤 حساب کاربری'},
+  history:{title:'سوابق شرکت من',key:BOT_SETTING_KEYS.historyMenuButtonText,prop:'historyMenuButtonText',fallback:'📚 سوابق شرکت من'},
+  discounts:{title:'تخفیف‌های من',key:BOT_SETTING_KEYS.discountsMenuButtonText,prop:'discountsMenuButtonText',fallback:'🎫 تخفیف‌های من'},
+  support:{title:'پشتیبانی',key:BOT_SETTING_KEYS.supportMenuButtonText,prop:'supportMenuButtonText',fallback:'💬 پشتیبانی'}
 };
 async function saveBotSettingFromAdmin(ctx,key,value){
   const c=await pool.getConnection();
@@ -243,11 +257,18 @@ async function showBotSettingsMenu(ctx){
   const s=await getBotSettings();
   return respond(ctx,'⚙️ تنظیمات ربات\n\nمتن فعلی دکمه «کمپین‌ها»: '+s.campaignsMenuButtonText,Markup.inlineKeyboard([
     [Markup.button.callback('✏️ ویرایش متن دکمه «کمپین‌ها»','admin:bot-settings:campaigns-button')],
+    [Markup.button.callback('✏️ ویرایش متن دکمه‌های منوی کاربر','admin:bot-settings:menu-buttons')],
     [Markup.button.callback('🔘 کلیدهای سفارشی منوی کاربران','admin:custom-buttons')],
     [Markup.button.callback('📢 عضویت اجباری کانال','admin:bot-settings:membership')],
     [Markup.button.callback('🖼 مدیریت پوسترها','admin:bot-settings:posters')],
     [Markup.button.callback('↩️ بازگشت به مدیریت','admin:home')]
   ]));
+}
+async function showUserMenuButtonSettings(ctx){
+  const settings=await getBotSettings();
+  const rows=Object.entries(userMenuButtonSlots).map(([slot,target])=>[Markup.button.callback(target.title+' | '+settings[target.prop],'admin:bot-settings:menu-button:'+slot)]);
+  rows.push([Markup.button.callback('↩️ بازگشت به تنظیمات ربات','admin:bot-settings')]);
+  return respond(ctx,'✏️ ویرایش متن دکمه‌های منوی کاربر\nدکمه موردنظر را انتخاب کنید. شناسه داخلی و عملکرد هر دکمه ثابت می‌ماند:',Markup.inlineKeyboard(rows));
 }
 async function showCampaignMembershipSettings(ctx){
   const s=await getBotSettings();
@@ -266,6 +287,12 @@ async function showBotPosterSlots(ctx){
     [Markup.button.callback('پوستر صفحه شروع','admin:bot-settings:poster:start')],
     [Markup.button.callback('پوستر منوی اصلی','admin:bot-settings:poster:home')],
     [Markup.button.callback('پوستر فهرست کمپین‌ها','admin:bot-settings:poster:campaigns')],
+    [Markup.button.callback('پوستر سفارش‌ها','admin:bot-settings:poster:orders')],
+    [Markup.button.callback('پوستر کدهای من','admin:bot-settings:poster:codes')],
+    [Markup.button.callback('پوستر حساب کاربری','admin:bot-settings:poster:account')],
+    [Markup.button.callback('پوستر سوابق شرکت من','admin:bot-settings:poster:history')],
+    [Markup.button.callback('پوستر تخفیف‌های من','admin:bot-settings:poster:discounts')],
+    [Markup.button.callback('پوستر پشتیبانی','admin:bot-settings:poster:support')],
     [Markup.button.callback('↩️ بازگشت به تنظیمات ربات','admin:bot-settings')]
   ]));
 }
@@ -299,7 +326,7 @@ async function completeBotSettingsInput(ctx,inputType,value){
     if(isExpiredAdminWizardSession(session.updated_at)){await c.execute('DELETE FROM bot_settings_admin_sessions WHERE telegram_user_id=?',[id]);await c.commit();return respond(ctx,'نشست تنظیمات منقضی شد؛ دوباره شروع کنید.');}
     if(session.input_type!==inputType||isStaleAdminReplyUpdate(updateId,session.last_update_id)){await c.rollback();return respond(ctx,'این ورودی به مرحله فعلی تعلق ندارد یا قدیمی است.');}
     key=session.setting_key;
-    const normalizedValue=key===BOT_SETTING_KEYS.campaignsMenuButtonText&&value.trim()==='-'?null:value;
+    const normalizedValue=key.endsWith('_menu_button_text')&&value.trim()==='-'?null:value;
     await setBotSetting({key,value:normalizedValue,adminTelegramId:ctx.from.id,executor:c});
     const [deleted]=await c.execute('DELETE FROM bot_settings_admin_sessions WHERE telegram_user_id=? AND setting_key=? AND last_update_id=?',[id,key,session.last_update_id]);
     if(!deleted.affectedRows)throw new Error('نشست تنظیمات تغییر کرده است؛ عملیات انجام نشد.');
@@ -307,7 +334,8 @@ async function completeBotSettingsInput(ctx,inputType,value){
   }catch(error){try{await c.rollback();}catch{}return respond(ctx,error.message||'ذخیره تنظیمات انجام نشد.');}
   finally{c.release();}
   const slot=Object.keys(botPosterSlots).find(name=>botPosterSlots[name].fileKey===key||botPosterSlots[name].captionKey===key);
-  return slot?showBotPosterSlot(ctx,slot):showBotSettingsMenu(ctx);
+  const buttonSlot=Object.keys(userMenuButtonSlots).find(name=>userMenuButtonSlots[name].key===key);
+  return slot?showBotPosterSlot(ctx,slot):buttonSlot?showUserMenuButtonSettings(ctx):showBotSettingsMenu(ctx);
 }
 async function cancelBotSettingsInput(ctx,expected){
   if(isStaleAdminReplyUpdate(Number(ctx.update?.update_id),expected))return ctx.answerCbQuery('این دکمه مربوط به نشست قبلی است.',{show_alert:true});
@@ -324,8 +352,10 @@ export function registerAdminHandlers(bot){
   bot.action('admin:bot-settings:membership-channel-url',async ctx=>beginBotSettingsInput(ctx,BOT_SETTING_KEYS.campaignMembershipChannelUrl,'text','لینک عمومی یا دعوت کانال را ارسال کنید؛ مانند https://t.me/channel.'));
   bot.action('admin:bot-settings:membership-toggle',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);const settings=await getBotSettings();const next=!settings.campaignMembershipEnabled;if(next&&(!settings.campaignMembershipChannelId||!settings.campaignMembershipChannelUrl))return ctx.answerCbQuery('ابتدا شناسه و لینک کانال را ثبت کنید.',{show_alert:true});if(next){try{const me=await ctx.telegram.getMe();const botMember=await ctx.telegram.getChatMember(settings.campaignMembershipChannelId,me.id);if(!['administrator','creator'].includes(botMember?.status))return ctx.answerCbQuery('ربات باید در کانال مدیر باشد تا بتواند عضویت کاربران را بررسی کند.',{show_alert:true});}catch{return ctx.answerCbQuery('دسترسی ربات به کانال تأیید نشد. شناسه کانال و دسترسی مدیریتی ربات را بررسی کنید.',{show_alert:true});}}await saveBotSettingFromAdmin(ctx,BOT_SETTING_KEYS.campaignMembershipEnabled,next?'1':'0');await ctx.answerCbQuery(next?'عضویت اجباری فعال شد.':'عضویت اجباری غیرفعال شد.');return showCampaignMembershipSettings(ctx);});
   bot.action('admin:bot-settings:campaigns-button',async ctx=>beginBotSettingsInput(ctx,BOT_SETTING_KEYS.campaignsMenuButtonText,'text','متن جدید دکمه «کمپین‌ها» را ارسال کنید. حداکثر ۶۴ نویسه. برای بازگرداندن متن پیش‌فرض «🎁 کمپین‌ها»، علامت - را بفرستید.'));
+  bot.action('admin:bot-settings:menu-buttons',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return showUserMenuButtonSettings(ctx);});
+  bot.action(/^admin:bot-settings:menu-button:(orders|codes|account|history|discounts|support)$/,async ctx=>{const target=userMenuButtonSlots[ctx.match[1]];if(!target)return deny(ctx);return beginBotSettingsInput(ctx,target.key,'text','متن جدید دکمه «'+target.title+'» را ارسال کنید. حداکثر ۶۴ نویسه. برای بازگرداندن متن پیش‌فرض «'+target.fallback+'»، علامت - را بفرستید.');});
   bot.action('admin:bot-settings:posters',async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return showBotPosterSlots(ctx);});
-  bot.action(/^admin:bot-settings:poster:(start|home|campaigns)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return showBotPosterSlot(ctx,ctx.match[1]);});
+  bot.action(/^admin:bot-settings:poster:(start|home|campaigns|orders|codes|account|history|discounts|support)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();return showBotPosterSlot(ctx,ctx.match[1]);});
   bot.action(/^admin:bot-settings:poster:image:(start|home|campaigns)$/,async ctx=>{const s=botPosterSlots[ctx.match[1]];return beginBotSettingsInput(ctx,s.fileKey,'photo','عکس پوستر را ارسال کنید؛ تصویر قبلی جایگزین می‌شود.');});
   bot.action(/^admin:bot-settings:poster:caption:(start|home|campaigns)$/,async ctx=>{const s=botPosterSlots[ctx.match[1]];return beginBotSettingsInput(ctx,s.captionKey,'text','کپشن زیر پوستر را ارسال کنید؛ حداکثر ۱۰۲۴ نویسه. برای کپشن خالی «-» بفرستید.');});
   bot.action(/^admin:bot-settings:poster:preview:(start|home|campaigns)$/,async ctx=>{if(!isConfiguredSuperAdmin(ctx.from.id))return deny(ctx);await ctx.answerCbQuery();const s=botPosterSlots[ctx.match[1]],v=await getBotSettings();if(!v[s.fileProp])return respond(ctx,'برای این جایگاه تصویری ثبت نشده است.');return ctx.replyWithPhoto(v[s.fileProp],{caption:v[s.captionProp]??s.title});});
