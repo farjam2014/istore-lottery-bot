@@ -62,3 +62,22 @@ test('general manager gets full operational menu but never the manager-and-roles
   assert.ok(source.includes("if(role==='system_owner')buttons.push(Markup.button.callback('🛡 مدیران و نقش‌ها','admin:roles'))"));
   assert.ok(source.includes("if(role==='system_owner'||role==='general_manager')buttons.push(Markup.button.callback('⚙️ تنظیمات ربات'"));
 });
+
+const userHandlerPath=fileURLToPath(new URL('../../src/bot/handlers/user.handler.js',import.meta.url));
+const userHandler=readFileSync(userHandlerPath,'utf8');
+
+test('new general managers receive support and profile-request notifications',()=>{
+  assert.ok(userHandler.includes("role IN ('super_admin','general_manager','support_agent')"));
+  assert.ok(userHandler.includes("role IN ('super_admin','general_manager')"));
+});
+
+test('store-session routing runs before the general-manager wildcard shortcut',()=>{
+  const sessionGuard=source.indexOf('// Resolve active storefront sessions before the wildcard manager shortcut.');
+  const wildcardShortcut=source.indexOf("if(await hasPermission(id,'*'))return true;");
+  assert.ok(sessionGuard>=0&&wildcardShortcut>sessionGuard);
+  assert.ok(source.includes("if(staleWizard)return false;"));
+});
+
+test('legacy super_admin is displayed as general manager in the admin list',()=>{
+  assert.match(source,/super_admin:'مدیر کل',general_manager:'مدیر کل'/);
+});
