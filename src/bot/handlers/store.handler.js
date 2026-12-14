@@ -2,6 +2,7 @@ import {Markup} from 'telegraf';
 import {pool} from '../../database/pool.js';
 import {isConfiguredSuperAdmin} from '../../modules/admin/admin-role.service.js';
 import {getBotSettings} from '../../modules/bot-settings/bot-settings.service.js';
+import {renderStorePhoto as renderPhoto} from '../helpers/store-screen.js';
 import {createStoreProduct,deleteStoreProduct,getStoreProduct,listStoreProducts,setStoreProductActive,updateStoreProduct} from '../../modules/store/store.service.js';
 
 const CATEGORY_LABELS={new_phone:'گوشی نو',used_phone:'گوشی دست دوم',accessory:'جانبی'};
@@ -22,17 +23,6 @@ const adminOnly=ctx=>Boolean(ctx.from?.id&&isConfiguredSuperAdmin(ctx.from.id));
 const denied=ctx=>ctx.answerCbQuery('فقط مدیر کل به مدیریت فروشگاه دسترسی دارد.',{show_alert:true});
 function keyboard(rows){return Markup.inlineKeyboard(rows);}
 function baseButtons(){return [[Markup.button.callback('بازگشت به فروشگاه','store:home')],[Markup.button.callback('بازگشت به منوی اصلی','user:home')]];}
-async function renderPhoto(ctx,fileId,caption,markup,{initial=false}={}){
-  if(!fileId)throw new Error('پوستر اصلی فروشگاه ثبت نشده است.');
-  const replyMarkup=markup?.reply_markup??markup;
-  const message=ctx.callbackQuery?.message;
-  if(message?.photo?.length){
-    try{return await ctx.editMessageMedia({type:'photo',media:fileId,caption:String(caption??'').slice(0,1024)},{reply_markup:replyMarkup});}
-    catch(error){if(/message is not modified/i.test(String(error?.message||'')))return;throw error;}
-  }
-  if(message&&!initial)throw new Error('پیام فروشگاه تصویری نیست؛ برای حفظ شناسه پیام، فروشگاه را دوباره از منوی اصلی باز کنید.');
-  return ctx.replyWithPhoto(fileId,{caption:String(caption??'').slice(0,1024),reply_markup:replyMarkup});
-}
 function sectionCaption(settings,key){const s=PHOTO_SETTINGS[key];return settings[s.caption]??s.fallback;}
 async function showStoreHome(ctx,{initial=false}={}){
   const settings=await getBotSettings();
