@@ -33,13 +33,13 @@ async function reply(ctx,text,keyboard){
   return ctx.reply(text,keyboard);
 }
 
-async function showDiscountCodePage(ctx,page=0){
+async function showDiscountCodePage(ctx,page=0,showPoster=true){
   const result=await listParticipantDiscountCodesPage({
     telegramUserId:ctx.from.id,
     page,
     pageSize:PAGE_SIZE
   });
-  if(!result.total){const text='هنوز کد تخفیفی برای شما صادر نشده است.';const keyboard=Markup.inlineKeyboard([[Markup.button.callback('🏠 منوی اصلی','user:home')]]);return page===0?showUserSection(ctx,'discounts',text,keyboard,reply):reply(ctx,text,keyboard);}
+  if(!result.total){const text='هنوز کد تخفیفی برای شما صادر نشده است.';const keyboard=Markup.inlineKeyboard([[Markup.button.callback('🏠 منوی اصلی','user:home')]]);return showPoster&&page===0?showUserSection(ctx,'discounts',text,keyboard,reply):reply(ctx,text,keyboard);}
   const lines=result.rows.map((row,index)=>{
     const selected=Number(row.selected_product_group_id||0);
     const selectedRule=selected?(row.rules||{})[String(selected)]:null;
@@ -175,7 +175,7 @@ export function registerDiscountUserHandlers(bot){
 
   bot.action(/^user:discount-codes(?::page:(\d+))?$/,async ctx=>{
     await ctx.answerCbQuery();
-    try{return await showDiscountCodePage(ctx,Number(ctx.match[1]||0));}
+    try{return await showDiscountCodePage(ctx,Number(ctx.match[1]||0),ctx.match[1]===undefined);}
     catch(error){return reply(ctx,error.message||'نمایش کدهای تخفیف ناموفق بود.',Markup.inlineKeyboard([[Markup.button.callback('🏠 منوی اصلی','user:home')]]));}
   });
 
