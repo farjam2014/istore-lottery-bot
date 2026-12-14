@@ -1,6 +1,6 @@
 # PR #101 audit remediation — rollback notes
 
-The role migration retains the legacy `super_admin` enum value and does not rewrite existing administrator rows. The application maps legacy `super_admin` rows to the operational `general_manager` permission set. Only IDs configured through `BOT_ADMIN_IDS` are `system_owner` identities.
+Migration `20261214_003_admin_store_roles.sql` converts database-backed `super_admin` rows to `general_manager`. Migration `20261214_004_restore_legacy_super_admin_enum.sql` restores the legacy enum label only; it does not rewrite role rows. The application also maps any remaining legacy `super_admin` row to the operational `general_manager` permission set. Only IDs configured through `BOT_ADMIN_IDS` are `system_owner` identities.
 
 ## Application rollback
 
