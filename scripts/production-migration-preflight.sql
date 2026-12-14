@@ -105,6 +105,50 @@ SELECT COUNT(*) AS prepared_draw_count
 FROM campaign_draws
 WHERE status='prepared';
 
+-- General-manager role migration readiness. This remains safe before the admin-role tables exist.
+SELECT expected.table_name,
+       actual.COLUMN_TYPE AS role_column_type,
+       CASE
+         WHEN actual.COLUMN_TYPE IS NULL THEN 'PENDING_MIGRATION_004'
+         WHEN actual.COLUMN_TYPE LIKE '%general_manager%' AND actual.COLUMN_TYPE NOT LIKE '%super_admin%' THEN 'READY'
+         ELSE 'PENDING_MIGRATION_003_GENERAL_MANAGER'
+       END AS check_status
+FROM (
+  SELECT 'admin_users' AS table_name
+  UNION ALL SELECT 'admin_role_sessions'
+) expected
+LEFT JOIN information_schema.COLUMNS actual
+  ON actual.TABLE_SCHEMA=DATABASE()
+ AND actual.TABLE_NAME=expected.table_name
+ AND actual.COLUMN_NAME='role'
+ORDER BY expected.table_name;
+
+SET @preflight_admin_users_exists := (
+  SELECT COUNT(*)=1 FROM information_schema.TABLES
+  WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admin_users'
+);
+SET @preflight_sql := IF(
+  @preflight_admin_users_exists,
+  'SELECT ''admin_users_legacy_super_admin_rows'' AS metric, COUNT(*) AS exact_rows, ''PRESENT'' AS check_status FROM admin_users WHERE role=''super_admin''',
+  'SELECT ''admin_users_legacy_super_admin_rows'' AS metric, NULL AS exact_rows, ''PENDING_OR_MISSING_TABLE'' AS check_status'
+);
+PREPARE preflight_admin_role_stmt FROM @preflight_sql;
+EXECUTE preflight_admin_role_stmt;
+DEALLOCATE PREPARE preflight_admin_role_stmt;
+
+SET @preflight_admin_role_sessions_exists := (
+  SELECT COUNT(*)=1 FROM information_schema.TABLES
+  WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admin_role_sessions'
+);
+SET @preflight_sql := IF(
+  @preflight_admin_role_sessions_exists,
+  'SELECT ''admin_role_sessions_legacy_super_admin_rows'' AS metric, COUNT(*) AS exact_rows, ''PRESENT'' AS check_status FROM admin_role_sessions WHERE role=''super_admin''',
+  'SELECT ''admin_role_sessions_legacy_super_admin_rows'' AS metric, NULL AS exact_rows, ''PENDING_OR_MISSING_TABLE'' AS check_status'
+);
+PREPARE preflight_admin_role_stmt FROM @preflight_sql;
+EXECUTE preflight_admin_role_stmt;
+DEALLOCATE PREPARE preflight_admin_role_stmt;
+
 -- Migration history and presence of all 47 release migrations.
 SELECT version, checksum, applied_at
 FROM schema_migrations
