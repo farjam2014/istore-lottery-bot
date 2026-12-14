@@ -7,7 +7,7 @@ const migrationPath=fileURLToPath(new URL('../../src/database/migrations/2026121
 const migration=readFileSync(migrationPath,'utf8');
 
 test('admin role migration preserves legacy super_admin values for safe application rollback',()=>{
-  assert.match(migration,/ALTER TABLE admin_users MODIFY role ENUM\('super_admin','general_manager','store_manager','campaign_manager','finance_manager','support_agent'\) NOT NULL/);
+  assert.ok(migration.includes("ALTER TABLE admin_users MODIFY role ENUM('super_admin','general_manager','store_manager','campaign_manager','finance_manager','support_agent') NOT NULL"));
   assert.doesNotMatch(migration,/UPDATE admin_users SET role='general_manager' WHERE role='super_admin'/);
   assert.match(migration,/Keep legacy super_admin values intact/);
   assert.match(migration,/ALTER TABLE admin_users MODIFY role ENUM\\('super_admin','general_manager','store_manager','campaign_manager','finance_manager','support_agent'\\) NOT NULL/);
