@@ -19,8 +19,8 @@ test('store product creation validates caption-safe fields and records audit met
   const result=await createStoreProduct({category:'accessory',title:' شارژر ',description:' توضیحات ',telegramFileId:'tg-file',adminTelegramId:'12345',executor:db});
   assert.equal(result.id,7);
   assert.equal(calls.filter(x=>x.sql.startsWith('INSERT INTO admin_audit_log')).length,1);
-  assert.throws(()=>createStoreProduct({category:'accessory',title:'x'.repeat(151),description:'d',telegramFileId:'f',adminTelegramId:'12345',executor:db}),/عنوان محصول/);
-  assert.throws(()=>createStoreProduct({category:'accessory',title:'x',description:'d'.repeat(801),telegramFileId:'f',adminTelegramId:'12345',executor:db}),/توضیحات محصول/);
+  await assert.rejects(createStoreProduct({category:'accessory',title:'x'.repeat(151),description:'d',telegramFileId:'f',adminTelegramId:'12345',executor:db}),/عنوان محصول/);
+  await assert.rejects(createStoreProduct({category:'accessory',title:'x',description:'d'.repeat(801),telegramFileId:'f',adminTelegramId:'12345',executor:db}),/توضیحات محصول/);
 });
 test('store product updates reject unsupported fields and excessive captions',async()=>{
   const db={async execute(sql){if(sql.startsWith('SELECT id,category'))return [[{id:2,category:'new_phone',title:'گوشی',description:'متن',telegram_file_id:'file',is_active:1}],[]];return [{affectedRows:1},[]];}};
