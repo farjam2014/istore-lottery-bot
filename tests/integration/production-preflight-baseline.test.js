@@ -78,6 +78,14 @@ test('post-migration integrity SQL executes after all versioned migrations are a
     await migrate();
     await migrate();
     const [[history]]=await pool.execute('SELECT COUNT(*) AS total FROM schema_migrations');
+    const [[adminUsersRole]]=await pool.execute("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admin_users' AND COLUMN_NAME='role'");
+    const [[adminRoleSessionsRole]]=await pool.execute("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admin_role_sessions' AND COLUMN_NAME='role'");
+    assert.ok(adminUsersRole.COLUMN_TYPE.includes("'general_manager'"));
+    assert.ok(!adminUsersRole.COLUMN_TYPE.includes("'super_admin'"));
+    assert.ok(adminRoleSessionsRole.COLUMN_TYPE.includes("'general_manager'"));
+    assert.ok(!adminRoleSessionsRole.COLUMN_TYPE.includes("'super_admin'"));
+    const [[pendingRoleSessions]]=await pool.execute('SELECT COUNT(*) AS total FROM admin_role_sessions');
+    assert.equal(Number(pendingRoleSessions.total),0,'The role migration must invalidate all pending manager-assignment sessions.');
     assert.ok(Number(history.total) >=47,'Expected all 47 release migrations to be recorded before post-migration checks.');
     const [featureTables]=await pool.execute(
       "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('campaign_broadcast_targets','campaign_broadcast_admin_sessions','campaign_discount_offers','campaign_discount_codes','campaign_discount_offer_recipients','campaign_discount_redemptions','discount_admin_sessions','discount_code_search_sessions','discount_offer_message_templates','discount_offer_message_admin_sessions','discount_code_notification_templates','discount_product_groups','payment_order_code_exceptions','participant_profile_requirement_sessions') ORDER BY TABLE_NAME"
