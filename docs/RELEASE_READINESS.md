@@ -39,7 +39,7 @@ Unless that separate approval explicitly authorizes otherwise, take and verify a
 
 ## 3. Migration order and behavior
 
-The migration runner sorts SQL files lexicographically by filename. The current source contains 47 migrations, applied in this order:
+The migration runner sorts SQL files lexicographically by filename. The current source contains 48 migrations, applied in this order:
 
 1. `20261114_001_payment_expiry_reference.sql` — removes the one-order-per-entry restriction, adds unique payment references, expiry metadata, and outbox delivery metadata.
 2. `20261114_002_campaign_details.sql` — adds campaign poster, prize, draw, terms, and payment-method fields and expands the campaign wizard.
@@ -87,7 +87,8 @@ The migration runner sorts SQL files lexicographically by filename. The current 
 44. `20261213_001_campaign_code_generation_mode.sql` — adds an immutable per-campaign code-generation strategy, appends its admin-wizard step, and defaults existing campaigns to the current random-sequential format.
 45. `20261214_001_store_catalog.sql` — creates the initial storefront catalog and administrator sessions.
 46. `20261214_002_dynamic_store_categories.sql` — replaces fixed product categories with a manager-created category tree and many-to-many product assignments, preserving existing catalog assignments.
-47. `20261214_003_admin_store_roles.sql` — adds the isolated store-manager role, preserves legacy database-backed super-admin role values and maps them to operational general managers in application code, invalidates pending role-assignment sessions, and adds store-only poster/caption editing sessions. Only environment-configured system owners retain manager/role administration.
+47. `20261214_003_admin_store_roles.sql` — adds the isolated store-manager role, migrates database-backed `super_admin` rows to `general_manager`, invalidates pending role-assignment sessions, and adds store-only poster/caption editing sessions. Only environment-configured system owners retain manager/role administration.
+48. `20261214_004_restore_legacy_super_admin_enum.sql` — restores the legacy `super_admin` enum label without rewriting role rows, preserving the historical migration checksum while allowing the current application to map any legacy value to `general_manager`.
 
 Important migration properties:
 
