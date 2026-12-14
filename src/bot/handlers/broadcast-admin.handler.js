@@ -1,13 +1,13 @@
 import {Markup} from 'telegraf';
 import {pool} from '../../database/pool.js';
-import {hasPermission,isConfiguredSuperAdmin} from '../../modules/admin/admin-role.service.js';
+import {hasPermission} from '../../modules/admin/admin-role.service.js';
 import {createBroadcastDraft,confirmBroadcastJob,getBroadcastJob,listBroadcastJobs,setBroadcastJobState} from '../../modules/broadcast/broadcast.service.js';
 import {formatTehranDateTime} from '../../shared/datetime.js';
 
-const allowed=async ctx=>Boolean(ctx.from?.id&&(isConfiguredSuperAdmin(ctx.from.id)||await hasPermission(ctx.from.id,'*')));
+const allowed=async ctx=>Boolean(ctx.from?.id&&await hasPermission(ctx.from.id,'*'));
 async function canAccessJob(ctx,jobId){
   if(!ctx.from?.id)return false;
-  if(isConfiguredSuperAdmin(ctx.from.id)||await hasPermission(ctx.from.id,'*'))return true;
+  if(await hasPermission(ctx.from.id,'*'))return true;
   if(!await hasPermission(ctx.from.id,'campaign.write'))return false;
   const job=await getBroadcastJob(jobId);
   return Boolean(job?.campaign_id&&String(job.created_by)===String(ctx.from.id));
@@ -54,7 +54,7 @@ async function showJob(ctx,id){
   if(['queued','running'].includes(job.status))rows.push([Markup.button.callback('⏸ توقف موقت','admin:message-center:pause:'+job.id)]);
   if(job.status==='paused')rows.push([Markup.button.callback('▶️ ادامه ارسال','admin:message-center:resume:'+job.id)]);
   if(['queued','running','paused','draft'].includes(job.status))rows.push([Markup.button.callback('🛑 لغو ارسال','admin:message-center:cancel:'+job.id)]);
-  rows.push([Markup.button.callback('↩️ بازگشت',ctx.from?.id&&(isConfiguredSuperAdmin(ctx.from.id)||await hasPermission(ctx.from.id,'*'))?'admin:message-center':'admin:message-center:targeted')]);
+  rows.push([Markup.button.callback('↩️ بازگشت',ctx.from?.id&&(await hasPermission(ctx.from.id,'*'))?'admin:message-center':'admin:message-center:targeted')]);
   return respond(ctx,text,Markup.inlineKeyboard(rows));
 }
 
