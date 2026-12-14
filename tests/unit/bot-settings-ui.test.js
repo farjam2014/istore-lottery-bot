@@ -75,3 +75,10 @@ test('entering a section without a poster removes the previous photo screen',asy
   assert.equal(calls[0],'delete');
   assert.equal(calls[1].text,'متن سوابق');
 });
+
+
+test('user menu visibility and layout settings preserve fixed callbacks and pair enabled buttons dynamically',()=>{
+  const rows=userMenuKeyboard('کمپین‌ها',[],{}, {enabled:{campaigns:false,codes:true,orders:true,history:false,account:true,discounts:true,support:true},layout:{codes:'paired',orders:'paired',account:'full',discounts:'paired',support:'paired'}}).reply_markup.inline_keyboard;
+  assert.deepEqual(rows.map(row=>row.length),[2,1,2]);
+  assert.deepEqual(rows.flat().map(button=>button.callback_data),['user:codes','user:orders','user:account','user:discount-codes','user:support']);
+});
