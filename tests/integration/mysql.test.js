@@ -363,7 +363,8 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
       '20261211_002_discount_offer_message_templates.sql',
       '20261213_001_campaign_code_generation_mode.sql',
       '20261214_002_dynamic_store_categories.sql',
-      '20261214_003_admin_store_roles.sql'
+      '20261214_003_admin_store_roles.sql',
+      '20261214_004_restore_legacy_super_admin_enum.sql'
     ]){
       let preCursorSessionUserId=null;
       let preCursorRegistrationUserId=null;
