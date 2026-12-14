@@ -87,7 +87,7 @@ async function showProductList(ctx,category,page=0){
   if(!products.length)return showEmptyCategory(ctx,category);
   const pageSize=12,pages=Math.max(1,Math.ceil(products.length/pageSize)),current=Math.max(0,Math.min(pages-1,Number(page)||0));
   const visible=products.slice(current*pageSize,(current+1)*pageSize);
-  const buttons=visible.map(p=>[Markup.button.callback(p.title.slice(0,60),'store:select:'+category+':'+p.id)]);
+  const buttons=visible.map(p=>[Markup.button.callback(p.title.slice(0,48),'store:select:'+category+':'+p.id)]);
   const nav=[];if(current>0)nav.push(Markup.button.callback('صفحه قبل','store:list:'+category+':'+(current-1)));if(current+1<pages)nav.push(Markup.button.callback('صفحه بعد','store:list:'+category+':'+(current+1)));if(nav.length)buttons.push(nav);
   buttons.push([Markup.button.callback('بازگشت به محصولات','store:category:'+category)]);
   if(category==='new_phone'||category==='used_phone')buttons.push([Markup.button.callback('بازگشت به انتخاب گوشی','store:phones')]);
@@ -118,7 +118,7 @@ async function showAdminHome(ctx){
 async function showAdminProducts(ctx,category){
   if(!CATEGORY_KEYS.has(category))return ctx.answerCbQuery('دسته‌بندی معتبر نیست.',{show_alert:true});
   const products=await listStoreProducts(category,{activeOnly:false,executor:pool});
-  const rows=products.map(p=>[Markup.button.callback((Number(p.is_active)?'🟢 ':'⚫ ')+p.title+' | #'+p.id,'admin:store:product:'+p.id)]);
+  const rows=products.map(p=>[Markup.button.callback((Number(p.is_active)?'🟢 ':'⚫ ')+p.title.slice(0,42)+' | #'+p.id,'admin:store:product:'+p.id)]);
   rows.push([Markup.button.callback('➕ افزودن محصول','admin:store:add:'+category)]);
   rows.push([Markup.button.callback('↩️ بازگشت به مدیریت فروشگاه','admin:store:manage')]);
   return ctx.editMessageText('مدیریت محصولات «'+CATEGORY_LABELS[category]+'»\nتعداد: '+products.length+'\n\nمحصولات غیرفعال فقط برای مدیریت نمایش داده می‌شوند.',keyboard(rows));
