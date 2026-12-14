@@ -196,3 +196,18 @@ test('main menu hides storefront unless both visibility and the required poster 
  const menu=readFileSync(new URL('../../src/bot/helpers/user-menu.js',import.meta.url),'utf8');
  assert.match(menu,/store:settings\.storeMenuEnabled&&Boolean\(settings\.storeHomePosterFileId\)/);
 });
+
+test('store catalog writes and session consumption share one transaction',()=>{
+ const handler=readFileSync(new URL('../../src/bot/handlers/store.handler.js',import.meta.url),'utf8');
+ assert.match(handler,/async function consumeStoreSession[\s\S]*?beginTransaction\(\)[\s\S]*?DELETE FROM store_admin_sessions WHERE telegram_user_id=\? AND last_update_id=\?[\s\S]*?commit\(\)/);
+ assert.match(handler,/createStoreProduct\(\{[\s\S]*?executor\}\)/);
+ assert.match(handler,/createStoreCategory\(\{[\s\S]*?executor\}\)/);
+});
+
+test('store wizard prompts for the expected message type and cancellation uses a session cursor',()=>{
+ const handler=readFileSync(new URL('../../src/bot/handlers/store.handler.js',import.meta.url),'utf8');
+ assert.match(handler,/منتظر دریافت متن هستیم/);
+ assert.match(handler,/منتظر دریافت تصویر هستیم/);
+ assert.match(handler,/DELETE FROM store_admin_sessions WHERE telegram_user_id=\? AND last_update_id=\?/);
+ assert.match(handler,/async function advanceStoreSession[\s\S]*?WHERE telegram_user_id=\? AND last_update_id=\?/);
+});
