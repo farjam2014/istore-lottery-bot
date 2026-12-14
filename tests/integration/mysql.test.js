@@ -323,9 +323,11 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
     const [[adminUserRoleColumn]]=await pool.execute("SELECT COLUMN_TYPE AS column_type FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admin_users' AND COLUMN_NAME='role'");
     const [[adminRoleSessionColumn]]=await pool.execute("SELECT COLUMN_TYPE AS column_type FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admin_role_sessions' AND COLUMN_NAME='role'");
     assert.match(adminUserRoleColumn.column_type,/store_manager/);
-    assert.match(adminUserRoleColumn.column_type,/super_admin/);
+    assert.match(adminUserRoleColumn.column_type,/general_manager/);
+    assert.doesNotMatch(adminUserRoleColumn.column_type,/super_admin/);
     assert.match(adminRoleSessionColumn.column_type,/store_manager/);
-    assert.match(adminRoleSessionColumn.column_type,/super_admin/);
+    assert.match(adminRoleSessionColumn.column_type,/general_manager/);
+    assert.doesNotMatch(adminRoleSessionColumn.column_type,/super_admin/);
     const [[storeAdminSessionStepColumn]]=await pool.execute("SELECT COLUMN_TYPE AS column_type FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='store_admin_sessions' AND COLUMN_NAME='step'");
     assert.match(storeAdminSessionStepColumn.column_type,/store_home_poster_photo/);
     assert.match(storeAdminSessionStepColumn.column_type,/store_installments_poster_caption/);
@@ -1053,21 +1055,21 @@ test('MySQL integration: concurrent receipt approvals issue codes and financial 
 });
 
 
-test('MySQL integration: last active database super admin cannot be deactivated or demoted',{skip:!enabled},async()=>{
+test('MySQL integration: last active general manager cannot be deactivated or demoted',{skip:!enabled},async()=>{
   const db=process.env.MYSQL_DATABASE||'';assert.match(db,/_ci$|_test$/);
   const {pool}=await import('../../src/database/pool.js');const {migrate}=await import('../../src/database/migrate.js');
   const {setAdminActive,changeAdminRole}=await import('../../src/modules/admin/admin-access.service.js');
   const suffix=String(Date.now()).slice(-10);const ids=[String(760000000000n+BigInt(suffix)),String(770000000000n+BigInt(suffix))];
   try{
     await migrate();
-    await pool.execute("INSERT INTO admin_users(telegram_user_id,role,is_active) VALUES(?,'super_admin',1),(?,'super_admin',1)",ids);
+    await pool.execute("INSERT INTO admin_users(telegram_user_id,role,is_active) VALUES(?,'general_manager',1),(?,'general_manager',1)",ids);
     await setAdminActive({targetId:ids[0],actorId:'9000',expectedActive:1,isActive:0});
-    const [[remaining]]=await pool.execute("SELECT COUNT(*) total FROM admin_users WHERE role='super_admin' AND is_active=1 AND telegram_user_id IN (?,?)",ids);
+    const [[remaining]]=await pool.execute("SELECT COUNT(*) total FROM admin_users WHERE role='general_manager' AND is_active=1 AND telegram_user_id IN (?,?)",ids);
     assert.equal(Number(remaining.total),1);
     await assert.rejects(setAdminActive({targetId:ids[1],actorId:'9000',expectedActive:1,isActive:0}),/آخرین مدیر کل فعال/);
     await assert.rejects(changeAdminRole({targetId:ids[1],actorId:'9000',role:'finance_manager'}),/آخرین مدیر کل فعال/);
     const [[last]]=await pool.execute('SELECT role,is_active FROM admin_users WHERE telegram_user_id=?',[ids[1]]);
-    assert.equal(last.role,'super_admin');assert.equal(Number(last.is_active),1);
+    assert.equal(last.role,'general_manager');assert.equal(Number(last.is_active),1);
   }finally{await pool.execute('DELETE FROM admin_role_events WHERE target_telegram_id IN (?,?)',ids);await pool.execute('DELETE FROM admin_users WHERE telegram_user_id IN (?,?)',ids);}
 });
 
