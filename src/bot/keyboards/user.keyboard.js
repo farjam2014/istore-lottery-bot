@@ -8,8 +8,8 @@ export const userMenuKeyboard=(campaignsButtonText='🎁 کمپین‌ها',cust
   const layout=menuOptions.layout||{};
   const items=[
     {slot:'campaigns',text:campaignsButtonText,callback:'user:campaigns'},
-    {slot:'store',text:buttonTexts.store||'🛍 فروشگاه',callback:'user:store'},
     ...afterLottery.map(button=>({slot:null,text:button.title,callback:'user:custom:'+button.id,layout:'full'})),
+    {slot:'store',text:buttonTexts.store||'🛍 فروشگاه',callback:'user:store',layout:'full'},
     {slot:'codes',text:buttonTexts.codes||'🎟 کدهای من',callback:'user:codes'},
     {slot:'orders',text:buttonTexts.orders||'🧾 سفارش‌ها',callback:'user:orders'},
     {slot:'history',text:buttonTexts.history||'📚 سوابق شرکت من',callback:'user:history'},
