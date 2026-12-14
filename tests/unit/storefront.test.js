@@ -66,3 +66,22 @@ test('store routes, administrator access checks, and catalog migration are regis
   assert.match(migration,/CREATE TABLE IF NOT EXISTS store_admin_sessions/);
   assert.match(migration,/ON DELETE CASCADE/);
 });
+
+test('store product changes roll back when the corresponding audit insert fails',async()=>{
+  const state={began:false,committed:false,rolledBack:false,released:false};
+  const product={id:3,category:'used_phone',title:'گوشی',description:'توضیحات',telegram_file_id:'file',is_active:1,display_order:1};
+  const connection={
+    async beginTransaction(){state.began=true;},
+    async commit(){state.committed=true;},
+    async rollback(){state.rolledBack=true;},
+    release(){state.released=true;},
+    async execute(sql){
+      if(sql.startsWith('SELECT id,category'))return [[product],[]];
+      if(sql.startsWith('INSERT INTO admin_audit_log'))throw new Error('audit insert failed');
+      return [{affectedRows:1},[]];
+    }
+  };
+  const db={async getConnection(){return connection;}};
+  await assert.rejects(updateStoreProduct({id:3,field:'title',value:'عنوان جدید',adminTelegramId:'12345',executor:db}),/audit insert failed/);
+  assert.deepEqual(state,{began:true,committed:false,rolledBack:true,released:true});
+});
