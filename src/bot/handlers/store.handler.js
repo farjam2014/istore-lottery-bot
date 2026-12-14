@@ -27,6 +27,22 @@ async function adminProducts(ctx,id){const c=await getStoreCategory(id,{executor
 async function adminProduct(ctx,id){const p=await getStoreProduct(id,{executor:pool});if(!p)return adminHome(ctx);const backCategoryId=p.categories[0]?.id;const rows=[[Markup.button.callback('✏️ عنوان','admin:store:edit-product-title:'+p.id),Markup.button.callback('📝 توضیحات','admin:store:edit-product-description:'+p.id)],[Markup.button.callback('🖼 عکس','admin:store:edit-product-photo:'+p.id)],[Markup.button.callback('🗂 مدیریت دسته‌های محصول','admin:store:product-categories:'+p.id)],[Markup.button.callback(Number(p.is_active)?'غیرفعال‌سازی':'فعال‌سازی','admin:store:toggle-product:'+p.id)],[Markup.button.callback('🗑 حذف محصول','admin:store:delete-product:'+p.id)],[Markup.button.callback(backCategoryId?'بازگشت به دسته':'بازگشت به مدیریت فروشگاه',backCategoryId?'admin:store:products:'+backCategoryId:'admin:store:manage')]];return ctx.editMessageText('محصول #'+p.id+'\n'+p.title+'\nوضعیت: '+(Number(p.is_active)?'فعال':'غیرفعال')+'\nدسته‌ها: '+p.categories.map(x=>x.title).join('، ')+'\n\n'+p.description,kb(rows));}
 async function beginSession(ctx,step,categoryId=null,productId=null,payload={}){await clearAdminTextSessions({telegramUserId:ctx.from.id,keep:'store_admin_sessions'});const updateId=Number(ctx.update?.update_id);if(!Number.isSafeInteger(updateId))throw new TypeError('شناسه درخواست معتبر نیست.');await upsertStoreAdminSession({telegramUserId:ctx.from.id,step,categoryId,productId,payload,updateId,executor:pool});return updateId;}
 async function readSession(ctx){const [[s]]=await pool.execute('SELECT step,category_id,product_id,payload,last_update_id,updated_at,(updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)) AS expired FROM store_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);if(!s)return null;if(Number(s.expired)){await pool.execute('DELETE FROM store_admin_sessions WHERE telegram_user_id=? AND last_update_id=? AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 24 HOUR)',[String(ctx.from.id),s.last_update_id]);return null;}return {...s,payload:typeof s.payload==='string'?JSON.parse(s.payload):s.payload};}
+async function consumeStoreSession(ctx,session,work){
+ const c=await pool.getConnection();
+ try{
+  await c.beginTransaction();
+  const result=await work(c);
+  const [deleted]=await c.execute('DELETE FROM store_admin_sessions WHERE telegram_user_id=? AND last_update_id=?',[String(ctx.from.id),Number(session.last_update_id)]);
+  if(!deleted.affectedRows)throw new Error('نشست تغییر کرده یا قبلاً مصرف شده است؛ دوباره از مدیریت فروشگاه شروع کنید.');
+  await c.commit();
+  return result;
+ }catch(error){try{await c.rollback();}catch{}throw error;}
+ finally{c.release();}
+}
+async function advanceStoreSession(ctx,session,{step,payload,updateId}){
+ const [result]=await pool.execute('UPDATE store_admin_sessions SET step=?,payload=?,last_update_id=?,updated_at=UTC_TIMESTAMP() WHERE telegram_user_id=? AND last_update_id=?',[step,JSON.stringify(payload),Number(updateId),String(ctx.from.id),Number(session.last_update_id)]);
+ return result.affectedRows===1;
+}
 async function prompt(ctx,text,updateId){return ctx.reply(text,kb([[Markup.button.callback('✖️ لغو','admin:store:cancel:'+updateId)]]));}
 async function saveSettings(ctx,entries){const c=await pool.getConnection();try{await c.beginTransaction();for(const [key,value] of entries)await setBotSetting({key,value,adminTelegramId:ctx.from.id,executor:c});await c.commit();}catch(e){try{await c.rollback();}catch{}throw e;}finally{c.release();}}
 async function saveSetting(ctx,key,value){return saveSettings(ctx,[[key,value]]);}
@@ -75,6 +91,81 @@ export function registerStoreHandlers(bot){
  bot.action(/^admin:store:product-categories:(\d+)$/,async ctx=>{if(!(await adminOnly(ctx)))return denied(ctx);const p=await getStoreProduct(Number(ctx.match[1]),{executor:pool});if(!p)return ctx.answerCbQuery('محصول پیدا نشد.');const all=await pool.execute('SELECT id,parent_id,title,is_active FROM store_categories ORDER BY display_order,id');const selected=new Set(p.categories.map(c=>Number(c.id)));const rows=all[0].map(c=>[Markup.button.callback(((selected.has(Number(c.id))?'☑️ ':'⬜ ')+c.title).slice(0,64),'admin:store:assign-category:'+p.id+':'+c.id)]);rows.push([Markup.button.callback('بازگشت به محصول','admin:store:product:'+p.id)]);await ctx.answerCbQuery();return ctx.editMessageText('دسته‌های این محصول را انتخاب کنید. محصول می‌تواند هم‌زمان در چند دسته باشد؛ حداقل یک دسته باید باقی بماند.',kb(rows));});
  bot.action(/^admin:store:assign-category:(\d+):(\d+)$/,async ctx=>{if(!(await adminOnly(ctx)))return denied(ctx);const p=await getStoreProduct(Number(ctx.match[1]),{executor:pool});if(!p)return ctx.answerCbQuery('محصول پیدا نشد.');const id=Number(ctx.match[2]),ids=p.categories.map(c=>Number(c.id));const next=ids.includes(id)?ids.filter(x=>x!==id):[...ids,id];if(!next.length)return ctx.answerCbQuery('محصول باید دست‌کم در یک دسته باشد.',{show_alert:true});await setStoreProductCategories({id:p.id,categoryIds:next,adminTelegramId:ctx.from.id,executor:pool});await ctx.answerCbQuery('دسته‌های محصول به‌روزرسانی شد.');return ctx.editMessageText('دسته‌های محصول به‌روزرسانی شد. برای ادامه فهرست را باز کنید.',kb([[Markup.button.callback('بازگشت به مدیریت دسته‌ها','admin:store:product-categories:'+p.id)],[Markup.button.callback('بازگشت به محصول','admin:store:product:'+p.id)]]));});
  bot.action(/^admin:store:cancel:(\d+)$/,async ctx=>{if(!(await adminOnly(ctx)))return denied(ctx);const expected=Number(ctx.match[1]),s=await readSession(ctx);if(!s||Number(s.last_update_id)!==expected)return ctx.answerCbQuery('این دکمه مربوط به نشست قبلی است.',{show_alert:true});await pool.execute('DELETE FROM store_admin_sessions WHERE telegram_user_id=? AND last_update_id=?',[String(ctx.from.id),expected]);await ctx.answerCbQuery('مرحله لغو شد.');return adminHome(ctx);});
- bot.on('photo',async(ctx,next)=>{if(!(await adminOnly(ctx)))return next();const s=await readSession(ctx);if(!s)return next();if(!['create_photo','edit_photo','category_edit_photo','store_home_poster_photo','store_installments_poster_photo'].includes(s.step))return next();if(Number(ctx.update?.update_id)<=Number(s.last_update_id))return ctx.reply('این عکس قدیمی یا تکراری است؛ تصویر را دوباره ارسال کنید.');const file=ctx.message.photo.at(-1)?.file_id;if(!file)return ctx.reply('تصویر معتبر دریافت نشد.');try{if(s.step==='store_home_poster_photo'||s.step==='store_installments_poster_photo'){const key=s.step==='store_home_poster_photo'?'storeHome':'storeInstallments',slot=storePosterSlots[key];await saveSetting(ctx,slot.fileKey,file);await pool.execute('DELETE FROM store_admin_sessions WHERE telegram_user_id=? AND last_update_id=?',[String(ctx.from.id),s.last_update_id]);return ctx.reply('تصویر '+slot.title+' ذخیره شد.',kb([[Markup.button.callback('بازگشت به تنظیم پوستر','admin:store:poster:'+key)],[Markup.button.callback('بازگشت به مدیریت فروشگاه','admin:store:manage')]]));}if(s.step==='create_photo'){const p=await createStoreProduct({categoryId:s.category_id,title:s.payload.title,description:s.payload.description,telegramFileId:file,adminTelegramId:ctx.from.id,executor:pool});await pool.execute('DELETE FROM store_admin_sessions WHERE telegram_user_id=? AND last_update_id=?',[String(ctx.from.id),s.last_update_id]);return ctx.reply('محصول «'+p.title+'» ثبت شد.',kb([[Markup.button.callback('مشاهده محصول','admin:store:product:'+p.id)],[Markup.button.callback('بازگشت به دسته','admin:store:category:'+s.category_id)]]));}if(s.step==='edit_photo'){await updateStoreProduct({id:s.product_id,field:'telegram_file_id',value:file,adminTelegramId:ctx.from.id,executor:pool});await pool.execute('DELETE FROM store_admin_sessions WHERE telegram_user_id=? AND last_update_id=?',[String(ctx.from.id),s.last_update_id]);return ctx.reply('عکس محصول جایگزین شد.',kb([[Markup.button.callback('بازگشت به محصول','admin:store:product:'+s.product_id)]]));}await updateStoreCategory({id:s.category_id,field:'poster_file_id',value:file,adminTelegramId:ctx.from.id,executor:pool});await pool.execute('DELETE FROM store_admin_sessions WHERE telegram_user_id=? AND last_update_id=?',[String(ctx.from.id),s.last_update_id]);return ctx.reply('پوستر اختصاصی دسته ذخیره شد.',kb([[Markup.button.callback('بازگشت به دسته','admin:store:category:'+s.category_id)]]));}catch(e){return ctx.reply(e.message||'ذخیره تصویر انجام نشد.');}});
- bot.on('text',async(ctx,next)=>{if(!(await adminOnly(ctx)))return next();const s=await readSession(ctx);if(!s)return next();const updateId=Number(ctx.update?.update_id);if(!Number.isSafeInteger(updateId)||updateId<=Number(s.last_update_id))return ctx.reply('این پیام قدیمی یا تکراری است؛ مرحله فعلی را ادامه دهید.');const raw=String(ctx.message.text||'').trim();if(/^\/cancel(?:@\w+)?$/i.test(raw)){await pool.execute('DELETE FROM store_admin_sessions WHERE telegram_user_id=?',[String(ctx.from.id)]);return adminHome(ctx);}if(raw.startsWith('/'))return next();try{if(s.step==='store_home_poster_caption'||s.step==='store_installments_poster_caption'){const key=s.step==='store_home_poster_caption'?'storeHome':'storeInstallments',slot=storePosterSlots[key];if(raw.length>1024)return ctx.reply('کپشن نباید بیشتر از ۱۰۲۴ نویسه باشد.');await saveSetting(ctx,slot.captionKey,raw==='-'?'':raw);await pool.execute('DELETE FROM store_admin_sessions WHERE telegram_user_id=? AND last_update_id=?',[String(ctx.from.id),s.last_update_id]);return ctx.reply('کپشن '+slot.title+' ذخیره شد.',kb([[Markup.button.callback('بازگشت به تنظیم پوستر','admin:store:poster:'+key)],[Markup.button.callback('بازگشت به مدیریت فروشگاه','admin:store:manage')]]));}if(s.step==='category_create_title'){const c=await createStoreCategory({parentId:s.category_id,title:raw,adminTelegramId:ctx.from.id,executor:pool});await pool.execute('DELETE FROM store_admin_sessions WHERE telegram_user_id=? AND last_update_id=?',[String(ctx.from.id),s.last_update_id]);return ctx.reply('دسته «'+c.title+'» ایجاد شد.',kb([[Markup.button.callback('مدیریت دسته','admin:store:category:'+c.id)],[Markup.button.callback('بازگشت به مدیریت فروشگاه','admin:store:manage')]]));}if(s.step==='category_edit_title'||s.step==='category_edit_description'||s.step==='category_edit_caption'){const field=s.step==='category_edit_title'?'title':s.step==='category_edit_description'?'description':'poster_caption',value=raw==='-'?null:raw;if(field==='title'&&value===null)return ctx.reply('عنوان دسته نمی‌تواند خالی باشد.');await updateStoreCategory({id:s.category_id,field,value,adminTelegramId:ctx.from.id,executor:pool});await pool.execute('DELETE FROM store_admin_sessions WHERE telegram_user_id=? AND last_update_id=?',[String(ctx.from.id),s.last_update_id]);return ctx.reply('تنظیم دسته به‌روزرسانی شد.',kb([[Markup.button.callback('بازگشت به دسته','admin:store:category:'+s.category_id)]]));}if(s.step==='create_title'){if(!raw||raw.length>150)return ctx.reply('عنوان محصول باید بین ۱ تا ۱۵۰ نویسه باشد.');await pool.execute('UPDATE store_admin_sessions SET step=?,payload=?,last_update_id=? WHERE telegram_user_id=? AND last_update_id=?',['create_description',JSON.stringify({title:raw}),updateId,String(ctx.from.id),s.last_update_id]);return prompt(ctx,'توضیحات محصول را ارسال کنید (حداکثر ۸۰۰ نویسه).',updateId);}if(s.step==='create_description'){if(!raw||raw.length>800)return ctx.reply('توضیحات محصول باید بین ۱ تا ۸۰۰ نویسه باشد.');await pool.execute('UPDATE store_admin_sessions SET step=?,payload=?,last_update_id=? WHERE telegram_user_id=? AND last_update_id=?',['create_photo',JSON.stringify({...s.payload,description:raw}),updateId,String(ctx.from.id),s.last_update_id]);return prompt(ctx,'اکنون عکس محصول را ارسال کنید.',updateId);}if(s.step==='edit_title'||s.step==='edit_description'){const field=s.step==='edit_title'?'title':'description',max=field==='title'?150:800;if(!raw||raw.length>max)return ctx.reply('متن واردشده باید بین ۱ تا '+max+' نویسه باشد.');await updateStoreProduct({id:s.product_id,field,value:raw,adminTelegramId:ctx.from.id,executor:pool});await pool.execute('DELETE FROM store_admin_sessions WHERE telegram_user_id=? AND last_update_id=?',[String(ctx.from.id),s.last_update_id]);return ctx.reply('محصول به‌روزرسانی شد.',kb([[Markup.button.callback('بازگشت به محصول','admin:store:product:'+s.product_id)]]));}}catch(e){return ctx.reply(e.message||'ذخیره تغییرات انجام نشد.');}return next();});
+ bot.on('photo',async(ctx,next)=>{
+  if(!(await adminOnly(ctx)))return next();
+  const session=await readSession(ctx);
+  if(!session)return next();
+  if(!['create_photo','edit_photo','category_edit_photo','store_home_poster_photo','store_installments_poster_photo'].includes(session.step))return ctx.reply('در این مرحله منتظر دریافت متن هستیم. لطفاً متن را ارسال کنید یا /cancel بزنید.');
+  const updateId=Number(ctx.update?.update_id);
+  if(!Number.isSafeInteger(updateId)||updateId<=Number(session.last_update_id))return ctx.reply('این عکس قدیمی یا تکراری است؛ تصویر را دوباره ارسال کنید.');
+  const file=ctx.message.photo.at(-1)?.file_id;
+  if(!file)return ctx.reply('تصویر معتبر دریافت نشد.');
+  try{
+   if(session.step==='store_home_poster_photo'||session.step==='store_installments_poster_photo'){
+    const key=session.step==='store_home_poster_photo'?'storeHome':'storeInstallments',slot=storePosterSlots[key];
+    await consumeStoreSession(ctx,session,executor=>setBotSetting({key:slot.fileKey,value:file,adminTelegramId:ctx.from.id,executor}));
+    return ctx.reply('تصویر '+slot.title+' ذخیره شد.',kb([[Markup.button.callback('بازگشت به تنظیم پوستر','admin:store:poster:'+key)],[Markup.button.callback('بازگشت به مدیریت فروشگاه','admin:store:manage')]]));
+   }
+   if(session.step==='create_photo'){
+    const product=await consumeStoreSession(ctx,session,executor=>createStoreProduct({categoryId:session.category_id,title:session.payload.title,description:session.payload.description,telegramFileId:file,adminTelegramId:ctx.from.id,executor}));
+    return ctx.reply('محصول «'+product.title+'» ثبت شد.',kb([[Markup.button.callback('مشاهده محصول','admin:store:product:'+product.id)],[Markup.button.callback('بازگشت به دسته','admin:store:category:'+session.category_id)]]));
+   }
+   if(session.step==='edit_photo'){
+    await consumeStoreSession(ctx,session,executor=>updateStoreProduct({id:session.product_id,field:'telegram_file_id',value:file,adminTelegramId:ctx.from.id,executor}));
+    return ctx.reply('عکس محصول جایگزین شد.',kb([[Markup.button.callback('بازگشت به محصول','admin:store:product:'+session.product_id)]]));
+   }
+   await consumeStoreSession(ctx,session,executor=>updateStoreCategory({id:session.category_id,field:'poster_file_id',value:file,adminTelegramId:ctx.from.id,executor}));
+   return ctx.reply('پوستر اختصاصی دسته ذخیره شد.',kb([[Markup.button.callback('بازگشت به دسته','admin:store:category:'+session.category_id)]]));
+  }catch(error){return ctx.reply(error.message||'ذخیره تصویر انجام نشد.');}
+ });
+ bot.on('text',async(ctx,next)=>{
+  if(!(await adminOnly(ctx)))return next();
+  const session=await readSession(ctx);
+  if(!session)return next();
+  const updateId=Number(ctx.update?.update_id);
+  if(!Number.isSafeInteger(updateId)||updateId<=Number(session.last_update_id))return ctx.reply('این پیام قدیمی یا تکراری است؛ مرحله فعلی را ادامه دهید.');
+  const raw=String(ctx.message.text||'').trim();
+  if(/^\\/cancel(?:@\\w+)?$/i.test(raw)){
+   const [deleted]=await pool.execute('DELETE FROM store_admin_sessions WHERE telegram_user_id=? AND last_update_id=?',[String(ctx.from.id),Number(session.last_update_id)]);
+   if(!deleted.affectedRows)return ctx.reply('نشست تغییر کرده یا قبلاً مصرف شده است.');
+   return adminHome(ctx);
+  }
+  if(raw.startsWith('/'))return next();
+  if(['create_photo','edit_photo','category_edit_photo','store_home_poster_photo','store_installments_poster_photo'].includes(session.step))return ctx.reply('در این مرحله منتظر دریافت تصویر هستیم. لطفاً عکس را ارسال کنید یا /cancel بزنید.');
+  try{
+   if(session.step==='store_home_poster_caption'||session.step==='store_installments_poster_caption'){
+    const key=session.step==='store_home_poster_caption'?'storeHome':'storeInstallments',slot=storePosterSlots[key];
+    if(raw.length>1024)return ctx.reply('کپشن نباید بیشتر از ۱۰۲۴ نویسه باشد.');
+    await consumeStoreSession(ctx,session,executor=>setBotSetting({key:slot.captionKey,value:raw==='-'?'':raw,adminTelegramId:ctx.from.id,executor}));
+    return ctx.reply('کپشن '+slot.title+' ذخیره شد.',kb([[Markup.button.callback('بازگشت به تنظیم پوستر','admin:store:poster:'+key)],[Markup.button.callback('بازگشت به مدیریت فروشگاه','admin:store:manage')]]));
+   }
+   if(session.step==='category_create_title'){
+    const category=await consumeStoreSession(ctx,session,executor=>createStoreCategory({parentId:session.category_id,title:raw,adminTelegramId:ctx.from.id,executor}));
+    return ctx.reply('دسته «'+category.title+'» ایجاد شد.',kb([[Markup.button.callback('مدیریت دسته','admin:store:category:'+category.id)],[Markup.button.callback('بازگشت به مدیریت فروشگاه','admin:store:manage')]]));
+   }
+   if(session.step==='category_edit_title'||session.step==='category_edit_description'||session.step==='category_edit_caption'){
+    const field=session.step==='category_edit_title'?'title':session.step==='category_edit_description'?'description':'poster_caption',value=raw==='-'?null:raw;
+    if(field==='title'&&value===null)return ctx.reply('عنوان دسته نمی‌تواند خالی باشد.');
+    await consumeStoreSession(ctx,session,executor=>updateStoreCategory({id:session.category_id,field,value,adminTelegramId:ctx.from.id,executor}));
+    return ctx.reply('تنظیم دسته به‌روزرسانی شد.',kb([[Markup.button.callback('بازگشت به دسته','admin:store:category:'+session.category_id)]]));
+   }
+   if(session.step==='create_title'){
+    if(!raw||raw.length>150)return ctx.reply('عنوان محصول باید بین ۱ تا ۱۵۰ نویسه باشد.');
+    if(!await advanceStoreSession(ctx,session,{step:'create_description',payload:{title:raw},updateId}))return ctx.reply('نشست تغییر کرده یا قبلاً پردازش شده است؛ دوباره شروع کنید.');
+    return prompt(ctx,'توضیحات محصول را ارسال کنید (حداکثر ۸۰۰ نویسه).',updateId);
+   }
+   if(session.step==='create_description'){
+    if(!raw||raw.length>800)return ctx.reply('توضیحات محصول باید بین ۱ تا ۸۰۰ نویسه باشد.');
+    if(!await advanceStoreSession(ctx,session,{step:'create_photo',payload:{...session.payload,description:raw},updateId}))return ctx.reply('نشست تغییر کرده یا قبلاً پردازش شده است؛ دوباره شروع کنید.');
+    return prompt(ctx,'اکنون عکس محصول را ارسال کنید.',updateId);
+   }
+   if(session.step==='edit_title'||session.step==='edit_description'){
+    const field=session.step==='edit_title'?'title':'description',max=field==='title'?150:800;
+    if(!raw||raw.length>max)return ctx.reply('متن واردشده باید بین ۱ تا '+max+' نویسه باشد.');
+    await consumeStoreSession(ctx,session,executor=>updateStoreProduct({id:session.product_id,field,value:raw,adminTelegramId:ctx.from.id,executor}));
+    return ctx.reply('محصول به‌روزرسانی شد.',kb([[Markup.button.callback('بازگشت به محصول','admin:store:product:'+session.product_id)]]));
+   }
+  }catch(error){return ctx.reply(error.message||'ذخیره تغییرات انجام نشد.');}
+  return next();
+ });
 }
