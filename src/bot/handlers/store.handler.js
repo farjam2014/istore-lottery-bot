@@ -30,7 +30,7 @@ async function readSession(ctx){const [[s]]=await pool.execute('SELECT step,cate
 async function prompt(ctx,text,updateId){return ctx.reply(text,kb([[Markup.button.callback('✖️ لغو','admin:store:cancel:'+updateId)]]));}
 async function saveSettings(ctx,entries){const c=await pool.getConnection();try{await c.beginTransaction();for(const [key,value] of entries)await setBotSetting({key,value,adminTelegramId:ctx.from.id,executor:c});await c.commit();}catch(e){try{await c.rollback();}catch{}throw e;}finally{c.release();}}
 async function saveSetting(ctx,key,value){return saveSettings(ctx,[[key,value]]);}
-export function storefrontIsEnabled(settings){return settings?.storeMenuEnabled===true;}
+export function storefrontIsEnabled(settings){return settings?.storeMenuEnabled===true&&Boolean(settings?.storeHomePosterFileId);}
 async function requireStorefrontEnabled(ctx){if(storefrontIsEnabled(await getBotSettings()))return true;await ctx.answerCbQuery('فروشگاه در حال حاضر غیرفعال است.',{show_alert:true});return false;}
 export function registerStoreHandlers(bot){
  bot.action(/^store:/,async(ctx,next)=>{if(!(await requireStorefrontEnabled(ctx)))return;return next();});
