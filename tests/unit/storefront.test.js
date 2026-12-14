@@ -13,7 +13,7 @@ test('store categories are not seeded by service defaults and may be created at 
  const calls=[];const row={id:8,parent_id:4,title:'آیفون'};
  const db={async execute(sql,params){calls.push(sql);if(sql.startsWith('SELECT id,parent_id'))return [[row],[]];if(sql.startsWith('INSERT INTO store_categories'))return [{insertId:8},[]];return [{affectedRows:1},[]];}};
  const created=await createStoreCategory({parentId:4,title:' آیفون ',adminTelegramId:'12345',executor:db});
- assert.equal(created.title,'آیفون');assert.ok(calls.some(x=>x.startsWith('INSERT INTO admin_audit_log')));
+ assert.equal(created.title,'آیفون');assert.ok(calls.some(x=>x.startsWith('INSERT INTO admin_audit_log')));\n await assert.rejects(createStoreCategory({title:'x'.repeat(65),adminTelegramId:'12345',executor:db}),/عنوان دسته/);
 });
 test('product listing joins the many-to-many category relation',async()=>{
  let call;const db={async execute(sql,params){call={sql,params};return [[{id:1,title:'iPhone'}],[]];}};
