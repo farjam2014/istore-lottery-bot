@@ -225,14 +225,14 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
     assert.ok(preflightRows.every(row=>!Object.hasOwn(row,'payload')),'Migrated preflight must never return raw Telegram Update payloads.');
 
 
-    // Verify the current migration set and the complete legacy admin wizard contract.
+    // Verify the current migration set, dynamic storefront schema, and legacy admin wizard contract.
     const expectedWizardSteps=[
       'select_type','title','description','poster','prize_title','prize_description',
       'prize_value','starts_at','ends_at','draw_at','terms','capacity','codes',
       'price','payment_methods','confirm','payment_settings','payment_reject',
       'draw_publication_reference','draw_publication_confirm','campaign_edit_value'
     ];
-    const [[wizardColumn]]=await pool.execute(
+    const [[storeCategoryCount]]=await pool.execute('SELECT COUNT(*) AS total FROM store_categories');\n    assert.equal(Number(storeCategoryCount.total),0,'A fresh catalog must not seed fixed product categories.');\n    const [[storeProductCategoryTable]]=await pool.execute(\"SELECT COUNT(*) AS total FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='store_product_categories'\");\n    assert.equal(Number(storeProductCategoryTable.total),1,'Many-to-many product categories table must exist.');\n    const [[wizardColumn]]=await pool.execute(
       "SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admin_wizards' AND COLUMN_NAME='step'"
     );
     for(const step of expectedWizardSteps) assert.ok(wizardColumn.COLUMN_TYPE.includes("'"+step+"'"),'Missing admin_wizards.step enum value: '+step);
@@ -303,7 +303,9 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
       '20261210_001_discount_amounts_use_rials.sql',
       '20261211_001_discount_code_admin_search.sql',
       '20261211_002_discount_offer_message_templates.sql',
-      '20261213_001_campaign_code_generation_mode.sql'
+      '20261213_001_campaign_code_generation_mode.sql',
+      '20261214_001_store_catalog.sql',
+      '20261214_002_dynamic_store_categories.sql'
     ]){
       const [[record]]=await pool.execute('SELECT checksum FROM schema_migrations WHERE version=?',[version]);
       assert.match(record?.checksum||'',/^[a-f0-9]{64}$/,'Missing migration history record: '+version);
@@ -337,7 +339,8 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
       '20261209_002_profile_change_request_value_retention.sql',
       '20261211_001_discount_code_admin_search.sql',
       '20261211_002_discount_offer_message_templates.sql',
-      '20261213_001_campaign_code_generation_mode.sql'
+      '20261213_001_campaign_code_generation_mode.sql',
+      '20261214_002_dynamic_store_categories.sql'
     ]){
       let preCursorSessionUserId=null;
       let preCursorRegistrationUserId=null;
