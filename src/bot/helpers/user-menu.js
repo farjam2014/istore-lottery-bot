@@ -9,8 +9,7 @@ export async function showUserMenu(ctx,text,{screenReply}={}){
   if(ctx.callbackQuery?.message){
     if(settings.homeMenuPosterFileId)return screenWithPoster(ctx,settings.homeMenuPosterFileId,settings.homeMenuPosterCaption??text,keyboard);
     if(ctx.callbackQuery.message.photo?.length){
-      try{return await ctx.editMessageCaption(text,keyboard);}
-      catch(error){if(/message is not modified/i.test(String(error?.message||'')))return;throw error;}
+      return screenWithoutPoster(ctx,text,keyboard,(target,textValue,markup)=>target.reply(textValue,markup));
     }
     if(screenReply)return screenWithoutPoster(ctx,text,keyboard,screenReply);
   }
