@@ -81,9 +81,9 @@ test('post-migration integrity SQL executes after all versioned migrations are a
     const [[adminUsersRole]]=await pool.execute("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admin_users' AND COLUMN_NAME='role'");
     const [[adminRoleSessionsRole]]=await pool.execute("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admin_role_sessions' AND COLUMN_NAME='role'");
     assert.ok(adminUsersRole.COLUMN_TYPE.includes("'general_manager'"));
-    assert.ok(!adminUsersRole.COLUMN_TYPE.includes("'super_admin'"));
+    assert.ok(adminUsersRole.COLUMN_TYPE.includes("'super_admin'"),'Legacy super_admin values must remain in the enum for application rollback.');
     assert.ok(adminRoleSessionsRole.COLUMN_TYPE.includes("'general_manager'"));
-    assert.ok(!adminRoleSessionsRole.COLUMN_TYPE.includes("'super_admin'"));
+    assert.ok(adminRoleSessionsRole.COLUMN_TYPE.includes("'super_admin'"),'Legacy super_admin role-session values must remain in the enum for application rollback.');
     const [[pendingRoleSessions]]=await pool.execute('SELECT COUNT(*) AS total FROM admin_role_sessions');
     assert.equal(Number(pendingRoleSessions.total),0,'The role migration must invalidate all pending manager-assignment sessions.');
     assert.ok(Number(history.total) >=47,'Expected all 47 release migrations to be recorded before post-migration checks.');
