@@ -105,7 +105,51 @@ SELECT COUNT(*) AS prepared_draw_count
 FROM campaign_draws
 WHERE status='prepared';
 
--- Migration history and presence of all 43 release migrations.
+-- General-manager role migration readiness. This remains safe before the admin-role tables exist.
+SELECT role_tables.table_name,
+       actual.COLUMN_TYPE AS role_column_type,
+       CASE
+         WHEN actual.COLUMN_TYPE IS NULL THEN 'PENDING_MIGRATION_003_GENERAL_MANAGER'
+         WHEN actual.COLUMN_TYPE LIKE '%general_manager%' THEN 'READY'
+         ELSE 'PENDING_MIGRATION_003_GENERAL_MANAGER'
+       END AS check_status
+FROM (
+  SELECT 'admin_users' AS table_name
+  UNION ALL SELECT 'admin_role_sessions'
+) role_tables
+LEFT JOIN information_schema.COLUMNS actual
+  ON actual.TABLE_SCHEMA=DATABASE()
+ AND actual.TABLE_NAME=role_tables.table_name
+ AND actual.COLUMN_NAME='role'
+ORDER BY role_tables.table_name;
+
+SET @preflight_admin_users_exists := (
+  SELECT COUNT(*)=1 FROM information_schema.TABLES
+  WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admin_users'
+);
+SET @preflight_sql := IF(
+  @preflight_admin_users_exists,
+  'SELECT ''admin_users_legacy_super_admin_rows'' AS metric, COUNT(*) AS exact_rows, ''PRESENT'' AS check_status FROM admin_users WHERE role=''super_admin''',
+  'SELECT ''admin_users_legacy_super_admin_rows'' AS metric, NULL AS exact_rows, ''PENDING_OR_MISSING_TABLE'' AS check_status'
+);
+PREPARE preflight_admin_role_stmt FROM @preflight_sql;
+EXECUTE preflight_admin_role_stmt;
+DEALLOCATE PREPARE preflight_admin_role_stmt;
+
+SET @preflight_admin_role_sessions_exists := (
+  SELECT COUNT(*)=1 FROM information_schema.TABLES
+  WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admin_role_sessions'
+);
+SET @preflight_sql := IF(
+  @preflight_admin_role_sessions_exists,
+  'SELECT ''admin_role_sessions_legacy_super_admin_rows'' AS metric, COUNT(*) AS exact_rows, ''PRESENT'' AS check_status FROM admin_role_sessions WHERE role=''super_admin''',
+  'SELECT ''admin_role_sessions_legacy_super_admin_rows'' AS metric, NULL AS exact_rows, ''PENDING_OR_MISSING_TABLE'' AS check_status'
+);
+PREPARE preflight_admin_role_stmt FROM @preflight_sql;
+EXECUTE preflight_admin_role_stmt;
+DEALLOCATE PREPARE preflight_admin_role_stmt;
+
+-- Migration history and presence of all 48 release migrations.
 SELECT version, checksum, applied_at
 FROM schema_migrations
 ORDER BY version;
@@ -159,6 +203,10 @@ FROM (
   UNION ALL SELECT '20261211_001_discount_code_admin_search.sql'
   UNION ALL SELECT '20261211_002_discount_offer_message_templates.sql'
   UNION ALL SELECT '20261213_001_campaign_code_generation_mode.sql'
+  UNION ALL SELECT '20261214_001_store_catalog.sql'
+  UNION ALL SELECT '20261214_002_dynamic_store_categories.sql'
+  UNION ALL SELECT '20261214_003_admin_store_roles.sql'
+  UNION ALL SELECT '20261214_004_restore_legacy_super_admin_enum.sql'
 ) expected
 LEFT JOIN schema_migrations actual ON actual.version=expected.version
 ORDER BY expected.version;
@@ -482,3 +530,130 @@ WHERE table_schema=DATABASE()
   AND referenced_table_name IS NOT NULL
 ORDER BY table_name, constraint_name, ordinal_position;
 
+-- Storefront release gate: inventory all required catalog/session tables without
+-- querying application tables that may not exist on a legacy database.
+SELECT expected.table_name,
+       CASE WHEN actual.TABLE_NAME IS NULL THEN 'PENDING_OR_MISSING_TABLE' ELSE 'PRESENT' END AS check_status
+FROM (
+  SELECT 'store_products' AS table_name
+  UNION ALL SELECT 'store_categories'
+  UNION ALL SELECT 'store_product_categories'
+  UNION ALL SELECT 'store_admin_sessions'
+  UNION ALL SELECT 'bot_menu_button_admin_sessions'
+  UNION ALL SELECT 'broadcast_admin_sessions'
+  UNION ALL SELECT 'campaign_broadcast_admin_sessions'
+  UNION ALL SELECT 'discount_admin_sessions'
+  UNION ALL SELECT 'discount_code_search_sessions'
+  UNION ALL SELECT 'discount_offer_message_admin_sessions'
+) expected
+LEFT JOIN information_schema.TABLES actual
+  ON actual.TABLE_SCHEMA=DATABASE() AND actual.TABLE_NAME=expected.table_name
+ORDER BY expected.table_name;
+
+-- Storefront column inventory. Missing columns are reported explicitly and are
+-- never referenced directly, so this query is safe before either storefront migration.
+SELECT expected.table_name, expected.column_name,
+       CASE WHEN actual.COLUMN_NAME IS NULL THEN 'PENDING_OR_MISSING_COLUMN' ELSE 'PRESENT' END AS check_status,
+       actual.COLUMN_TYPE AS actual_column_type,
+       actual.IS_NULLABLE AS actual_nullable
+FROM (
+  SELECT 'store_products' AS table_name, 'category' AS column_name
+  UNION ALL SELECT 'store_products','title'
+  UNION ALL SELECT 'store_products','description'
+  UNION ALL SELECT 'store_products','telegram_file_id'
+  UNION ALL SELECT 'store_products','is_active'
+  UNION ALL SELECT 'store_products','display_order'
+  UNION ALL SELECT 'store_categories','parent_id'
+  UNION ALL SELECT 'store_categories','title'
+  UNION ALL SELECT 'store_categories','description'
+  UNION ALL SELECT 'store_categories','poster_file_id'
+  UNION ALL SELECT 'store_categories','poster_caption'
+  UNION ALL SELECT 'store_categories','is_active'
+  UNION ALL SELECT 'store_categories','display_order'
+  UNION ALL SELECT 'store_categories','created_by'
+  UNION ALL SELECT 'store_categories','updated_by'
+  UNION ALL SELECT 'store_product_categories','product_id'
+  UNION ALL SELECT 'store_product_categories','category_id'
+  UNION ALL SELECT 'store_product_categories','display_order'
+  UNION ALL SELECT 'store_admin_sessions','telegram_user_id'
+  UNION ALL SELECT 'store_admin_sessions','step'
+  UNION ALL SELECT 'store_admin_sessions','category'
+  UNION ALL SELECT 'store_admin_sessions','category_id'
+  UNION ALL SELECT 'store_admin_sessions','product_id'
+  UNION ALL SELECT 'store_admin_sessions','payload'
+  UNION ALL SELECT 'store_admin_sessions','last_update_id'
+  UNION ALL SELECT 'store_admin_sessions','updated_at'
+  UNION ALL SELECT 'bot_menu_button_admin_sessions','telegram_user_id'
+  UNION ALL SELECT 'bot_menu_button_admin_sessions','step'
+  UNION ALL SELECT 'bot_menu_button_admin_sessions','last_update_id'
+  UNION ALL SELECT 'broadcast_admin_sessions','telegram_user_id'
+  UNION ALL SELECT 'broadcast_admin_sessions','step'
+  UNION ALL SELECT 'broadcast_admin_sessions','last_update_id'
+  UNION ALL SELECT 'campaign_broadcast_admin_sessions','telegram_user_id'
+  UNION ALL SELECT 'campaign_broadcast_admin_sessions','step'
+  UNION ALL SELECT 'campaign_broadcast_admin_sessions','last_update_id'
+  UNION ALL SELECT 'discount_admin_sessions','telegram_user_id'
+  UNION ALL SELECT 'discount_admin_sessions','step'
+  UNION ALL SELECT 'discount_admin_sessions','last_update_id'
+  UNION ALL SELECT 'discount_code_search_sessions','telegram_user_id'
+  UNION ALL SELECT 'discount_code_search_sessions','step'
+  UNION ALL SELECT 'discount_code_search_sessions','last_update_id'
+  UNION ALL SELECT 'discount_offer_message_admin_sessions','telegram_user_id'
+  UNION ALL SELECT 'discount_offer_message_admin_sessions','step'
+  UNION ALL SELECT 'discount_offer_message_admin_sessions','last_update_id'
+) expected
+LEFT JOIN information_schema.COLUMNS actual
+  ON actual.TABLE_SCHEMA=DATABASE()
+ AND actual.TABLE_NAME=expected.table_name
+ AND actual.COLUMN_NAME=expected.column_name
+ORDER BY expected.table_name, expected.column_name;
+
+-- Required nullable transitions and role/session enum capabilities.
+SELECT expected.capability,
+       actual.COLUMN_TYPE AS actual_column_type,
+       actual.IS_NULLABLE AS actual_nullable,
+       CASE
+         WHEN actual.COLUMN_NAME IS NULL THEN 'PENDING_OR_MISSING_COLUMN'
+         WHEN expected.expected_nullable IS NOT NULL
+              AND actual.IS_NULLABLE<>expected.expected_nullable THEN 'SCHEMA_MISMATCH'
+         WHEN expected.required_enum_value IS NOT NULL
+              AND actual.COLUMN_TYPE NOT LIKE CONCAT('%',expected.required_enum_value,'%') THEN 'SCHEMA_MISMATCH'
+         ELSE 'READY'
+       END AS check_status
+FROM (
+  SELECT 'store_products.category_nullable' AS capability, 'store_products' AS table_name, 'category' AS column_name, 'YES' AS expected_nullable, NULL AS required_enum_value
+  UNION ALL SELECT 'store_admin_sessions.category_nullable','store_admin_sessions','category','YES',NULL
+  UNION ALL SELECT 'store_admin_sessions.category_id_nullable','store_admin_sessions','category_id','YES',NULL
+  UNION ALL SELECT 'admin_users.general_manager_role','admin_users','role',NULL,'general_manager'
+  UNION ALL SELECT 'admin_users.store_manager_role','admin_users','role',NULL,'store_manager'
+  UNION ALL SELECT 'admin_users.legacy_super_admin_role','admin_users','role',NULL,'super_admin'
+  UNION ALL SELECT 'admin_role_sessions.general_manager_role','admin_role_sessions','role',NULL,'general_manager'
+  UNION ALL SELECT 'admin_role_sessions.store_manager_role','admin_role_sessions','role',NULL,'store_manager'
+  UNION ALL SELECT 'admin_role_sessions.legacy_super_admin_role','admin_role_sessions','role',NULL,'super_admin'
+  UNION ALL SELECT 'store_admin_sessions.poster_steps','store_admin_sessions','step',NULL,'store_home_poster_photo'
+  UNION ALL SELECT 'store_admin_sessions.installment_steps','store_admin_sessions','step',NULL,'store_installments_poster_caption'
+) expected
+LEFT JOIN information_schema.COLUMNS actual
+  ON actual.TABLE_SCHEMA=DATABASE()
+ AND actual.TABLE_NAME=expected.table_name
+ AND actual.COLUMN_NAME=expected.column_name
+ORDER BY expected.capability;
+
+-- Required storefront foreign-key relationships, reported without assuming the
+-- referenced tables or constraints exist on a pre-migration database.
+SELECT expected.table_name, expected.constraint_name,
+       CASE WHEN actual.CONSTRAINT_NAME IS NULL THEN 'PENDING_OR_MISSING_FOREIGN_KEY' ELSE 'PRESENT' END AS check_status,
+       actual.COLUMN_NAME, actual.REFERENCED_TABLE_NAME, actual.REFERENCED_COLUMN_NAME
+FROM (
+  SELECT 'store_categories' AS table_name, 'fk_store_category_parent' AS constraint_name
+  UNION ALL SELECT 'store_product_categories','fk_store_product_category_product'
+  UNION ALL SELECT 'store_product_categories','fk_store_product_category_category'
+  UNION ALL SELECT 'store_admin_sessions','fk_store_admin_session_product'
+  UNION ALL SELECT 'store_admin_sessions','fk_store_admin_session_category'
+) expected
+LEFT JOIN information_schema.KEY_COLUMN_USAGE actual
+  ON actual.TABLE_SCHEMA=DATABASE()
+ AND actual.TABLE_NAME=expected.table_name
+ AND actual.CONSTRAINT_NAME=expected.constraint_name
+ AND actual.REFERENCED_TABLE_NAME IS NOT NULL
+ORDER BY expected.table_name, expected.constraint_name;

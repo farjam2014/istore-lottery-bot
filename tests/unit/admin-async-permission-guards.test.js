@@ -7,7 +7,7 @@ const sourcePath=fileURLToPath(new URL('../../src/bot/handlers/admin.handler.js'
 const source=readFileSync(sourcePath,'utf8');
 
 test('admin home evaluates both asynchronous alternative permissions',()=>{
-  assert.ok(source.includes("if(data==='admin:home')return (await hasPermission(id,'dashboard.read'))||(await hasPermission(id,'campaign.read'));"));
+  assert.ok(source.includes("if(data==='admin:home')return (await hasPermission(id,'dashboard.read'))||(await hasPermission(id,'campaign.read'))||(await hasPermission(id,'store.manage'));"));
 });
 
 test('campaign-code text sessions require both permissions after awaiting them',()=>{
@@ -40,4 +40,44 @@ test('campaign managers can search campaign codes but not contact identifiers',(
 test('campaign-code search exposes contact details only in the configured super-admin branch',()=>{
   assert.match(source,/const message=contactLookup\s*\?rows\.map\(x=>x\.code.*x\.phone.*x\.telegram_user_id/);
   assert.match(source,/:rows\.map\(x=>x\.code.*x\.code_status.*x\.entry_status/);
+});
+
+test('store manager can open only the store admin home and use active store wizard sessions',()=>{
+  assert.ok(source.includes("if(data==='admin:home')return (await hasPermission(id,'dashboard.read'))||(await hasPermission(id,'campaign.read'))||(await hasPermission(id,'store.manage'));"));
+  assert.ok(source.includes("if(ctx.message?.text?.startsWith('/admin'))return (await hasPermission(id,'dashboard.read'))||(await hasPermission(id,'store.manage'));"));
+  assert.ok(source.includes("SELECT step FROM store_admin_sessions WHERE telegram_user_id=?"));
+  assert.ok(source.includes("store_manager:['store.manage']"));
+});
+test('manager and role administration is restricted to environment-configured system owners',()=>{
+  const start=source.indexOf("bot.command('cancel'");
+  const end=source.indexOf("bot.action('admin:system'",start);
+  const roleHandlers=source.slice(start,end);
+  assert.ok(roleHandlers.length>0);
+  assert.ok(roleHandlers.includes('isConfiguredSystemOwner(ctx.from.id)'));
+  assert.doesNotMatch(roleHandlers,/hasPermission\(ctx\.from\.id,'\*'\)/);
+  assert.match(roleHandlers,/مدیر کل/);
+});
+test('general manager gets full operational menu but never the manager-and-roles button',()=>{
+  assert.ok(source.includes("role==='general_manager'"));
+  assert.ok(source.includes("if(role==='system_owner')buttons.push(Markup.button.callback('🛡 مدیران و نقش‌ها','admin:roles'))"));
+  assert.ok(source.includes("if(role==='system_owner'||role==='general_manager')buttons.push(Markup.button.callback('⚙️ تنظیمات ربات'"));
+});
+
+const userHandlerPath=fileURLToPath(new URL('../../src/bot/handlers/user.handler.js',import.meta.url));
+const userHandler=readFileSync(userHandlerPath,'utf8');
+
+test('new general managers receive support and profile-request notifications',()=>{
+  assert.ok(userHandler.includes("role IN ('super_admin','general_manager','support_agent')"));
+  assert.ok(userHandler.includes("role IN ('super_admin','general_manager')"));
+});
+
+test('store-session routing runs before the general-manager wildcard shortcut',()=>{
+  const sessionGuard=source.indexOf('// Resolve active storefront sessions before the wildcard manager shortcut.');
+  const wildcardShortcut=source.indexOf("if(await hasPermission(id,'*'))return true;");
+  assert.ok(sessionGuard>=0&&wildcardShortcut>sessionGuard);
+  assert.ok(source.includes("if(staleWizard)return false;"));
+});
+
+test('legacy super_admin is displayed as general manager in the admin list',()=>{
+  assert.match(source,/super_admin:'مدیر کل',general_manager:'مدیر کل'/);
 });

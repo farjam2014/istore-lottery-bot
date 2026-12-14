@@ -39,7 +39,7 @@ Unless that separate approval explicitly authorizes otherwise, take and verify a
 
 ## 3. Migration order and behavior
 
-The migration runner sorts SQL files lexicographically by filename. The current source contains 44 migrations, applied in this order:
+The migration runner sorts SQL files lexicographically by filename. The current source contains 48 migrations, applied in this order:
 
 1. `20261114_001_payment_expiry_reference.sql` — removes the one-order-per-entry restriction, adds unique payment references, expiry metadata, and outbox delivery metadata.
 2. `20261114_002_campaign_details.sql` — adds campaign poster, prize, draw, terms, and payment-method fields and expands the campaign wizard.
@@ -85,6 +85,10 @@ The migration runner sorts SQL files lexicographically by filename. The current 
 42. `20261211_001_discount_code_admin_search.sql` — creates an isolated, replay-aware admin search session for looking up discount-code owners and tracking results without changing existing discount/redemption sessions.
 43. `20261211_002_discount_offer_message_templates.sql` — adds editable global and per-campaign templates for both the primary discount-code notification and the separate iStore promotional message, optional Telegram posters, immutable offer-time snapshots for both messages, and a dedicated admin editor session table isolated from existing discount wizards.
 44. `20261213_001_campaign_code_generation_mode.sql` — adds an immutable per-campaign code-generation strategy, appends its admin-wizard step, and defaults existing campaigns to the current random-sequential format.
+45. `20261214_001_store_catalog.sql` — creates the initial storefront catalog and administrator sessions.
+46. `20261214_002_dynamic_store_categories.sql` — replaces fixed product categories with a manager-created category tree and many-to-many product assignments, preserving existing catalog assignments.
+47. `20261214_003_admin_store_roles.sql` — adds the isolated store-manager role, migrates database-backed `super_admin` rows to `general_manager`, invalidates pending role-assignment sessions, and adds store-only poster/caption editing sessions. Only environment-configured system owners retain manager/role administration.
+48. `20261214_004_restore_legacy_super_admin_enum.sql` — restores the legacy `super_admin` enum label without rewriting role rows, preserving the historical migration checksum while allowing the current application to map any legacy value to `general_manager`.
 
 Important migration properties:
 
@@ -214,14 +218,24 @@ Do not label the release READY until the latest-head CI, production read-only in
 The following items require independent host, account, or business verification. A green GitHub Actions run does not close them.
 
 - [ ] Confirm Public repository visibility is intentional; complete a full-history secret scan and rotate any credential ever committed.
-- [ ] Enable branch protection on `main` and `release/ustore-unified`: required PR review, exact CI checks, up-to-date branches, resolved conversations, and no force-push/deletion.
+- [ ] Enable branch protection on the actual production base branch `ux/production-base-ed490` (GitHub branch listing currently reports `protected: false`), plus `main` and `release/ustore-unified`: require PR review, the exact CI check, up-to-date branches, resolved conversations, and prohibit force-push/deletion. The connected GitHub integration can read the branch listing but cannot administer branch-protection settings; configure this manually in repository Settings.
 - [ ] Verify no Production self-hosted runner remains registered or online in GitHub repository Settings → Actions → Runners; remove the host-side runner service and any privileged service-management path it could invoke. Host-side checks cannot prove the remote registration list is empty.
 - [ ] Verify the Production runtime MySQL account has only DML privileges on the application schema and no global or other-schema grants; provision and protect a separate migration-only account.
 - [ ] Verify automated database backups are scheduled, encrypted at rest, access-controlled, retained under an approved schedule, and monitored. Do not treat `.sql.gz` compression as encryption; the host preflight must report `plaintext_database_backup_artifacts=0` and at least one encrypted backup artifact.
 - [ ] Verify draw-seed key backups are encrypted, mapped by key ID, independently recoverable, and have no unnecessary plaintext copies.
 - [ ] Confirm whether the live inventory contains any prepared draws or encrypted seeds. If none exist, record that fact in the read-only inventory; do not waive backup or restore requirements without fresh explicit approval. If any exist, preserve and verify them before migration.
 - [ ] Review Outbox payload access and retention separately.
-- [ ] Complete live Telegram private-chat and Telegram Business acceptance tests. If paid campaigns are enabled, test the manual bank-card/receipt review and code-issuance flow end to end; there is no payment gateway in this release.
+- [ ] Complete live Telegram private-chat acceptance using a dedicated test bot/account. CI now exercises registered Telegraf `handleUpdate` routing for storefront callbacks, private text and photo messages, role authorization, and rejection of group messages using stubbed Telegram API/DB adapters; this is not a live Telegram acceptance test.
+- [ ] Telegram Business integration is not supported by this release: the pinned Telegraf 4.16.3 Context/Composer API does not expose `business_message`/`business_connection` handling, and this application does not propagate `business_connection_id` on outbound messages. Do not connect a Telegram Business account to this bot. If Business support is required, treat it as a separate feature with a Telegraf/API upgrade, explicit inbound/outbound routing, and dedicated acceptance tests.
+- [ ] If paid campaigns are enabled, test the manual bank-card/receipt review and code-issuance flow end to end; there is no payment gateway in this release.
 - [ ] Rehearse the migration against a disposable schema/fixture. A restored Production-data clone may be considered only after fresh explicit approval of the data-preservation decision and a read-only inventory confirming the exact scope; absent that approval, preserve the existing data and rehearse against a protected clone or fixture.
 - [ ] Do not claim operator-independent randomness: the server operator controls the draw-seed key. The verifier checks the committed candidate set and deterministic selection, not completeness of eligibility or an external randomness beacon.
 - [ ] Treat proof artifacts as pseudonymous, not anonymous: they contain internal participant IDs. The verifier does not fetch or authenticate the publication URL. Do not publish raw proof artifacts broadly until privacy/legal approval or a pseudonymization design is in place.
+
+
+## 11. PR #102 handler routing test clarification
+
+- `tests/unit/store-handler-routing.test.js` runs actual Telegraf `bot.handleUpdate` with synthetic Telegram Update objects. It covers store-manager authorization, finance-manager denial, fail-closed storefront visibility, private text/photo session handling, and group-chat rejection.
+- Telegram API calls are stubbed at the Telegraf `Telegram.prototype.callApi` boundary; database calls use isolated test doubles. No real Telegram account, bot token, or network request is used.
+- This is deterministic handler/middleware integration coverage, not an end-to-end Telegram service acceptance test.
+- Telegram Business is explicitly out of scope and unsupported in the current pinned Telegraf integration; do not infer support from successful private-chat tests.

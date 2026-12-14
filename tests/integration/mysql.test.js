@@ -68,7 +68,7 @@ test('MySQL integration: production migration preflight runs against the baselin
     assert.equal(pending.length,2,'Baseline schema must report both draw snapshot checks as pending instead of referencing absent columns.');
     const rows=results.flatMap(([resultRows])=>Array.isArray(resultRows)?resultRows:[]);
     const pendingTables=rows.filter(row=>row.check_status==='PENDING_OR_MISSING_TABLE');
-    assert.deepEqual([...new Set(pendingTables.map(row=>row.table_name).filter(Boolean))].sort(),['admin_action_idempotency','admin_role_sessions','admin_search_sessions','campaign_broadcast_admin_sessions','campaign_broadcast_targets','campaign_discount_codes','campaign_discount_offer_recipients','campaign_discount_offers','campaign_discount_redemptions', 'discount_admin_sessions','discount_code_notification_templates','discount_code_search_sessions','discount_offer_message_templates','discount_offer_message_admin_sessions','discount_product_groups','payment_admin_sessions','payment_card_admin_sessions','profile_change_sessions','support_sessions','participant_profile_requirement_sessions','payment_order_code_exceptions'].sort(),'Baseline preflight must report each migration-created session/idempotency table as pending.');
+    assert.deepEqual([...new Set(pendingTables.map(row=>row.table_name).filter(Boolean))].sort(),['admin_action_idempotency','admin_role_sessions','admin_search_sessions','bot_menu_button_admin_sessions','broadcast_admin_sessions','campaign_broadcast_admin_sessions','campaign_broadcast_targets','campaign_discount_codes','campaign_discount_offer_recipients','campaign_discount_offers','campaign_discount_redemptions', 'discount_admin_sessions','discount_code_notification_templates','discount_code_search_sessions','discount_offer_message_templates','discount_offer_message_admin_sessions','discount_product_groups','payment_admin_sessions','payment_card_admin_sessions','profile_change_sessions','support_sessions','participant_profile_requirement_sessions','payment_order_code_exceptions'].sort(),'Baseline preflight must report each migration-created session/idempotency table as pending.');
     assert.ok(rows.some(row=>row.table_name==='telegram_update_inbox'&&row.check_status==='PRESENT'&&Number(row.exact_rows)===0),'Baseline schema already contains an empty Telegram inbox table.');
     assert.ok(rows.every(row=>!Object.hasOwn(row,'payload')),'Read-only preflight must never return raw Telegram Update payloads.');
     const [schemaPrivileges]=await admin.execute("SELECT PRIVILEGE_TYPE FROM information_schema.SCHEMA_PRIVILEGES WHERE GRANTEE=CONCAT(QUOTE(?),'@',QUOTE(?)) AND TABLE_SCHEMA=? ORDER BY PRIVILEGE_TYPE",[reader,readerAccountHost,database]);
@@ -225,13 +225,21 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
     assert.ok(preflightRows.every(row=>!Object.hasOwn(row,'payload')),'Migrated preflight must never return raw Telegram Update payloads.');
 
 
-    // Verify the current migration set and the complete legacy admin wizard contract.
+    // Verify the current migration set, dynamic storefront schema, and legacy admin wizard contract.
     const expectedWizardSteps=[
       'select_type','title','description','poster','prize_title','prize_description',
       'prize_value','starts_at','ends_at','draw_at','terms','capacity','codes',
       'price','payment_methods','confirm','payment_settings','payment_reject',
       'draw_publication_reference','draw_publication_confirm','campaign_edit_value'
     ];
+    const [[storeCategoryCount]]=await pool.execute('SELECT COUNT(*) AS total FROM store_categories');
+    assert.equal(Number(storeCategoryCount.total),0,'A fresh catalog must not seed fixed product categories.');
+    const [[storeSessionCategoryId]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='store_admin_sessions' AND COLUMN_NAME='category_id'");
+    assert.equal(Number(storeSessionCategoryId.total),1,'Store category creation sessions must use the dynamic category ID.');
+    const [[storeLegacyCategoryNullable]]=await pool.execute("SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='store_products' AND COLUMN_NAME='category'");
+    assert.equal(storeLegacyCategoryNullable.IS_NULLABLE,'YES','Legacy fixed category must no longer be required for product creation.');
+    const [[storeProductCategoryTable]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='store_product_categories'");
+    assert.equal(Number(storeProductCategoryTable.total),1,'Many-to-many product categories table must exist.');
     const [[wizardColumn]]=await pool.execute(
       "SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admin_wizards' AND COLUMN_NAME='step'"
     );
@@ -303,11 +311,27 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
       '20261210_001_discount_amounts_use_rials.sql',
       '20261211_001_discount_code_admin_search.sql',
       '20261211_002_discount_offer_message_templates.sql',
-      '20261213_001_campaign_code_generation_mode.sql'
+      '20261213_001_campaign_code_generation_mode.sql',
+      '20261214_001_store_catalog.sql',
+      '20261214_002_dynamic_store_categories.sql',
+      '20261214_003_admin_store_roles.sql',
+      '20261214_004_restore_legacy_super_admin_enum.sql'
     ]){
       const [[record]]=await pool.execute('SELECT checksum FROM schema_migrations WHERE version=?',[version]);
       assert.match(record?.checksum||'',/^[a-f0-9]{64}$/,'Missing migration history record: '+version);
     }
+
+    const [[adminUserRoleColumn]]=await pool.execute("SELECT COLUMN_TYPE AS column_type FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admin_users' AND COLUMN_NAME='role'");
+    const [[adminRoleSessionColumn]]=await pool.execute("SELECT COLUMN_TYPE AS column_type FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admin_role_sessions' AND COLUMN_NAME='role'");
+    assert.match(adminUserRoleColumn.column_type,/store_manager/);
+    assert.match(adminUserRoleColumn.column_type,/general_manager/);
+    assert.match(adminUserRoleColumn.column_type,/super_admin/,'Legacy super_admin enum values must remain available for application rollback.');
+    assert.match(adminRoleSessionColumn.column_type,/store_manager/);
+    assert.match(adminRoleSessionColumn.column_type,/general_manager/);
+    assert.match(adminRoleSessionColumn.column_type,/super_admin/,'Legacy super_admin role-session enum values must remain available for application rollback.');
+    const [[storeAdminSessionStepColumn]]=await pool.execute("SELECT COLUMN_TYPE AS column_type FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='store_admin_sessions' AND COLUMN_NAME='step'");
+    assert.match(storeAdminSessionStepColumn.column_type,/store_home_poster_photo/);
+    assert.match(storeAdminSessionStepColumn.column_type,/store_installments_poster_caption/);
 
     // Simulate DDL committed but migration history not recorded for legacy multi-statement migrations and later guarded migrations.
     for(const version of [
@@ -337,7 +361,10 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
       '20261209_002_profile_change_request_value_retention.sql',
       '20261211_001_discount_code_admin_search.sql',
       '20261211_002_discount_offer_message_templates.sql',
-      '20261213_001_campaign_code_generation_mode.sql'
+      '20261213_001_campaign_code_generation_mode.sql',
+      '20261214_002_dynamic_store_categories.sql',
+      '20261214_003_admin_store_roles.sql',
+      '20261214_004_restore_legacy_super_admin_enum.sql'
     ]){
       let preCursorSessionUserId=null;
       let preCursorRegistrationUserId=null;
@@ -384,6 +411,8 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
           [retentionParticipantId,retentionParticipantId,retentionParticipantId]
         );
       }
+      // A real crash before migration 003 is recorded cannot have applied its follow-up 004.
+      if(version==='20261214_003_admin_store_roles.sql')await pool.execute("DELETE FROM schema_migrations WHERE version='20261214_004_restore_legacy_super_admin_enum.sql'");
       await pool.execute('DELETE FROM schema_migrations WHERE version=?',[version]);
       await migrate();
       if(version==='20261209_002_profile_change_request_value_retention.sql'){
@@ -1030,21 +1059,21 @@ test('MySQL integration: concurrent receipt approvals issue codes and financial 
 });
 
 
-test('MySQL integration: last active database super admin cannot be deactivated or demoted',{skip:!enabled},async()=>{
+test('MySQL integration: last active general manager cannot be deactivated or demoted',{skip:!enabled},async()=>{
   const db=process.env.MYSQL_DATABASE||'';assert.match(db,/_ci$|_test$/);
   const {pool}=await import('../../src/database/pool.js');const {migrate}=await import('../../src/database/migrate.js');
   const {setAdminActive,changeAdminRole}=await import('../../src/modules/admin/admin-access.service.js');
   const suffix=String(Date.now()).slice(-10);const ids=[String(760000000000n+BigInt(suffix)),String(770000000000n+BigInt(suffix))];
   try{
     await migrate();
-    await pool.execute("INSERT INTO admin_users(telegram_user_id,role,is_active) VALUES(?,'super_admin',1),(?,'super_admin',1)",ids);
+    await pool.execute("INSERT INTO admin_users(telegram_user_id,role,is_active) VALUES(?,'general_manager',1),(?,'general_manager',1)",ids);
     await setAdminActive({targetId:ids[0],actorId:'9000',expectedActive:1,isActive:0});
-    const [[remaining]]=await pool.execute("SELECT COUNT(*) total FROM admin_users WHERE role='super_admin' AND is_active=1 AND telegram_user_id IN (?,?)",ids);
+    const [[remaining]]=await pool.execute("SELECT COUNT(*) total FROM admin_users WHERE role='general_manager' AND is_active=1 AND telegram_user_id IN (?,?)",ids);
     assert.equal(Number(remaining.total),1);
     await assert.rejects(setAdminActive({targetId:ids[1],actorId:'9000',expectedActive:1,isActive:0}),/آخرین مدیر کل فعال/);
     await assert.rejects(changeAdminRole({targetId:ids[1],actorId:'9000',role:'finance_manager'}),/آخرین مدیر کل فعال/);
     const [[last]]=await pool.execute('SELECT role,is_active FROM admin_users WHERE telegram_user_id=?',[ids[1]]);
-    assert.equal(last.role,'super_admin');assert.equal(Number(last.is_active),1);
+    assert.equal(last.role,'general_manager');assert.equal(Number(last.is_active),1);
   }finally{await pool.execute('DELETE FROM admin_role_events WHERE target_telegram_id IN (?,?)',ids);await pool.execute('DELETE FROM admin_users WHERE telegram_user_id IN (?,?)',ids);}
 });
 
@@ -2070,6 +2099,101 @@ test('administrator code exception is limited to one approved order and does not
     for(const campaignId of campaignIds)await pool.execute('DELETE FROM campaign_entries WHERE campaign_id=?',[campaignId]);
     for(const campaignId of campaignIds)await pool.execute('DELETE FROM campaigns WHERE id=?',[campaignId]);
     await pool.execute('DELETE FROM participants WHERE telegram_user_id=?',[telegramId]);
+  }
+});
+
+test('MySQL integration: a clean storefront migration does not seed default categories',{skip:!enabled},async()=>{
+  const {pool}=await import('../../src/database/pool.js');
+  const {migrate}=await import('../../src/database/migrate.js');
+  await migrate();
+  const [[products]]=await pool.execute('SELECT COUNT(*) AS total FROM store_products');
+  const [[categories]]=await pool.execute('SELECT COUNT(*) AS total FROM store_categories');
+  if(Number(products.total)===0)assert.equal(Number(categories.total),0,'A clean store must not create default categories.');
+});
+
+test('MySQL integration: storefront session activity refreshes before the replay cursor advances',{skip:!enabled},async()=>{
+  const {pool}=await import('../../src/database/pool.js');
+  const {migrate}=await import('../../src/database/migrate.js');
+  const {upsertStoreAdminSession}=await import('../../src/modules/store/store-session.service.js');
+  const telegramUserId=String(8700000000000000n+(BigInt(Date.now())%100000n));
+  try{
+    await migrate();
+    await pool.execute(
+      "INSERT INTO store_admin_sessions(telegram_user_id,step,category,category_id,product_id,payload,last_update_id,updated_at) VALUES(?,'create_title',NULL,NULL,NULL,JSON_OBJECT(),1001,DATE_SUB(UTC_TIMESTAMP(),INTERVAL 2 DAY))",
+      [telegramUserId]
+    );
+    const [[before]]=await pool.execute('SELECT updated_at,last_update_id FROM store_admin_sessions WHERE telegram_user_id=?',[telegramUserId]);
+    await upsertStoreAdminSession({telegramUserId,step:'category_create_title',updateId:1002,executor:pool});
+    const [[after]]=await pool.execute('SELECT step,updated_at,last_update_id FROM store_admin_sessions WHERE telegram_user_id=?',[telegramUserId]);
+    assert.equal(after.step,'category_create_title');
+    assert.equal(Number(after.last_update_id),1002);
+    assert.ok(new Date(after.updated_at).getTime()>new Date(before.updated_at).getTime(),'A fresh update must refresh the session expiry timestamp.');
+    await upsertStoreAdminSession({telegramUserId,step:'create_photo',updateId:1000,executor:pool});
+    const [[stale]]=await pool.execute('SELECT step,updated_at,last_update_id FROM store_admin_sessions WHERE telegram_user_id=?',[telegramUserId]);
+    assert.equal(stale.step,'category_create_title','A stale update must not rewind the active workflow.');
+    assert.equal(Number(stale.last_update_id),1002);
+    assert.equal(new Date(stale.updated_at).getTime(),new Date(after.updated_at).getTime(),'A stale update must not extend or rewrite session activity.');
+  }finally{
+    await pool.execute('DELETE FROM store_admin_sessions WHERE telegram_user_id=?',[telegramUserId]);
+  }
+});
+
+test('MySQL integration: concurrent storefront category moves serialize sibling order updates',{skip:!enabled},async()=>{
+  const {pool}=await import('../../src/database/pool.js');
+  const {migrate}=await import('../../src/database/migrate.js');
+  const {moveStoreCategory}=await import('../../src/modules/store/store.service.js');
+  const suffix=String(Date.now())+String(Math.floor(Math.random()*100000));
+  let parentId=null;const childIds=[];
+  try{
+    await migrate();
+    const [parent]=await pool.execute('INSERT INTO store_categories(parent_id,title,created_by) VALUES(NULL,?,?)',['CI reorder parent '+suffix,'12345']);
+    parentId=parent.insertId;
+    for(let index=0;index<3;index++){
+      const [child]=await pool.execute('INSERT INTO store_categories(parent_id,title,created_by) VALUES(?,?,?)',[parentId,'CI reorder '+suffix+' '+index,'12345']);
+      childIds.push(child.insertId);
+    }
+    await Promise.all([
+      moveStoreCategory({id:childIds[1],direction:1,adminTelegramId:'12345',executor:pool}),
+      moveStoreCategory({id:childIds[2],direction:-1,adminTelegramId:'12345',executor:pool})
+    ]);
+    const [rows]=await pool.execute('SELECT id,display_order FROM store_categories WHERE parent_id=? ORDER BY display_order,id',[parentId]);
+    assert.equal(rows.length,3);
+    assert.deepEqual(rows.map(row=>Number(row.display_order)),[1,2,3],'Concurrent moves must leave unique, normalized sibling positions.');
+    assert.deepEqual(rows.map(row=>Number(row.id)).sort((a,b)=>a-b),[...childIds].sort((a,b)=>a-b));
+  }finally{
+    if(childIds.length)await pool.execute('DELETE FROM store_categories WHERE id IN ('+childIds.map(()=>'?').join(',')+')',childIds);
+    if(parentId)await pool.execute('DELETE FROM store_categories WHERE id=?',[parentId]);
+  }
+});
+
+test('MySQL integration: role-change cleanup removes every additional admin workflow session',{skip:!enabled},async()=>{
+  const {pool}=await import('../../src/database/pool.js');
+  const {migrate}=await import('../../src/database/migrate.js');
+  const {clearAdminTextSessions}=await import('../../src/modules/admin/admin-text-sessions.js');
+  const telegramUserId=String(8800000000000000n+(BigInt(Date.now())%100000n));
+  const tables=[
+    'bot_menu_button_admin_sessions',
+    'broadcast_admin_sessions',
+    'campaign_broadcast_admin_sessions',
+    'discount_admin_sessions',
+    'discount_code_search_sessions',
+    'discount_offer_message_admin_sessions'
+  ];
+  try{
+    await migrate();
+    await pool.execute("INSERT INTO bot_menu_button_admin_sessions(telegram_user_id,step,button_id,payload,last_update_id) VALUES(?,'create_title',NULL,JSON_OBJECT(),1)",[telegramUserId]);
+    await pool.execute("INSERT INTO broadcast_admin_sessions(telegram_user_id,mode,last_update_id) VALUES(?,'copy',1)",[telegramUserId]);
+    await pool.execute("INSERT INTO campaign_broadcast_admin_sessions(telegram_user_id,step,last_update_id) VALUES(?,'audience',1)",[telegramUserId]);
+    await pool.execute("INSERT INTO discount_admin_sessions(telegram_user_id,step,payload,last_update_id) VALUES(?,'offer_group',JSON_OBJECT(),1)",[telegramUserId]);
+    await pool.execute("INSERT INTO discount_code_search_sessions(telegram_user_id,last_update_id) VALUES(?,1)",[telegramUserId]);
+    await pool.execute("INSERT INTO discount_offer_message_admin_sessions(telegram_user_id,step,payload,last_update_id) VALUES(?,'message_template_text',JSON_OBJECT(),1)",[telegramUserId]);
+    await clearAdminTextSessions({telegramUserId,executor:pool});
+    for(const table of tables){
+      const [[row]]=await pool.execute('SELECT COUNT(*) AS total FROM '+table+' WHERE telegram_user_id=?',[telegramUserId]);
+      assert.equal(Number(row.total),0,'Role-change cleanup must clear '+table+'.');
+    }
+  }finally{
+    for(const table of tables)await pool.execute('DELETE FROM '+table+' WHERE telegram_user_id=?',[telegramUserId]);
   }
 });
 

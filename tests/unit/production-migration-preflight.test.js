@@ -49,14 +49,37 @@ const expectedReleaseMigrations=[
   '20261210_001_discount_amounts_use_rials.sql',
   '20261211_001_discount_code_admin_search.sql',
   '20261211_002_discount_offer_message_templates.sql',
-  '20261213_001_campaign_code_generation_mode.sql'
+  '20261213_001_campaign_code_generation_mode.sql',
+  '20261214_001_store_catalog.sql',
+  '20261214_002_dynamic_store_categories.sql',
+  '20261214_003_admin_store_roles.sql',
+  '20261214_004_restore_legacy_super_admin_enum.sql'
 ];
 
 test('production migration preflight enumerates every release migration in order',()=>{
-  assert.equal(expectedReleaseMigrations.length,44);
+  assert.equal(expectedReleaseMigrations.length,48);
   for(const migration of expectedReleaseMigrations){
     assert.ok(preflight.includes(migration),`preflight is missing ${migration}`);
   }
+});
+
+test('production preflight inventories storefront tables, columns, nullable transitions, foreign keys, and manager enums',()=>{
+  for(const fragment of [
+    "SELECT 'store_categories'","SELECT 'store_product_categories'","SELECT 'store_admin_sessions'",
+    "TABLE_NAME=expected.table_name","COLUMN_NAME=expected.column_name",
+    "'store_admin_sessions','category_id'","SELECT 'store_products' AS table_name, 'category' AS column_name",
+    "SELECT 'bot_menu_button_admin_sessions'","SELECT 'broadcast_admin_sessions'",
+    "SELECT 'campaign_broadcast_admin_sessions'","SELECT 'discount_admin_sessions'",
+    "SELECT 'discount_code_search_sessions'","SELECT 'discount_offer_message_admin_sessions'",
+    "'discount_offer_message_admin_sessions','last_update_id'",
+    "'admin_users.store_manager_role'","'admin_role_sessions.store_manager_role'",
+    "'admin_users.legacy_super_admin_role'","'store_admin_sessions.poster_steps'",
+    "'store_admin_sessions.installment_steps'","fk_store_category_parent",
+    "fk_store_product_category_product","fk_store_product_category_category",
+    "fk_store_admin_session_product","fk_store_admin_session_category"
+  ])assert.ok(preflight.includes(fragment),'preflight is missing storefront readiness check: '+fragment);
+  assert.match(preflight,/PENDING_OR_MISSING_FOREIGN_KEY/);
+  assert.match(preflight,/SCHEMA_MISMATCH/);
 });
 
 test('production migration preflight checks replay and campaign profile schema capabilities',()=>{
@@ -134,6 +157,17 @@ test('consent removal preflight inventories participant rows and post-migration 
   assert.match(postMigrationIntegrity,/idx_participant_privacy_consent/);
 });
 
+test('production preflight checks the general-manager enum transition and legacy role rows',()=>{
+  assert.match(preflight,/TABLE_NAME=role_tables\.table_name/);
+  assert.match(preflight,/actual\.COLUMN_TYPE LIKE '%general_manager%'/);
+  assert.match(preflight,/actual\.COLUMN_TYPE LIKE '%general_manager%'/);
+  assert.doesNotMatch(preflight,/COLUMN_TYPE NOT LIKE '%super_admin%'/);
+  assert.match(preflight,/admin_users_legacy_super_admin_rows/);
+  assert.match(preflight,/admin_role_sessions_legacy_super_admin_rows/);
+  assert.match(preflight,/PENDING_MIGRATION_003_GENERAL_MANAGER/);
+  assert.match(preflight,/PENDING_OR_MISSING_TABLE/);
+});
+
 test('baseline preflight gates migration-added tables and columns before querying them',()=>{
   assert.match(preflight,/TABLE_NAME='telegram_rate_limits'/);
   assert.doesNotMatch(preflight,/seed_ciphertext IS NULL|counter\.last_sequence|MAX\(cc\.sequence_number\)/);
@@ -160,7 +194,7 @@ test('release readiness inventory lists every SQL migration in the repository',(
     .filter(name=>name.endsWith('.sql'))
     .sort();
   const readiness=readFileSync(new URL('../../docs/RELEASE_READINESS.md',import.meta.url),'utf8');
-  assert.equal(migrations.length,44,'Update the release-readiness inventory when adding or removing migrations.');
+  assert.equal(migrations.length,48,'Update the release-readiness inventory when adding or removing migrations.');
   for(const migration of migrations){
     assert.ok(readiness.includes('`'+migration+'`'),'Release readiness inventory is missing '+migration);
   }
