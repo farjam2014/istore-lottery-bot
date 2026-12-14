@@ -63,9 +63,9 @@ async function showProduct(ctx,category,index=0){
   if(!products.length)return showEmptyCategory(ctx,category);
   const current=Math.max(0,Math.min(products.length-1,Number(index)||0)),product=products[current];
   const rows=[[
-    ...(current>0?[Markup.button.callback('قبلی','store:nav:'+category+':'+(current-1))]:[]),
+    Markup.button.callback('قبلی','store:nav:'+category+':'+Math.max(0,current-1)),
     Markup.button.callback('فهرست','store:list:'+category+':0'),
-    ...(current+1<products.length?[Markup.button.callback('بعدی','store:nav:'+category+':'+(current+1))]:[])
+    Markup.button.callback('بعدی','store:nav:'+category+':'+Math.min(products.length-1,current+1))
   ]];
   if(category==='new_phone'||category==='used_phone')rows.push([Markup.button.callback('بازگشت به انتخاب گوشی','store:phones')]);
   rows.push([Markup.button.callback('بازگشت به فروشگاه','store:home'),Markup.button.callback('بازگشت به منوی اصلی','user:home')]);
