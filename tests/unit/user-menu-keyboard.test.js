@@ -26,3 +26,11 @@ test('store button remains hidden by default and appears only when enabled',()=>
   const store=enabled.find(button=>button.callback_data==='user:store');
   assert.equal(store.text,'🛍 فروشگاه');
 });
+
+test('store button honors full-width and paired layout settings',()=>{
+  const options={enabled:{store:true}};
+  const paired=userMenuKeyboard('🎁 کمپین‌ها',[],{store:'🛍 فروشگاه'},{...options,layout:{store:'paired'}}).reply_markup.inline_keyboard;
+  assert.deepEqual(paired[1].map(button=>button.callback_data),['user:store','user:codes']);
+  const full=userMenuKeyboard('🎁 کمپین‌ها',[],{store:'🛍 فروشگاه'},{...options,layout:{store:'full'}}).reply_markup.inline_keyboard;
+  assert.deepEqual(full[1].map(button=>button.callback_data),['user:store']);
+});
