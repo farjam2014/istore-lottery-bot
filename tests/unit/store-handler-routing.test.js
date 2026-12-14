@@ -103,7 +103,7 @@ test('Telegraf handleUpdate routes storefront management callback for a store_ma
     assert.ok(answer,'Telegraf should acknowledge the callback update.');
     assert.ok(edit,'Telegraf should route the callback to the registered store handler.');
     assert.match(edit.payload.text,/مدیریت فروشگاه/);
-    const callbackData=edit.payload.extra.reply_markup.inline_keyboard.flat().map(button=>button.callback_data);
+    const callbackData=edit.payload.reply_markup.inline_keyboard.flat().map(button=>button.callback_data);
     assert.ok(callbackData.includes('admin:store:create-category:root'));
     assert.ok(callbackData.includes('admin:store:installments-toggle'));
     assert.ok(callbackData.includes('admin:store:posters'));
@@ -123,7 +123,7 @@ test('Telegraf handleUpdate denies finance_manager storefront callback before st
     const answer=apiCalls.find(call=>call.method==='answerCallbackQuery');
     assert.ok(answer);
     assert.match(answer.payload.text,/مدیر فروشگاه یا مدیر کل/);
-    assert.equal(answer.payload.extra.show_alert,true);
+    assert.equal(answer.payload.show_alert,true);
     assert.equal(apiCalls.some(call=>call.method==='editMessageText'),false);
     assert.equal(apiCalls.some(call=>call.method==='sendMessage'),false);
   });
