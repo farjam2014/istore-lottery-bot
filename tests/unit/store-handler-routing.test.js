@@ -143,7 +143,7 @@ test('Telegraf handleUpdate fails closed for public storefront callback when men
     const answer=apiCalls.find(call=>call.method==='answerCallbackQuery');
     assert.ok(answer);
     assert.match(answer.payload.text,/فروشگاه در حال حاضر غیرفعال است/);
-    assert.equal(answer.payload.extra.show_alert,true);
+    assert.equal(answer.payload.show_alert,true);
     assert.equal(apiCalls.some(call=>call.method==='editMessageText'),false);
     assert.equal(apiCalls.some(call=>call.method==='sendMessage'),false);
   });
