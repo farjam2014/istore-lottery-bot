@@ -232,11 +232,15 @@ test('MySQL integration: clean schema, unique profile, multiple campaigns, froze
       'price','payment_methods','confirm','payment_settings','payment_reject',
       'draw_publication_reference','draw_publication_confirm','campaign_edit_value'
     ];
-    const [[storeCategoryCount]]=await pool.execute('SELECT COUNT(*) AS total FROM store_categories');\n    assert.equal(Number(storeCategoryCount.total),0,'A fresh catalog must not seed fixed product categories.');\n    const [[storeSessionCategoryId]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='store_admin_sessions' AND COLUMN_NAME='category_id'");
+    const [[storeCategoryCount]]=await pool.execute('SELECT COUNT(*) AS total FROM store_categories');
+    assert.equal(Number(storeCategoryCount.total),0,'A fresh catalog must not seed fixed product categories.');
+    const [[storeSessionCategoryId]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='store_admin_sessions' AND COLUMN_NAME='category_id'");
     assert.equal(Number(storeSessionCategoryId.total),1,'Store category creation sessions must use the dynamic category ID.');
     const [[storeLegacyCategoryNullable]]=await pool.execute("SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='store_products' AND COLUMN_NAME='category'");
     assert.equal(storeLegacyCategoryNullable.IS_NULLABLE,'YES','Legacy fixed category must no longer be required for product creation.');
-    const [[storeProductCategoryTable]]=await pool.execute(\"SELECT COUNT(*) AS total FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='store_product_categories'\");\n    assert.equal(Number(storeProductCategoryTable.total),1,'Many-to-many product categories table must exist.');\n    const [[wizardColumn]]=await pool.execute(
+    const [[storeProductCategoryTable]]=await pool.execute("SELECT COUNT(*) AS total FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='store_product_categories'");
+    assert.equal(Number(storeProductCategoryTable.total),1,'Many-to-many product categories table must exist.');
+    const [[wizardColumn]]=await pool.execute(
       "SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admin_wizards' AND COLUMN_NAME='step'"
     );
     for(const step of expectedWizardSteps) assert.ok(wizardColumn.COLUMN_TYPE.includes("'"+step+"'"),'Missing admin_wizards.step enum value: '+step);
