@@ -1,4 +1,5 @@
 import {pool} from '../../database/pool.js';
+import {isConfiguredSystemOwner} from './admin-role.service.js';
 import {isExpiredAdminWizardSession,isStaleAdminReplyUpdate} from './admin-wizard-replay.js';
 
 async function updateAdminAccess({targetId,actorId,role,isActive,expectedActive,database=pool}){
@@ -13,8 +14,9 @@ async function updateAdminAccess({targetId,actorId,role,isActive,expectedActive,
     const nextActive=isActive===undefined?currentActive:Number(isActive);
     if(![0,1].includes(nextActive))throw new Error('وضعیت جدید مدیر معتبر نیست.');
     if(target.role==='general_manager'&&currentActive===1&&(nextRole!=='general_manager'||nextActive!==1)){
-      const [activeSuperAdmins]=await c.execute("SELECT telegram_user_id FROM admin_users WHERE role='general_manager' AND is_active=1 FOR UPDATE");
-      if(activeSuperAdmins.length<=1)throw new Error('غیرفعال‌سازی یا تغییر نقش آخرین مدیر کل فعال مجاز نیست.');
+      const [activeGeneralManagers]=await c.execute("SELECT telegram_user_id FROM admin_users WHERE role='general_manager' AND is_active=1 FOR UPDATE");
+      const nonOwnerGeneralManagers=activeGeneralManagers.filter(row=>!isConfiguredSystemOwner(row.telegram_user_id));
+      if(nonOwnerGeneralManagers.length<=1)throw new Error('غیرفعال‌سازی یا تغییر نقش آخرین مدیر کل فعال مجاز نیست.');
     }
     if(role!==undefined&&role!==target.role)await c.execute('UPDATE admin_users SET role=? WHERE telegram_user_id=?',[role,String(targetId)]);
     if(isActive!==undefined&&nextActive!==currentActive)await c.execute('UPDATE admin_users SET is_active=? WHERE telegram_user_id=?',[nextActive,String(targetId)]);
@@ -46,8 +48,9 @@ export async function assignAdminRoleFromSession({actorId,targetId,updateId,data
     if(!['general_manager','store_manager','campaign_manager','finance_manager','support_agent'].includes(role))throw new Error('نقش ذخیره‌شده برای افزودن مدیر معتبر نیست.');
     const [[target]]=await c.execute('SELECT role,is_active FROM admin_users WHERE telegram_user_id=? FOR UPDATE',[String(targetId)]);
     if(target?.role==='general_manager'&&Number(target.is_active)===1&&role!=='general_manager'){
-      const [activeSuperAdmins]=await c.execute("SELECT telegram_user_id FROM admin_users WHERE role='general_manager' AND is_active=1 FOR UPDATE");
-      if(activeSuperAdmins.length<=1)throw new Error('تغییر نقش آخرین مدیر کل فعال مجاز نیست.');
+      const [activeGeneralManagers]=await c.execute("SELECT telegram_user_id FROM admin_users WHERE role='general_manager' AND is_active=1 FOR UPDATE");
+      const nonOwnerGeneralManagers=activeGeneralManagers.filter(row=>!isConfiguredSystemOwner(row.telegram_user_id));
+      if(nonOwnerGeneralManagers.length<=1)throw new Error('تغییر نقش آخرین مدیر کل فعال مجاز نیست.');
     }
     if(target){
       if(target.role!==role)await c.execute('UPDATE admin_users SET role=? WHERE telegram_user_id=?',[role,String(targetId)]);
