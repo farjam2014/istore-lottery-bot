@@ -30,7 +30,7 @@ test('products can be assigned to several categories without cloning the product
 });
 test('category deletion is blocked while it has children or product assignments',async()=>{
  const db={async execute(sql){if(sql.startsWith('SELECT id,parent_id'))return [[{id:5,title:'Phones'}],[]];if(sql.includes('COUNT(*) total FROM store_categories'))return [[{total:1}],[]];return [[{total:0}],[]];}};
- await assert.rejects(deleteStoreCategory({id:5,adminTelegramId:'12345',executor:db}),/دارای زیردسته یا محصول/);
+ await assert.rejects(deleteStoreCategory({id:5,adminTelegramId:'12345',executor:db}),/دارای زیردسته، محصول یا نشست مدیریتی فعال است/);
 });
 test('product updates reject unsupported fields and excessive captions',async()=>{
  const db={async execute(sql){if(sql.startsWith('SELECT id,title'))return [[{id:2,title:'گوشی',description:'متن',telegram_file_id:'file',is_active:1}],[]];if(sql.startsWith('SELECT c.id,c.title'))return [[],[]];return [{affectedRows:1},[]];}};
