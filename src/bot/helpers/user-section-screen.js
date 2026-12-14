@@ -10,10 +10,10 @@ const USER_SECTION_POSTERS=Object.freeze({
   support:{file:'supportPosterFileId',caption:'supportPosterCaption',fallback:'پشتیبانی کاربران\nبرای ثبت درخواست جدید یا پیگیری تیکت‌های قبلی از گزینه‌های زیر استفاده کنید.'}
 });
 
-export async function showUserSection(ctx,section,text,keyboard,screenReply){
+export async function showUserSection(ctx,section,text,keyboard,screenReply,settingsLoader=getBotSettings){
   const target=USER_SECTION_POSTERS[section];
   if(!target)throw new TypeError('بخش کاربر برای نمایش پوستر معتبر نیست.');
-  const settings=await getBotSettings();
+  const settings=await settingsLoader();
   const fileId=settings[target.file];
   if(fileId)return screenWithPoster(ctx,fileId,settings[target.caption]??target.fallback,keyboard);
   return screenReply(ctx,text,keyboard);
