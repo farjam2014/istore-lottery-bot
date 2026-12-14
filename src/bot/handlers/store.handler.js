@@ -103,7 +103,25 @@ async function showInstallments(ctx){
   return renderPhoto(ctx,file,sectionCaption(settings,'installments'),keyboard(baseButtons()));
 }
 async function showAdminHome(ctx){
-  return ctx.editMessageText('🛍 مدیریت فروشگاه\n\nدسته محصولات موردنظر را انتخاب کنید. پوسترها و کپشن‌های فروشگاه از بخش «مدیریت پوسترها» قابل تنظیم‌اند.',keyboard([
+  const text='🛍 مدیریت فروشگاه\n\nدسته محصولات موردنظر را انتخاب کنید. پوسترها و کپشن‌های فروشگاه از بخش «مدیریت پوسترها» قابل تنظیم‌اند.',keyboard([
+    [Markup.button.callback('📱 گوشی نو','admin:store:products:new_phone')],
+    [Markup.button.callback('📱 گوشی دست دوم','admin:store:products:used_phone')],
+    [Markup.button.callback('🎧 جانبی','admin:store:products:accessory')],
+    [Markup.button.callback('🖼 تنظیم پوسترها و کپشن‌ها','admin:bot-settings:posters')],
+    [Markup.button.callback('✏️ عنوان و نمایش دکمه فروشگاه','admin:bot-settings:menu-buttons')],
+    [Markup.button.callback('👁 روشن/خاموش و چیدمان','admin:bot-settings:menu-display')],
+    [Markup.button.callback('↩️ بازگشت به تنظیمات ربات','admin:bot-settings')]
+  ]);
+  if(ctx.callbackQuery)return ctx.editMessageText(text,keyboard([
+    [Markup.button.callback('📱 گوشی نو','admin:store:products:new_phone')],
+    [Markup.button.callback('📱 گوشی دست دوم','admin:store:products:used_phone')],
+    [Markup.button.callback('🎧 جانبی','admin:store:products:accessory')],
+    [Markup.button.callback('🖼 تنظیم پوسترها و کپشن‌ها','admin:bot-settings:posters')],
+    [Markup.button.callback('✏️ عنوان و نمایش دکمه فروشگاه','admin:bot-settings:menu-buttons')],
+    [Markup.button.callback('👁 روشن/خاموش و چیدمان','admin:bot-settings:menu-display')],
+    [Markup.button.callback('↩️ بازگشت به تنظیمات ربات','admin:bot-settings')]
+  ]));
+  return ctx.reply(text,keyboard([
     [Markup.button.callback('📱 گوشی نو','admin:store:products:new_phone')],
     [Markup.button.callback('📱 گوشی دست دوم','admin:store:products:used_phone')],
     [Markup.button.callback('🎧 جانبی','admin:store:products:accessory')],
@@ -156,7 +174,7 @@ export function registerStoreHandlers(bot){
   bot.action(/^store:category:(new_phone|used_phone|accessory)$/,async ctx=>{await ctx.answerCbQuery();return showProduct(ctx,ctx.match[1],0);});
   bot.action(/^store:nav:(new_phone|used_phone|accessory):(\\d+)$/,async ctx=>{await ctx.answerCbQuery();return showProduct(ctx,ctx.match[1],Number(ctx.match[2]));});
   bot.action(/^store:list:(new_phone|used_phone|accessory):(\\d+)$/,async ctx=>{await ctx.answerCbQuery();return showProductList(ctx,ctx.match[1],Number(ctx.match[2]));});
-  bot.action(/^store:select:(new_phone|used_phone|accessory):(\\d+)$/,async ctx=>{await ctx.answerCbQuery();const p=await getStoreProduct(Number(ctx.match[2]),{activeOnly:true,executor:pool});if(!p||p.category!==ctx.match[1])return showProductList(ctx,ctx.match[1],0);const all=await listStoreProducts(ctx.match[1],{executor:pool});return showProduct(ctx.match[1],all.findIndex(x=>Number(x.id)===Number(p.id)));});
+  bot.action(/^store:select:(new_phone|used_phone|accessory):(\\d+)$/,async ctx=>{await ctx.answerCbQuery();const p=await getStoreProduct(Number(ctx.match[2]),{activeOnly:true,executor:pool});if(!p||p.category!==ctx.match[1])return showProductList(ctx,ctx.match[1],0);const all=await listStoreProducts(ctx.match[1],{executor:pool});return showProduct(ctx,ctx.match[1],all.findIndex(x=>Number(x.id)===Number(p.id)));});
   bot.action('admin:store:manage',async ctx=>{if(!adminOnly(ctx))return denied(ctx);await ctx.answerCbQuery();return showAdminHome(ctx);});
   bot.action(/^admin:store:products:(new_phone|used_phone|accessory)$/,async ctx=>{if(!adminOnly(ctx))return denied(ctx);await ctx.answerCbQuery();return showAdminProducts(ctx,ctx.match[1]);});
   bot.action(/^admin:store:add:(new_phone|used_phone|accessory)$/,async ctx=>{if(!adminOnly(ctx))return denied(ctx);await beginAdminSession(ctx,'create_title',ctx.match[1]);await ctx.answerCbQuery();return showAdminInputPrompt(ctx,'عنوان محصول را ارسال کنید (حداکثر ۱۵۰ نویسه).');});
