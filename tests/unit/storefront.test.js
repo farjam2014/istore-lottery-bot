@@ -95,3 +95,9 @@ test('store manager role is limited to the store section and super admin retains
  assert.ok(!admin.includes('isConfiguredSuperAdmin(ctx.from.id)'));
  assert.ok(permissions.includes("super_admin:Object.freeze(['*'])"));
 });
+
+test('store home respects an intentionally cleared poster caption',()=>{
+ const handler=readFileSync(new URL('../../src/bot/handlers/store.handler.js',import.meta.url),'utf8');
+ assert.match(handler,/storeHomePosterCaption\?\?['"]به فروشگاه خوش آمدید\./);
+ assert.doesNotMatch(handler,/storeHomePosterCaption\s*\|\|/);
+});
