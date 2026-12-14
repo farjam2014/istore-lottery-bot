@@ -7,7 +7,7 @@ function executor(){const calls=[];return {calls,async execute(sql,params){calls
 test('starting an admin wizard clears competing text sessions but preserves its own state',async()=>{
   const db=executor();
   await clearAdminTextSessions({telegramUserId:'12345',keep:'admin_wizards',executor:db});
-  assert.equal(db.calls.length,7);
+  assert.equal(db.calls.length,13);
   assert.ok(db.calls.every(call=>call.params[0]==='12345'));
   assert.ok(db.calls.some(call=>call.sql.includes('payment_card_admin_sessions')));
   assert.ok(db.calls.some(call=>call.sql.includes('payment_admin_sessions')));
@@ -16,13 +16,16 @@ test('starting an admin wizard clears competing text sessions but preserves its 
   assert.ok(db.calls.some(call=>call.sql.includes('bot_settings_admin_sessions')));
   assert.ok(db.calls.some(call=>call.sql.includes('support_sessions')));
   assert.ok(db.calls.some(call=>call.sql.includes('store_admin_sessions')));
+  for(const table of ['bot_menu_button_admin_sessions','broadcast_admin_sessions','campaign_broadcast_admin_sessions','discount_admin_sessions','discount_code_search_sessions','discount_offer_message_admin_sessions']){
+    assert.ok(db.calls.some(call=>call.sql.includes(table)),`missing invalidation for ${table}`);
+  }
   assert.ok(db.calls.every(call=>!call.sql.includes('DELETE FROM admin_wizards')));
 });
 
 test('starting support reply clears all other admin text sessions',async()=>{
   const db=executor();
   await clearAdminTextSessions({telegramUserId:'67890',keep:'support_sessions',executor:db});
-  assert.equal(db.calls.length,7);
+  assert.equal(db.calls.length,13);
   assert.ok(db.calls.every(call=>!call.sql.includes('DELETE FROM support_sessions')));
   assert.ok(db.calls.some(call=>call.sql.includes('store_admin_sessions')));
   assert.ok(db.calls.some(call=>call.sql.includes('bot_settings_admin_sessions')));
