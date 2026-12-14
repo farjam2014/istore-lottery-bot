@@ -1,7 +1,7 @@
 export async function upsertStoreAdminSession({telegramUserId,step,categoryId=null,productId=null,payload={},updateId,executor}={}) {
   const id=String(telegramUserId??'').trim();
   const lastUpdateId=Number(updateId);
-  if(!/^\\d{5,20}$/.test(id))throw new TypeError('شناسه مدیر معتبر نیست.');
+  if(!/^\d{5,20}$/.test(id))throw new TypeError('شناسه مدیر معتبر نیست.');
   if(!Number.isSafeInteger(lastUpdateId)||lastUpdateId<0)throw new TypeError('شناسه درخواست معتبر نیست.');
   if(!executor||typeof executor.execute!=='function')throw new TypeError('اجرای ذخیره نشست معتبر نیست.');
   await executor.execute(
