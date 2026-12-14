@@ -74,6 +74,7 @@ test('store category poster and caption are stored per category with global fall
 
 test('store admin role is permission-scoped and checks every store route asynchronously',()=>{
  const handler=readFileSync(new URL('../../src/bot/handlers/store.handler.js',import.meta.url),'utf8');
+ const rolesMigration=readFileSync(new URL('../../src/database/migrations/20261214_003_admin_store_roles.sql',import.meta.url),'utf8');
  const permissions=readFileSync(new URL('../../src/modules/admin/permissions.js',import.meta.url),'utf8');
  assert.ok(handler.includes("await hasPermission(ctx.from.id,'store.manage')"));
  assert.ok(handler.includes("admin:store:posters"));
